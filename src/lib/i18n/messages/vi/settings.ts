@@ -1,16 +1,12 @@
 export const viSettings = {
   layout: {
     heading: 'Cài đặt & Quyền riêng tư',
-    description: 'Quản lý thông tin tài khoản, mật khẩu và các thiết bị đã đăng nhập vào Tomato.',
   },
   nav: {
     ariaLabel: 'Danh mục cài đặt',
     privacyLabel: 'Quyền riêng tư',
-    privacyDescription: 'Tài khoản riêng tư, trạng thái hoạt động và danh sách chặn',
     securityLabel: 'Mật khẩu & Bảo mật',
-    securityDescription: 'Đổi mật khẩu và quản lý thiết bị đăng nhập',
     displayLabel: 'Giao diện & Ngôn ngữ',
-    displayDescription: 'Chế độ hiển thị Sáng, Tối, Tự động và ngôn ngữ sử dụng',
   },
   display: {
     themeTitle: 'Giao diện',

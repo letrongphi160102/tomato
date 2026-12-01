@@ -826,6 +826,47 @@ export function toggleCandidateNote(noteMask: number, digit: number): number {
 }
 
 /**
+ * Compute basic candidate notes for every empty cell (`0`) strictly from the digits (`1..9`)
+ * currently present in the same row, column, and 3x3 block.
+ * Never places answers, predicts likely digits, or applies advanced solving eliminations.
+ */
+export function computeAutoCandidateNotes(cells: readonly number[]): number[] {
+  const noteMasks = new Array<number>(SUDOKU_CELL_COUNT).fill(0);
+  if (cells.length !== SUDOKU_CELL_COUNT) {
+    return noteMasks;
+  }
+
+  const rowMasks = new Int32Array(9);
+  const colMasks = new Int32Array(9);
+  const boxMasks = new Int32Array(9);
+
+  for (let idx = 0; idx < SUDOKU_CELL_COUNT; idx += 1) {
+    const digit = cells[idx] ?? 0;
+    if (digit >= 1 && digit <= 9) {
+      const r = Math.floor(idx / 9);
+      const c = idx % 9;
+      const b = boxIndexFor(r, c);
+      const bit = 1 << digit;
+      rowMasks[r]! |= bit;
+      colMasks[c]! |= bit;
+      boxMasks[b]! |= bit;
+    }
+  }
+
+  for (let idx = 0; idx < SUDOKU_CELL_COUNT; idx += 1) {
+    if ((cells[idx] ?? 0) !== 0) {
+      continue;
+    }
+    const r = Math.floor(idx / 9);
+    const c = idx % 9;
+    const b = boxIndexFor(r, c);
+    noteMasks[idx] = ~(rowMasks[r]! | colMasks[c]! | boxMasks[b]!) & ALL_DIGITS_MASK;
+  }
+
+  return noteMasks;
+}
+
+/**
  * When the player places the CORRECT `digit` in `(row, col)`:
  * clear all candidate notes on that cell AND automatically strip `digit` from peer notes in the same row, column, and 3x3 box.
  */

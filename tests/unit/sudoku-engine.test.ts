@@ -6,6 +6,7 @@ import {
   SUDOKU_DIFFICULTY_META,
   areSudokuPeerCells,
   clearPeerCandidateNotes,
+  computeAutoCandidateNotes,
   countRemainingDigits,
   countSudokuSolutions,
   formatSudokuDurationClock,
@@ -140,5 +141,65 @@ describe('Sudoku Engine — Sinh bảng nghiệm duy nhất 6 độ khó & tiệ
     expect(formatSudokuDurationClock(0)).toBe('00:00');
     expect(formatSudokuDurationClock(65)).toBe('01:05');
     expect(formatSudokuDurationClock(3661)).toBe('1:01:01');
+  });
+
+  it('tính Tự động ghi chú (Auto Note) thuần theo hàng/cột/khối 3x3 cho mọi ô trống, không điền đáp án và không áp dụng kỹ thuật giải nâng cao', () => {
+    const samplePuzzle =
+      '530070000600195000098000060800060003400803001700020006060000280000419005000080079';
+    const cells = parseSudokuBoard(samplePuzzle);
+    const snapshotBefore = [...cells];
+
+    const autoMasks = computeAutoCandidateNotes(cells);
+    // Input board must never be mutated (Auto Note never fills answers).
+    expect(cells).toEqual(snapshotBefore);
+    expect(autoMasks).toHaveLength(SUDOKU_CELL_COUNT);
+
+    for (let idx = 0; idx < SUDOKU_CELL_COUNT; idx += 1) {
+      if (cells[idx] !== 0) {
+        expect(autoMasks[idx]).toBe(0);
+        continue;
+      }
+
+      // Independently compute forbidden digits from same row, column, and 3x3 block.
+      const forbidden = new Set<number>();
+      for (let peer = 0; peer < SUDOKU_CELL_COUNT; peer += 1) {
+        if (areSudokuPeerCells(idx, peer) && cells[peer] !== 0) {
+          forbidden.add(cells[peer]!);
+        }
+      }
+
+      for (let d = 1; d <= 9; d += 1) {
+        expect(hasCandidateNote(autoMasks[idx]!, d)).toBe(!forbidden.has(d));
+      }
+    }
+
+    // Verify zero advanced solving techniques (e.g. Naked Pairs are NOT eliminated):
+    // Row 0 has {3,4,5,6,7,8,9} placed except cols 0,1,2 -> wait, construct a direct Naked Pair:
+    // Row 0: [0, 0, 0, 3, 4, 5, 6, 7, 8] -> cols 0,1,2 all miss {1, 2, 9}.
+    // Place 9 in col 0 (row 3) and col 1 (row 4) so cols 0 & 1 form a Naked Pair {1, 2},
+    // while col 2 (row 0) has NO 1, 2, or 9 in its row/col/box -> basic Auto Note MUST keep 1, 2, AND 9 in (0,2).
+    const nakedPairBoard = new Array<number>(SUDOKU_CELL_COUNT).fill(0);
+    nakedPairBoard[3] = 3;
+    nakedPairBoard[4] = 4;
+    nakedPairBoard[5] = 5;
+    nakedPairBoard[6] = 6;
+    nakedPairBoard[7] = 7;
+    nakedPairBoard[8] = 8;
+    nakedPairBoard[3 * 9 + 0] = 9; // eliminates 9 from (0,0)
+    nakedPairBoard[4 * 9 + 1] = 9; // eliminates 9 from (0,1)
+
+    const pairMasks = computeAutoCandidateNotes(nakedPairBoard);
+    expect(pairMasks[0]).toBe((1 << 1) | (1 << 2));
+    expect(pairMasks[1]).toBe((1 << 1) | (1 << 2));
+    // Cell (0,2) must STILL list 1, 2, and 9 (proving Naked Pair elimination is NOT performed).
+    expect(pairMasks[2]).toBe((1 << 1) | (1 << 2) | (1 << 9));
+
+    // Empty board lists all digits 1..9 in every cell; solved board lists 0 in every cell.
+    const emptyMasks = computeAutoCandidateNotes(new Array<number>(SUDOKU_CELL_COUNT).fill(0));
+    expect(emptyMasks.every((m) => m === 0x3fe)).toBe(true);
+    const solvedMasks = computeAutoCandidateNotes(
+      parseSudokuBoard(solveUniqueSudoku(samplePuzzle)!),
+    );
+    expect(solvedMasks.every((m) => m === 0)).toBe(true);
   });
 });

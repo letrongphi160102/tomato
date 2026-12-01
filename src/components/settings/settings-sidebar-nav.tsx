@@ -11,19 +11,16 @@ const SETTINGS_NAV_ITEMS = [
   {
     href: '/settings/privacy',
     labelKey: 'settings.nav.privacyLabel',
-    descriptionKey: 'settings.nav.privacyDescription',
     icon: Lock,
   },
   {
     href: '/settings/security',
     labelKey: 'settings.nav.securityLabel',
-    descriptionKey: 'settings.nav.securityDescription',
     icon: KeyRound,
   },
   {
     href: '/settings/display',
     labelKey: 'settings.nav.displayLabel',
-    descriptionKey: 'settings.nav.displayDescription',
     icon: Monitor,
   },
 ] as const;
@@ -57,12 +54,7 @@ export function SettingsSidebarNav() {
                   )}
                   aria-hidden="true"
                 />
-                <div className="min-w-0">
-                  <p className="truncate leading-tight">{t(item.labelKey)}</p>
-                  <p className="hidden truncate text-xs font-normal text-muted-foreground lg:mt-0.5 lg:block">
-                    {t(item.descriptionKey)}
-                  </p>
-                </div>
+                <p className="min-w-0 truncate leading-tight">{t(item.labelKey)}</p>
               </Link>
             </li>
           );

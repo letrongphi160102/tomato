@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Eraser,
   Flame,
+  Grid3x3,
   Loader2,
   Pause,
   Pencil,
@@ -31,6 +32,7 @@ import {
   SUDOKU_DIFFICULTIES,
   areSudokuPeerCells,
   clearPeerCandidateNotes,
+  computeAutoCandidateNotes,
   countRemainingDigits,
   formatSudokuDurationClock,
   hasCandidateNote,
@@ -384,6 +386,13 @@ export function SudokuGameView() {
     },
     [fetchPersonalRecords, fetchLeaderboardForDifficulty],
   );
+
+  const handleAutoNote = React.useCallback(() => {
+    if (boardStatus !== 'playing' || isPaused) {
+      return;
+    }
+    setNoteMasks(computeAutoCandidateNotes(currentCells));
+  }, [boardStatus, isPaused, currentCells]);
 
   const handleEraseSelectedCell = React.useCallback(() => {
     if (boardStatus !== 'playing' || isPaused || selectedCell === null) {
@@ -1054,10 +1063,10 @@ export function SudokuGameView() {
             </div>
           </div>
 
-          {/* Control column: Erase, Notes toggle, New Game & 1-9 number pad */}
+          {/* Control column: Erase, Notes toggle, Auto Note, New Game & 1-9 number pad */}
           <div className="mx-auto flex w-full max-w-[468px] flex-col gap-4 lg:max-w-none">
             {/* Action toolbar row (intentionally omits Undo and Hint by design) */}
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 disabled={boardStatus !== 'playing' || isPaused}
@@ -1092,6 +1101,18 @@ export function SudokuGameView() {
                 </span>
                 <Pencil className="size-5" aria-hidden="true" />
                 <span>{t('games.sudoku.controlNotes')}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={boardStatus !== 'playing' || isPaused}
+                aria-label={t('games.sudoku.controlAutoNoteAria')}
+                title={t('games.sudoku.controlAutoNoteAria')}
+                onClick={handleAutoNote}
+                className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-border/80 bg-muted/30 px-3 py-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:opacity-45 sm:text-sm"
+              >
+                <Grid3x3 className="size-5 text-foreground/85" aria-hidden="true" />
+                <span>{t('games.sudoku.controlAutoNote')}</span>
               </button>
 
               <button

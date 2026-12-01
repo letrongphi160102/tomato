@@ -53,6 +53,8 @@ export const viGames = {
     controlNotes: 'Ghi chú',
     notesOn: 'BẬT',
     notesOff: 'TẮT',
+    controlAutoNote: 'Tự động ghi chú',
+    controlAutoNoteAria: 'Tự động ghi chú các số có thể điền cho mọi ô trống',
     controlNewGame: 'Ván mới',
     numpadAria: 'Bàn phím chọn số từ 1 đến 9',
     numpadNoteAria: 'Ghi chú số {digit}',

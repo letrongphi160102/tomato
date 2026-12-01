@@ -4,16 +4,12 @@ import type { DeepMessageShape } from '@/lib/i18n/types';
 export const enSettings: DeepMessageShape<typeof viSettings> = {
   layout: {
     heading: 'Settings & Privacy',
-    description: 'Manage your account details, password, and devices logged in to Tomato.',
   },
   nav: {
     ariaLabel: 'Settings categories',
     privacyLabel: 'Privacy',
-    privacyDescription: 'Private account, active status, and blocked accounts',
     securityLabel: 'Password & Security',
-    securityDescription: 'Change password and manage logged-in devices',
     displayLabel: 'Appearance & Language',
-    displayDescription: 'Light, Dark, System appearance and display language',
   },
   display: {
     themeTitle: 'Appearance',

@@ -56,6 +56,8 @@ export const enGames: DeepMessageShape<typeof viGames> = {
     controlNotes: 'Notes',
     notesOn: 'ON',
     notesOff: 'OFF',
+    controlAutoNote: 'Auto Note',
+    controlAutoNoteAria: 'Automatically list possible digits for all empty cells',
     controlNewGame: 'New game',
     numpadAria: 'Number pad 1 to 9',
     numpadNoteAria: 'Note digit {digit}',
