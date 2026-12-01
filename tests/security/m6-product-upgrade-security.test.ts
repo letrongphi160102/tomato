@@ -227,7 +227,7 @@ describe('Security M6: Server-Enforced 2-Step Password Change, Ticket Family Bin
             createdAt: new Date(),
             updatedAt: new Date(),
           }),
-          // Tra cứu theo đúng `(userId, purpose, tokenHash)`: chỉ tìm thấy khi hash khớp family-device-a.
+          // Look up by exact `(userId, purpose, tokenHash)`: matches only when hash corresponds to family-device-a.
           findVerificationTokenByHashForUser: vi.fn(
             async (userId: string, _purpose: string, tokenHash: string) =>
               userId === storedRow.userId && tokenHash === storedRow.tokenHash ? storedRow : null,
@@ -360,7 +360,7 @@ describe('Security M6: Server-Enforced 2-Step Password Change, Ticket Family Bin
         .some((c) => c.startsWith('tomato_pwd_ticket=') && c.includes('Max-Age=0')),
     ).toBe(true);
 
-    // Audit Q3: nếu phiên hiện tại đã bị thu hồi song song trong lúc Argon2id chạy -> trả 401 và KHÔNG sửa attemptCount của ticket.
+    // Audit Q3: if the current session was concurrently revoked while Argon2id was running -> return 401 and do NOT mutate the ticket's attemptCount.
     const updateAttemptSpy = vi.fn();
     setAuthServiceForTesting(
       new AuthService({
@@ -486,7 +486,7 @@ describe('Security M6: Server-Enforced 2-Step Password Change, Ticket Family Bin
     expect(loginLayoutHtml).not.toContain('Giai đoạn 1');
     expect(loginLayoutHtml).not.toContain('Modular Monolith');
 
-    // Tiêu đề tab trang chủ và các trang khác đổi TOMATO -> Tomato, tồn tại icon, logo và homeland transparent.
+    // Home and subpage tab titles use Tomato (instead of TOMATO); icon, logo, and transparent homeland assets exist.
     expect(rootMetadata.title).toBe('Tomato - Kết nối và khám phá cùng nhau');
     expect(loginPageMetadata.title).toBe('Đăng nhập — Tomato');
     expect(devicesPageMetadata.title).toBe('Thiết bị đăng nhập — Tomato');
@@ -494,14 +494,14 @@ describe('Security M6: Server-Enforced 2-Step Password Change, Ticket Family Bin
     expect(existsSync(join(process.cwd(), 'public/images/brand/tomato-logo.png'))).toBe(true);
     expect(existsSync(join(process.cwd(), 'public/images/brand/homeland.png'))).toBe(true);
 
-    // Trang chủ "/" dùng chung DashboardLayout (không còn src/app/page.tsx trùng lặp) và khi chưa đăng nhập chuyển hướng thẳng sang "/login" (không còn LandingHero 2 nút).
+    // Home route "/" shares DashboardLayout (no duplicate src/app/page.tsx) and redirects unauthenticated visitors straight to "/login" (no two-button LandingHero).
     expect(existsSync(join(process.cwd(), 'src/app/page.tsx'))).toBe(false);
     const homeSource = readFileSync(join(process.cwd(), 'src/app/(dashboard)/page.tsx'), 'utf8');
     expect(homeSource).toContain("redirect('/login')");
     expect(homeSource).not.toContain('LandingHero');
     expect(homeSource).not.toContain('<AppShell');
 
-    // Giao diện đổi mật khẩu không còn thanh 2 tab Bước 1/Bước 2 hay nút "Quay lại Bước 1".
+    // Password change UI no longer renders the 2-tab Step 1/Step 2 bar or the "Back to Step 1" button.
     const changePasswordSource = readFileSync(
       join(process.cwd(), 'src/components/settings/change-password-card.tsx'),
       'utf8',
@@ -520,17 +520,13 @@ describe('Security M6: Server-Enforced 2-Step Password Change, Ticket Family Bin
       status: 'active' as const,
     };
 
-    const homeHtmlDefault = renderToStaticMarkup(
+    const homeHtml = renderToStaticMarkup(
       React.createElement(AuthenticatedHome, { user: sampleUser }),
     );
-    expect(homeHtmlDefault).not.toContain('Chào mừng trở lại');
-    expect(homeHtmlDefault).not.toContain('Lối tắt tài khoản');
-    expect(homeHtmlDefault).not.toContain('(active)');
-
-    const homeHtmlNone = renderToStaticMarkup(
-      React.createElement(AuthenticatedHome, { user: sampleUser, homeThemeOverride: 'none' }),
-    );
-    expect(homeHtmlNone).toContain('Tính năng này sắp có!');
+    expect(homeHtml).toContain('Tính năng này sắp có!');
+    expect(homeHtml).not.toContain('Chào mừng trở lại');
+    expect(homeHtml).not.toContain('Lối tắt tài khoản');
+    expect(homeHtml).not.toContain('(active)');
 
     const accountHtml = renderToStaticMarkup(
       React.createElement(AccountOverviewCard, { user: sampleUser }),
@@ -539,7 +535,7 @@ describe('Security M6: Server-Enforced 2-Step Password Change, Ticket Family Bin
     expect(accountHtml).not.toContain('(active)');
     expect(accountHtml).toContain('Nữ');
 
-    // Chống tái phát React #441: không file `'use client'` nào được export hàm helper thường (chữ đầu viết thường).
+    // Prevent React #441 regression: no `'use client'` file may export plain camelCase helper functions.
     const walkTsFiles = (dir: string): string[] => {
       const results: string[] = [];
       for (const entry of readdirSync(dir, { withFileTypes: true })) {

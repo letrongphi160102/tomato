@@ -2,9 +2,9 @@ const CSRF_COOKIE_NAMES = ['__Host-tomato_csrf', 'tomato_csrf'] as const;
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F]/;
 
-/** Thời hạn Access Token JWT phía máy chủ (15 phút). */
+/** Server-side JWT Access Token lifetime (15 minutes). */
 export const ACCESS_TOKEN_TTL_MS = 15 * 60 * 1000;
-/** Chủ động làm mới Access Token trước khi hết hạn 90 giây (mốc 13p30s) để tránh nhịp 401 trên Console. */
+/** Proactively refresh the Access Token 90 seconds before expiry (at 13m30s) to avoid 401 noise in the Console. */
 export const PROACTIVE_REFRESH_LEAD_MS = 90 * 1000;
 
 const AUTH_FRESHNESS_STORAGE_KEY = 'tomato_auth_at_freshness_v1';
@@ -45,7 +45,7 @@ function readFreshnessState(): StoredFreshnessState | null {
       }
       return null;
     } catch {
-      // Fallback sang bộ nhớ tab hiện tại nếu trình duyệt chặn localStorage.
+      // Fall back to current-tab memory if localStorage is blocked by the browser.
     }
   }
   return memoryFreshness;
@@ -57,13 +57,13 @@ function writeFreshnessState(state: StoredFreshnessState): void {
     try {
       window.localStorage.setItem(AUTH_FRESHNESS_STORAGE_KEY, JSON.stringify(state));
     } catch {
-      // Bỏ qua lỗi ghi localStorage; vẫn giữ được trong bộ nhớ tab hiện tại.
+      // Ignore localStorage write errors; current-tab in-memory state is still preserved.
     }
   }
 }
 
 /**
- * Ghi nhận mốc Access Token vừa được cấp mới (chỉ lưu timestamp dự kiến, tuyệt đối không lưu token/PII).
+ * Record when a fresh Access Token was issued (stores only the estimated expiry timestamp, never tokens or PII).
  */
 export function markAccessTokenFresh(
   ttlMs: number = ACCESS_TOKEN_TTL_MS,
@@ -80,7 +80,7 @@ export function markAccessTokenFresh(
 }
 
 /**
- * Khởi tạo mốc hết hạn dự kiến từ thời gian sống còn lại do SSR trả xuống (miễn nhiễm lệch đồng hồ client-server).
+ * Seed the estimated expiry timestamp from the remaining TTL passed down by SSR (immune to client-server clock skew).
  */
 export function seedAccessTokenFreshness(remainingMs: number, nowMs: number = Date.now()): void {
   if (!Number.isFinite(remainingMs) || remainingMs < 0) {
@@ -90,8 +90,8 @@ export function seedAccessTokenFreshness(remainingMs: number, nowMs: number = Da
   const candidateFreshUntilMs = nowMs + clampedRemaining;
   const existing = readFreshnessState();
 
-  // Nếu tab khác vừa làm mới phiên thành công trong lúc HTML SSR đang truyền tải,
-  // giữ mốc mới hơn để không ghi đè lùi về thời hạn cũ.
+  // If another tab refreshed the session while the SSR HTML was in flight,
+  // keep the newer timestamp so we do not roll back to the stale expiry.
   if (
     existing &&
     existing.refreshedAtMs > 0 &&
@@ -108,7 +108,7 @@ export function seedAccessTokenFreshness(remainingMs: number, nowMs: number = Da
 }
 
 /**
- * Xóa dấu mốc thời hạn Access Token khi đăng xuất hoặc khi phiên đã bị thu hồi.
+ * Clear the Access Token expiry timestamp on logout or when the session is revoked.
  */
 export function clearAccessTokenFreshness(): void {
   memoryFreshness = null;
@@ -116,13 +116,13 @@ export function clearAccessTokenFreshness(): void {
     try {
       window.localStorage.removeItem(AUTH_FRESHNESS_STORAGE_KEY);
     } catch {
-      // Bỏ qua lỗi khi không truy cập được localStorage.
+      // Ignore errors when localStorage is inaccessible.
     }
   }
 }
 
 /**
- * Kiểm tra xem Access Token hiện tại đã sắp đến hạn (còn <= `leadMs`) hay đã quá hạn dự kiến chưa.
+ * Check whether the current Access Token is nearing expiry (<= `leadMs` remaining) or already past its estimated expiry.
  */
 export function isAccessTokenExpiringSoon(
   leadMs: number = PROACTIVE_REFRESH_LEAD_MS,
@@ -157,8 +157,8 @@ async function withCrossTabRefreshLock<T>(task: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Đọc mã Double-Submit CSRF Token từ `document.cookie` phía trình duyệt.
- * Tự động ưu tiên tên cookie Production (`__Host-tomato_csrf`) rồi mới tới Local HTTP (`tomato_csrf`).
+ * Read the Double-Submit CSRF token from `document.cookie` in the browser.
+ * Prioritizes the Production cookie name (`__Host-tomato_csrf`) before falling back to Local HTTP (`tomato_csrf`).
  */
 export function getCsrfTokenFromDocumentCookie(
   rawCookie: string = typeof document !== 'undefined' ? document.cookie : '',
@@ -196,8 +196,8 @@ export function getCsrfTokenFromDocumentCookie(
 }
 
 /**
- * Chặn lỗ hổng Open Redirect cho tham số `?next=`:
- * chỉ chấp nhận đường dẫn tương đối nội bộ bắt đầu bằng đúng 1 dấu `/` (cấm `//`, `\`, scheme lạ).
+ * Prevent Open Redirect vulnerabilities in the `?next=` parameter:
+ * accept only internal relative paths starting with a single `/` (reject `//`, `\`, and external schemes).
  */
 export function sanitizeRedirectPath(rawPath: string | null | undefined, fallback = '/'): string {
   if (!rawPath) {
@@ -227,21 +227,21 @@ export function sanitizeRedirectPath(rawPath: string | null | undefined, fallbac
 
 export interface RefreshAuthSessionOptions {
   /**
-   * Nếu một tab khác đã làm mới phiên thành công tại hoặc sau mốc thời gian này (epoch ms),
-   * bỏ qua gọi lại `/refresh` để tránh va chạm Refresh Token Rotation liên-tab.
+   * If another tab successfully refreshed the session at or after this timestamp (epoch ms),
+   * skip calling `/refresh` again to avoid cross-tab Refresh Token Rotation collisions.
    */
   readonly skipIfRefreshedSinceMs?: number;
   /**
-   * Khi bật (`true`), sau khi vào khóa liên-tab sẽ kiểm tra lại xem Access Token đã còn tươi chưa;
-   * nếu tab khác vừa làm mới xong thì kết thúc ngay mà không gửi request thừa.
+   * When enabled (`true`), re-checks inside the cross-tab lock whether the Access Token is already fresh;
+   * returns immediately without firing a redundant request if another tab just refreshed it.
    */
   readonly onlyIfExpiringSoon?: boolean;
 }
 
 /**
- * Gọi `POST /api/v1/auth/refresh` với khóa Single-Flight nội-tab kết hợp Web Locks liên-tab (`navigator.locks`):
- * - Nhiều yêu cầu song song trong cùng tab hay nhiều tab mở đồng thời chỉ gửi DUY NHẤT 1 lệnh `/refresh`,
- *   ngăn chặn hoàn toàn nguy cơ tự kích hoạt Refresh Token Reuse Detection.
+ * Call `POST /api/v1/auth/refresh` guarded by an intra-tab Single-Flight lock plus cross-tab Web Locks (`navigator.locks`):
+ * - Concurrent callers within the same tab or across multiple open tabs issue ONLY ONE `/refresh` request,
+ *   completely preventing accidental self-triggered Refresh Token Reuse Detection.
  */
 export async function refreshAuthSession(
   options: RefreshAuthSessionOptions = {},
@@ -306,18 +306,18 @@ export async function refreshAuthSession(
 }
 
 export interface AuthFetchOptions {
-  /** Tự động gọi `/api/v1/auth/refresh` và thử lại 1 lần khi nhận `401` (mặc định `true`). */
+  /** Automatically call `/api/v1/auth/refresh` and retry once upon receiving a `401` (defaults to `true`). */
   readonly retryOnUnauthorized?: boolean;
-  /** Chủ động làm mới phiên trước khi Access Token sắp hết hạn 15 phút để tránh nhịp `401` (mặc định `true`). */
+  /** Proactively refresh the session before the 15-minute Access Token expires to avoid `401` round-trips (defaults to `true`). */
   readonly proactiveRefresh?: boolean;
 }
 
 /**
- * Wrapper `fetch` cho toàn bộ API cần phiên đăng nhập phía Web Client:
- * - Tự động gửi cookie cùng origin (`credentials: 'same-origin'`).
- * - Tự động đính header `X-CSRF-Token` cho các phương thức thay đổi dữ liệu (`POST`/`PUT`/`PATCH`/`DELETE`).
- * - Chủ động làm mới phiên trước hạn 90 giây qua khóa liên-tab để tránh `401` trên Console,
- *   và vẫn giữ fallback tự retry 1 lần khi gặp `401` thật.
+ * Authenticated `fetch` wrapper for all Web Client API requests:
+ * - Always sends same-origin cookies (`credentials: 'same-origin'`).
+ * - Automatically attaches the `X-CSRF-Token` header on state-changing methods (`POST`/`PUT`/`PATCH`/`DELETE`).
+ * - Proactively refreshes the session 90 seconds before expiry via a cross-tab lock to avoid `401` console noise,
+ *   while retaining a single-retry fallback on an actual `401`.
  */
 export async function authFetch(
   input: string,

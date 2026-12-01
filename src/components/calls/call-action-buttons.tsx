@@ -5,6 +5,7 @@ import { Phone, Video } from 'lucide-react';
 
 import { useCall } from '@/components/calls/call-context';
 import { Button } from '@/components/ui/button';
+import { useT } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 import type { ConversationSummaryDto } from '@/modules/chat';
 
@@ -14,10 +15,11 @@ export interface CallActionButtonsProps {
 }
 
 /**
- * Nút Gọi thoại & Gọi video dùng chung cho cả thanh tiêu đề `/messages` và `FloatingMessagesWidget`.
- * Tự động ẩn hoàn toàn khi hội thoại đang ở trạng thái Tin nhắn đang chờ (`!conversation.canSendMedia`).
+ * Shared voice and video call action buttons for both the `/messages` header and `FloatingMessagesWidget`.
+ * Automatically hidden while the conversation is in message-request state (`!conversation.canSendMedia`).
  */
 export function CallActionButtons({ conversation, compact = false }: CallActionButtonsProps) {
+  const t = useT();
   const call = useCall();
 
   if (!call || !conversation.canSendMedia) {
@@ -35,8 +37,8 @@ export function CallActionButtons({ conversation, compact = false }: CallActionB
         variant="ghost"
         size="icon"
         disabled={disabled}
-        aria-label={`Gọi thoại cho ${conversation.peer.fullName}`}
-        title={disabled ? 'Bạn đang trong một cuộc gọi khác' : 'Gọi thoại'}
+        aria-label={t('calls.buttons.voiceCallAria', { name: conversation.peer.fullName })}
+        title={disabled ? t('calls.buttons.busyTitle') : t('calls.buttons.voiceCallTitle')}
         onClick={() => void call.startCall(conversation, 'audio')}
         className={cn(
           btnSizeClass,
@@ -51,8 +53,8 @@ export function CallActionButtons({ conversation, compact = false }: CallActionB
         variant="ghost"
         size="icon"
         disabled={disabled}
-        aria-label={`Gọi video cho ${conversation.peer.fullName}`}
-        title={disabled ? 'Bạn đang trong một cuộc gọi khác' : 'Gọi video'}
+        aria-label={t('calls.buttons.videoCallAria', { name: conversation.peer.fullName })}
+        title={disabled ? t('calls.buttons.busyTitle') : t('calls.buttons.videoCallTitle')}
         onClick={() => void call.startCall(conversation, 'video')}
         className={cn(
           btnSizeClass,

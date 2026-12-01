@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useT } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 
 export interface ConversationActionsMenuProps {
@@ -37,6 +38,7 @@ export function ConversationActionsMenu({
   onToggleMute,
   onRequestDeleteConversation,
 }: ConversationActionsMenuProps) {
+  const t = useT();
   const [open, setOpen] = React.useState(false);
 
   const hasPinAction = canPin && typeof onTogglePin === 'function';
@@ -52,7 +54,7 @@ export function ConversationActionsMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label={`Tùy chọn cuộc trò chuyện với ${peerFullName}`}
+          aria-label={t('messages.convActions.menuAria', { name: peerFullName })}
           onClick={(event) => event.stopPropagation()}
           className={cn(
             'inline-flex shrink-0 items-center justify-center rounded-full text-muted-foreground transition-all hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -71,12 +73,12 @@ export function ConversationActionsMenu({
             {isPinned ? (
               <>
                 <PinOff className="size-3.5" aria-hidden="true" />
-                <span>Bỏ ghim</span>
+                <span>{t('messages.convActions.unpin')}</span>
               </>
             ) : (
               <>
                 <Pin className="size-3.5" aria-hidden="true" />
-                <span>Ghim đoạn chat</span>
+                <span>{t('messages.convActions.pin')}</span>
               </>
             )}
           </DropdownMenuItem>
@@ -87,12 +89,12 @@ export function ConversationActionsMenu({
             {isMuted ? (
               <>
                 <Bell className="size-3.5" aria-hidden="true" />
-                <span>Bật thông báo</span>
+                <span>{t('messages.convActions.unmute')}</span>
               </>
             ) : (
               <>
                 <BellOff className="size-3.5" aria-hidden="true" />
-                <span>Tắt thông báo</span>
+                <span>{t('messages.convActions.mute')}</span>
               </>
             )}
           </DropdownMenuItem>
@@ -106,7 +108,7 @@ export function ConversationActionsMenu({
             className="text-destructive focus:bg-destructive/10 focus:text-destructive"
           >
             <Trash2 className="size-3.5" aria-hidden="true" />
-            <span>Xóa đoạn chat</span>
+            <span>{t('messages.convActions.delete')}</span>
           </DropdownMenuItem>
         ) : null}
       </DropdownMenuContent>

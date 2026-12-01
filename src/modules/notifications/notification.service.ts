@@ -27,8 +27,8 @@ import {
 } from '@/modules/notifications/notification.schemas';
 
 /**
- * DTO allowlist cho tác nhân trong mỗi thông báo.
- * Tuyệt đối không lộ `id` (UUIDv7), `email` hay `avatarStorageKey`.
+ * Allowlisted DTO for the actor in each notification.
+ * Never exposes `id` (UUIDv7), `email`, or `avatarStorageKey`.
  */
 export interface NotificationActorDto {
   readonly public_id: string;
@@ -39,7 +39,7 @@ export interface NotificationActorDto {
 }
 
 /**
- * DTO allowlist cho mỗi dòng thông báo trả qua REST và đẩy qua Realtime (Ably/SSE).
+ * Allowlisted DTO for each notification item returned via REST and pushed over Realtime (Ably/SSE).
  */
 export interface NotificationItemDto {
   readonly public_id: string;
@@ -214,7 +214,7 @@ export class NotificationService {
     );
     const unreadCount = await this.repository.countUnreadForRecipient(actor.user.id);
 
-    // Đồng bộ trạng thái đã đọc tới các tab khác của chính người dùng.
+    // Sync read state across the user's other active tabs.
     if (markedPublicIds.length > 0) {
       await this.dispatchRealtimeEvents([
         {
@@ -236,11 +236,11 @@ export class NotificationService {
   }
 
   /**
-   * Xóa cứng 1 thông báo thuộc chính người dùng hiện tại (`actor.user.id` từ Access Token):
-   * - Chỉ xóa dòng thông báo hiển thị; TUYỆT ĐỐI KHÔNG làm thay đổi trạng thái follow/unfollow/block.
-   * - Kiểm tra quyền sở hữu qua Policy ReBAC tập trung + scope truy vấn `recipient_id = actor.user.id`.
-   * - Trả đồng nhất `404 Not Found` khi thông báo không tồn tại hoặc thuộc về người khác.
-   * - Phát sự kiện `notification.deleted` chỉ tới kênh cá nhân `user:{actor.publicId}` sau khi commit.
+   * Hard-deletes a single notification owned by the current user (`actor.user.id` from the Access Token):
+   * - Deletes only the notification display row; NEVER mutates follow/unfollow/block state.
+   * - Enforces ownership via the centralized ReBAC Policy plus a `recipient_id = actor.user.id` query scope.
+   * - Returns a uniform `404 Not Found` when the notification does not exist or belongs to another user.
+   * - Emits `notification.deleted` strictly to the personal channel `user:{actor.publicId}` after commit.
    */
   async deleteNotification(
     actor: AuthenticatedPrincipal,
@@ -282,7 +282,7 @@ export class NotificationService {
         tx,
       );
 
-      // Fail-closed: nếu không tồn tại hoặc thuộc người khác -> Policy ném 404 đồng nhất.
+      // Fail-closed: if missing or owned by another user, the Policy throws a uniform 404.
       assertNotificationAuthorized(actor, 'notification:delete', {
         notificationRecipientId: deleted?.recipientId ?? null,
       });
@@ -313,8 +313,8 @@ export class NotificationService {
   }
 
   /**
-   * Tạo/dedupe thông báo trong cùng DB transaction của nghiệp vụ nguồn (Follow/Accept/Message Request)
-   * và trả về sự kiện Realtime đã lọc DTO an toàn để đẩy sau khi transaction commit.
+   * Creates or deduplicates a notification within the source operation's DB transaction
+   * (Follow/Accept/Message Request) and returns a sanitized Realtime event DTO to dispatch after commit.
    */
   async recordNotificationInTx(
     tx: DatabaseTransaction,
@@ -384,9 +384,9 @@ export class NotificationService {
   }
 
   /**
-   * Ghi hàng loạt thông báo trong DB transaction bằng 1 câu `INSERT ... ON CONFLICT` duy nhất
-   * (KHÔNG chạy N câu đếm `unreadCount` khi đang giữ khóa `FOR UPDATE` trên nhiều dòng `users`).
-   * Sau khi transaction commit, gọi `buildBatchCreatedDispatches` để đếm `GROUP BY recipient_id` 1 lần.
+   * Batch-inserts notifications inside the DB transaction using a single `INSERT ... ON CONFLICT`
+   * (NEVER runs N `unreadCount` queries while holding `FOR UPDATE` locks across multiple `users` rows).
+   * After commit, call `buildBatchCreatedDispatches` to compute counts once via `GROUP BY recipient_id`.
    */
   async recordNotificationsBatchInTx(
     tx: DatabaseTransaction,
@@ -412,7 +412,7 @@ export class NotificationService {
       return { immediateDispatches: [], deferredRecords: [] };
     }
 
-    // Tương thích ngược với các unit test truyền partial mock repository chỉ có `upsertUnreadNotification`.
+    // Backward compatibility for unit tests passing a partial mock repository with only `upsertUnreadNotification`.
     if (
       typeof this.repository.upsertUnreadNotificationsBatch !== 'function' ||
       typeof this.repository.countUnreadForRecipients !== 'function'
@@ -491,8 +491,8 @@ export class NotificationService {
   }
 
   /**
-   * Thực thi ngoài DB transaction `FOR UPDATE` (sau khi commit):
-   * gom đếm `unreadCount` cho toàn bộ người nhận bằng 1 câu `GROUP BY recipient_id` duy nhất.
+   * Runs outside the `FOR UPDATE` DB transaction (post-commit):
+   * aggregates `unreadCount` for all recipients in a single `GROUP BY recipient_id` query.
    */
   async buildBatchCreatedDispatches(
     records: readonly DeferredBatchNotificationRecord[],
@@ -574,9 +574,9 @@ export class NotificationService {
   }
 
   /**
-   * Khi A chặn B:
-   * - Xóa sạch thông báo của cả 2 phía trong PostgreSQL ngay trong transaction.
-   * - Chỉ đồng bộ gỡ trên giao diện của A (người chặn); IM LẶNG TUYỆT ĐỐI với B (không đẩy sự kiện cho B).
+   * When A blocks B:
+   * - Purges notifications for both sides in PostgreSQL within the same transaction.
+   * - Syncs removal only to A's (the blocker's) UI; stays COMPLETELY SILENT toward B (no event pushed to B).
    */
   async purgeNotificationsOnBlockInTx(
     tx: DatabaseTransaction,
@@ -607,8 +607,8 @@ export class NotificationService {
   }
 
   /**
-   * Đẩy các sự kiện Realtime theo cơ chế best-effort sau khi DB transaction đã commit:
-   * lỗi mạng tạm thời tới Ably không làm thất bại thao tác nghiệp vụ chính.
+   * Dispatches Realtime events on a best-effort basis after the DB transaction commits:
+   * transient network errors to Ably must not fail the primary business operation.
    */
   async dispatchRealtimeEvents(events: readonly (PendingRealtimeDispatch | null)[]): Promise<void> {
     const validEvents = events.filter((e): e is PendingRealtimeDispatch => e !== null);

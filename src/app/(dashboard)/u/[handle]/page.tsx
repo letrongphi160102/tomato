@@ -4,6 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 
 import { ProfileView } from '@/components/profile/profile-view';
 import { sanitizeRedirectPath } from '@/lib/auth-client';
+import { getServerI18n } from '@/lib/i18n/server';
 import { resolveServerAuthState, type ServerAuthState } from '@/modules/auth/server-session';
 import { ProfileDomainError, getProfileService, type UserProfileDto } from '@/modules/profile';
 import { SocialDomainError, getSocialService } from '@/modules/social';
@@ -32,10 +33,10 @@ type ResolvedProfileLookup =
     };
 
 /**
- * Dùng `React.cache` để chia sẻ đúng 1 lượt kiểm tra phiên & chặn 2 chiều giữa `generateMetadata`
- * và `UserProfilePage` trong cùng một request SSR:
- * - Nếu chưa đăng nhập, tài khoản không tồn tại hoặc bị chặn 2 chiều (A chặn B hoặc B chặn A):
- *   TUYỆT ĐỐI không rò rỉ tên, handle, ảnh hay tiểu sử trong `<title>` / OpenGraph và trả HTTP 404 đồng nhất.
+ * Use `React.cache` to deduplicate session and bidirectional block checks across `generateMetadata`
+ * and `UserProfilePage` within a single SSR request:
+ * - If unauthenticated, the account does not exist, or a bidirectional block is active (A blocks B or B blocks A):
+ *   NEVER leak the name, handle, avatar, or bio in `<title>` / OpenGraph, and return a uniform HTTP 404.
  */
 const resolveProfileForRequest = cache(
   async (rawHandle: string): Promise<ResolvedProfileLookup> => {
@@ -73,8 +74,9 @@ export async function generateMetadata({ params }: UserProfilePageProps): Promis
   const resolved = await resolveProfileForRequest(handle);
 
   if (resolved.kind !== 'ok') {
+    const { t } = await getServerI18n();
     return {
-      title: 'Trang không khả dụng — Tomato',
+      title: t('profile.unavailableTitle'),
       robots: { index: false, follow: false },
     };
   }

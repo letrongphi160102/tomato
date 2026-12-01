@@ -17,7 +17,7 @@ import { CHAT_MESSAGES, ChatDomainError } from '@/modules/chat';
 import { NotificationDomainError } from '@/modules/notifications/notification.errors';
 import { SocialDomainError } from '@/modules/social';
 
-// Giới hạn tối đa 64 KiB cho payload JSON chứa ciphertext + cryptoHeader (tối đa 20 wrappedKeys).
+// Cap JSON payloads at 64 KiB for ciphertext + cryptoHeader (up to 20 wrappedKeys).
 const MAX_CHAT_JSON_BODY_BYTES = 64 * 1024;
 
 export async function parseChatJsonBody(request: Request): Promise<unknown> {

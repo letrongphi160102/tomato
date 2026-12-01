@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { Plus } from 'lucide-react';
 
 import { CHAT_EMOJI_CATEGORIES, QUICK_REACTION_EMOJIS } from '@/lib/chat/emoji';
+import { useT } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 
 const EMPTY_SUBSCRIBE = () => () => undefined;
@@ -18,9 +19,9 @@ export interface MessageReactionPickerProps {
 }
 
 /**
- * Thanh chọn biểu tượng cảm xúc nhanh (6 cảm xúc + nút `+` mở bảng mở rộng).
- * Luôn hiển thị qua `createPortal(..., document.body)` ở tầng `z-50` và tính tọa độ động
- * để tuyệt đối không bị cắt góc bên trong cửa sổ nhắn tin nhỏ (`overflow-hidden`).
+ * Quick reaction picker bar (6 presets + `+` button for the full emoji picker).
+ * Rendered via `createPortal(..., document.body)` at `z-50` with dynamic positioning
+ * so it is never clipped inside compact `overflow-hidden` chat containers.
  */
 function computePickerCoords(
   anchorEl: HTMLElement | null,
@@ -53,6 +54,7 @@ export function MessageReactionPicker({
   onSelectEmoji,
   onClose,
 }: MessageReactionPickerProps) {
+  const t = useT();
   const isClient = React.useSyncExternalStore(
     EMPTY_SUBSCRIBE,
     () => true,
@@ -115,6 +117,19 @@ export function MessageReactionPicker({
   const activeCategory =
     CHAT_EMOJI_CATEGORIES.find((c) => c.id === activeCategoryId) ?? CHAT_EMOJI_CATEGORIES[0]!;
 
+  function getCategoryLabel(categoryId: string, fallback: string): string {
+    if (categoryId === 'smileys') {
+      return t('messages.emoji.categorySmileys');
+    }
+    if (categoryId === 'hearts') {
+      return t('messages.emoji.categoryHearts');
+    }
+    if (categoryId === 'gestures') {
+      return t('messages.emoji.categoryGestures');
+    }
+    return fallback;
+  }
+
   function handlePickEmoji(emoji: string) {
     const next = activeEmoji === emoji ? null : emoji;
     onSelectEmoji(next);
@@ -126,7 +141,7 @@ export function MessageReactionPicker({
     <div
       ref={popoverRef}
       role="dialog"
-      aria-label="Chọn biểu tượng cảm xúc"
+      aria-label={t('messages.emoji.reactionDialogAria')}
       style={{ top: `${coords.top}px`, left: `${coords.left}px` }}
       onClick={(event) => event.stopPropagation()}
       className="fixed z-[60] rounded-2xl border bg-background/95 p-1.5 shadow-xl backdrop-blur-sm"
@@ -138,7 +153,11 @@ export function MessageReactionPicker({
             <button
               key={emoji}
               type="button"
-              aria-label={isSelected ? `Gỡ cảm xúc ${emoji}` : `Thả cảm xúc ${emoji}`}
+              aria-label={
+                isSelected
+                  ? t('messages.emoji.removeReactionAria', { emoji })
+                  : t('messages.emoji.addReactionAria', { emoji })
+              }
               aria-pressed={isSelected}
               onClick={() => handlePickEmoji(emoji)}
               className={cn(
@@ -153,7 +172,9 @@ export function MessageReactionPicker({
 
         <button
           type="button"
-          aria-label={expanded ? 'Thu gọn danh sách biểu tượng' : 'Chọn biểu tượng khác'}
+          aria-label={
+            expanded ? t('messages.emoji.collapseEmojisAria') : t('messages.emoji.moreEmojisAria')
+          }
           aria-expanded={expanded}
           onClick={() => setExpanded((prev) => !prev)}
           className={cn(
@@ -180,7 +201,7 @@ export function MessageReactionPicker({
                     : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                 )}
               >
-                {category.label}
+                {getCategoryLabel(category.id, category.label)}
               </button>
             ))}
           </div>

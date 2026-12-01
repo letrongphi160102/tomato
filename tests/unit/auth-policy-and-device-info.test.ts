@@ -107,7 +107,7 @@ describe('Unit M3: Device Info Parser, Auth Policy (Deny-by-default), Login Sche
     expect(parseDeviceInfo(null)).toBe(UNKNOWN_DEVICE_LABEL);
     expect(parseDeviceInfo('   \r\n\t  ')).toBe(UNKNOWN_DEVICE_LABEL);
 
-    // Chống ReDoS / chuỗi cực dài.
+    // Guard against ReDoS and oversized strings.
     const hostileUa = 'A'.repeat(20_000);
     const parsedHostile = parseDeviceInfo(hostileUa);
     expect(parsedHostile).toBe(UNKNOWN_DEVICE_LABEL);
@@ -125,14 +125,14 @@ describe('Unit M3: Device Info Parser, Auth Policy (Deny-by-default), Login Sche
       userId: '01950000-0000-7000-8000-000000000002',
     });
 
-    // Chính chủ active -> được phép.
+    // Active owner -> allowed.
     expect(canAccessUserSessions(principalA, userA.id)).toBe(true);
     expect(canRevokeSession(principalA, sessionA)).toBe(true);
     expect(() => assertCanRevokeSession(principalA, sessionA)).not.toThrow();
     expect(() => assertCanAccessUserSessions(principalA, userA.id)).not.toThrow();
     expect(() => assertCanRevokeUserSessions(principalA, userA.id)).not.toThrow();
 
-    // Khác chủ (IDOR) -> từ chối, assertCanRevokeSession ném 404 NOT_FOUND.
+    // Different owner (IDOR) -> denied; assertCanRevokeSession throws 404 NOT_FOUND.
     expect(canRevokeSession(principalA, sessionB)).toBe(false);
     expect(canAccessUserSessions(principalA, sessionB.userId)).toBe(false);
 
@@ -147,7 +147,7 @@ describe('Unit M3: Device Info Parser, Auth Policy (Deny-by-default), Login Sche
       }
     }
 
-    // Principal không hợp lệ / bị thu hồi / bị khóa -> Deny by default.
+    // Invalid / revoked / locked principal -> deny by default.
     const lockedPrincipal: AuthenticatedPrincipal = {
       user: makeUser({ status: 'locked' }),
       session: sessionA,
@@ -168,7 +168,7 @@ describe('Unit M3: Device Info Parser, Auth Policy (Deny-by-default), Login Sche
       password: '  short pass  ',
     });
     expect(parsed.email).toBe('user@example.com');
-    // Không trim khoảng trắng ở mật khẩu và không chặn < 12 ký tự ở form login.
+    // Do not trim whitespace in passwords and do not reject < 12 characters on the login form.
     expect(parsed.password).toBe('  short pass  ');
 
     const tooLong = loginInputSchema.safeParse({
@@ -214,7 +214,7 @@ describe('Unit M3: Device Info Parser, Auth Policy (Deny-by-default), Login Sche
     expect(unauthRes.headers.get('Cache-Control')).toBe(AUTH_CACHE_CONTROL_HEADER);
     expect(unauthRes.headers.get('X-Frame-Options')).toBe('DENY');
 
-    // Khi AT hết hạn nhưng vẫn còn cookie RT -> cho qua để client tự động gọi `/refresh`.
+    // When AT is expired but the RT cookie is still present -> allow through so the client can auto-call `/refresh`.
     const refreshOnlyReq = new NextRequest('http://localhost:3000/settings/security', {
       headers: {
         cookie: 'tomato_rt=synthetic-refresh-token-value',

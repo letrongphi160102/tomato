@@ -48,10 +48,10 @@ export function assertPresenceAuthorized(
 }
 
 /**
- * Luật cưỡng chế Đối xứng & Chống theo dõi 100% phía Server:
- * - Nếu người xem tắt `showActiveStatus` HOẶC người được xem tắt `showActiveStatus` -> `false`.
- * - Chặn tuyệt đối khi có quan hệ Block ở bất kỳ chiều nào.
- * - Chỉ trả trạng thái cho đối tượng có kết nối hợp lệ (theo dõi lẫn nhau hoặc có hội thoại chính).
+ * 100% server-enforced symmetry and anti-stalking policy:
+ * - Returns `false` if either the viewer OR the target has `showActiveStatus` disabled.
+ * - Strictly denies when a block exists in either direction.
+ * - Returns status only for eligible connections (mutual followers or a primary conversation).
  */
 export function canViewTargetPresence(ctx: PresenceVisibilityContext): boolean {
   if (!isActiveSocialTarget(ctx.viewer) || !isActiveSocialTarget(ctx.target)) {

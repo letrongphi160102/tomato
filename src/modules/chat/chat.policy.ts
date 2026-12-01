@@ -49,10 +49,10 @@ export interface SymmetricReadReceiptContext {
 }
 
 /**
- * Cưỡng chế đối xứng tuyệt đối cho Trạng thái "Đã xem" (Read Receipts):
- * Chỉ được phép trả `peerLastReadSeq` hoặc phát sự kiện `chat.conversation.read` cho đối phương
- * khi CẢ HAI người đều bật `show_read_receipts = true`, hội thoại thuộc `primary` ở cả 2 phía
- * và không có quan hệ chặn 2 chiều.
+ * Enforces strict reciprocity for Read Receipts:
+ * `peerLastReadSeq` may be returned or `chat.conversation.read` emitted to the peer
+ * ONLY when BOTH participants have `show_read_receipts = true`, the conversation is `primary` on both sides,
+ * and no bidirectional block exists.
  */
 export function canExposeSymmetricReadReceipt(ctx: SymmetricReadReceiptContext): boolean {
   if (!ctx.actorShowReadReceipts || !ctx.peerShowReadReceipts) {
@@ -79,8 +79,8 @@ export interface ChatPolicyResource {
 }
 
 /**
- * Tầng Policy ReBAC tập trung cho phân hệ Nhắn tin 1-1 Bảo mật & Tin nhắn đang chờ (M9).
- * Nguyên tắc bắt buộc: Deny-by-default, fail-closed, trả 404 đồng nhất khi bị chặn hoặc không có quyền.
+ * Centralized ReBAC policy layer for Secure 1-on-1 Messaging & Message Requests (M9).
+ * Mandatory principle: deny-by-default, fail-closed, returning a uniform 404 when blocked or unauthorized.
  */
 export function authorizeChatAction(
   actor: AuthenticatedPrincipal | null | undefined,

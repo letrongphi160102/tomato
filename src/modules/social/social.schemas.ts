@@ -16,9 +16,9 @@ const BASE64URL_REGEX = /^[A-Za-z0-9_-]+$/;
 const ISO_UTC_TIMESTAMP_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
 
 export interface SocialKeysetCursor {
-  /** Chuỗi mốc thời gian UTC độ chính xác microsecond khớp tuyệt đối với PostgreSQL `timestamptz`. */
+  /** Microsecond-precision UTC timestamp string matching PostgreSQL `timestamptz` exactly. */
   readonly createdAtIso: string;
-  /** `public_id` (UUIDv4 công khai) dùng làm tie-breaker, tuyệt đối không dùng `id` nội bộ UUIDv7. */
+  /** Public `public_id` (UUIDv4) tie-breaker; never use internal UUIDv7 `id`. */
   readonly publicId: string;
 }
 
@@ -71,7 +71,7 @@ export function decodeSocialCursor(rawCursor: string): SocialKeysetCursor | null
 }
 
 /**
- * Kiểm tra `userPublicId` trên đường dẫn API: bắt buộc đúng định dạng UUIDv4 công khai.
+ * Validates `userPublicId` path parameter: must be a valid public UUIDv4.
  */
 export const publicIdRouteParamSchema = z
   .string()
@@ -111,7 +111,7 @@ const cursorQueryFieldSchema = z
   });
 
 /**
- * Schema query cho danh sách Followers & Following (`?cursor=&limit=&q=`), từ chối tham số lạ (`.strict()`).
+ * Query schema for Followers & Following lists (`?cursor=&limit=&q=`); rejects unknown params (`.strict()`).
  */
 export const socialConnectionListQuerySchema = z
   .object({
@@ -136,7 +136,7 @@ export const socialConnectionListQuerySchema = z
 export type SocialConnectionListQuery = z.infer<typeof socialConnectionListQuerySchema>;
 
 /**
- * Schema query cho danh sách Yêu cầu theo dõi & Tài khoản đã chặn (`?cursor=&limit=`), từ chối tham số lạ (`.strict()`).
+ * Query schema for Follow Requests & Blocked Accounts lists (`?cursor=&limit=`); rejects unknown params (`.strict()`).
  */
 export const socialSimpleListQuerySchema = z
   .object({
@@ -148,8 +148,8 @@ export const socialSimpleListQuerySchema = z
 export type SocialSimpleListQuery = z.infer<typeof socialSimpleListQuerySchema>;
 
 /**
- * Schema cập nhật cài đặt Quyền riêng tư (`PATCH /api/v1/users/me/privacy`), từ chối field lạ (`.strict()`).
- * Hỗ trợ cập nhật riêng lẻ hoặc đồng thời `isPrivate`, `showActiveStatus` và `showReadReceipts`.
+ * Schema for updating privacy settings (`PATCH /api/v1/users/me/privacy`); rejects unknown fields (`.strict()`).
+ * Supports updating `isPrivate`, `showActiveStatus`, and `showReadReceipts` individually or together.
  */
 export const updatePrivacyInputSchema = z
   .object({

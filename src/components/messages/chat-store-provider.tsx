@@ -38,12 +38,9 @@ import {
 import {
   formatCallEventLabel,
   getConversationPreviewText,
-  IMAGE_MESSAGE_PREVIEW_LABEL,
   MAX_FORWARD_RECIPIENTS,
   MAX_JUMP_LOAD_PAGES,
   MAX_PINNED_MESSAGES,
-  RECALLED_MESSAGE_PLACEHOLDER,
-  VOICE_MESSAGE_PREVIEW_LABEL,
 } from '@/components/messages/message-actions';
 import {
   isConversationUnread,
@@ -81,6 +78,10 @@ import {
   type DecryptedMessageReplyPayload,
   type E2eeTargetDevicePublicKey,
 } from '@/lib/e2ee/types';
+import { translateApiError, translateE2eeError } from '@/lib/i18n/error-translator';
+import { useLocale } from '@/lib/i18n/locale-context';
+import { getMessageByKey, interpolateTemplate } from '@/lib/i18n/translate';
+import type { I18nKey, I18nMessages } from '@/lib/i18n/types';
 import type {
   ChatMessageDto,
   ConversationListResult,
@@ -104,6 +105,49 @@ import type {
 import type { PresenceStatusDto } from '@/modules/presence/presence.service';
 
 const PEER_SYNC_KEY_REFRESH_COOLDOWN_MS = 15_000;
+
+interface ConversationPreviewSource {
+  readonly dto: ChatMessageDto | null;
+  readonly plaintext: string;
+  readonly decryptionFailed: boolean;
+}
+
+async function parseAndTranslateChatApiError(
+  response: Response,
+  messages: I18nMessages,
+  fallbackKey: I18nKey,
+): Promise<string> {
+  const errBody = (await response.json().catch(() => null)) as {
+    readonly error?: {
+      readonly code?: string;
+      readonly message?: string;
+      readonly retryAfterSeconds?: number;
+    };
+  } | null;
+  return translateApiError(
+    {
+      code: errBody?.error?.code,
+      message: errBody?.error?.message,
+      retryAfterSeconds: errBody?.error?.retryAfterSeconds,
+      fallbackKey,
+    },
+    messages,
+  );
+}
+
+function formatChatThrownError(
+  error: unknown,
+  messages: I18nMessages,
+  fallbackKey: I18nKey,
+): string {
+  if (error instanceof E2eeCryptoError) {
+    return translateE2eeError(error, messages, fallbackKey);
+  }
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+  return getMessageByKey(messages, fallbackKey);
+}
 
 function buildVerificationDevices(
   bundle: UserE2eeKeyBundleDto | null | undefined,
@@ -133,6 +177,12 @@ export interface ChatStoreProviderProps {
 }
 
 export function ChatStoreProvider({ currentUserPublicId, children }: ChatStoreProviderProps) {
+  const { messages: i18nMessages } = useLocale();
+  const i18nMessagesRef = React.useRef(i18nMessages);
+  React.useEffect(() => {
+    i18nMessagesRef.current = i18nMessages;
+  }, [i18nMessages]);
+
   const pathname = usePathname();
   const realtime = useRealtimePresence();
   const activeStatusEnabled = realtime?.activeStatusEnabled ?? true;
@@ -197,6 +247,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   const pendingConvsRef = React.useRef<readonly ConversationSummaryDto[]>(pendingConversations);
   const ownKeyBundleRef = React.useRef<UserE2eeKeyBundleDto | null>(ownKeyBundle);
   const pinSyncStateRef = React.useRef<PinSyncState>(pinSyncState);
+  const previewSourceByConvIdRef = React.useRef<Map<string, ConversationPreviewSource>>(new Map());
   const peerSyncKeyRefreshAtRef = React.useRef<Map<string, number>>(new Map());
   const inFlightPeerKeysRef = React.useRef<Map<string, Promise<UserE2eeKeyBundleDto | null>>>(
     new Map(),
@@ -257,30 +308,65 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
 
   React.useEffect(() => {
     pinSyncStateRef.current = pinSyncState;
-    if (pinSyncState !== 'needs_restore') {
-      return;
-    }
-    // Khi `refreshOwnE2eeStatus` vừa chuyển `pinSyncState` sang `needs_restore` sau khi `loadConversations` đã chạy xong,
-    // cập nhật lại ngay các dòng preview chưa giải mã thành nhãn "Nhập mã PIN..." thân thiện.
+    const needsPinSyncNow = pinSyncState === 'needs_restore';
     const allConvs = [...primaryConvsRef.current, ...pendingConvsRef.current];
-    if (allConvs.length === 0) {
+    const sourceMap = previewSourceByConvIdRef.current;
+    if (sourceMap.size === 0 && allConvs.length === 0) {
       return;
     }
+
     const store = getOrInitUserChatRamCache(currentUserPublicId);
     setPreviewsByConvId((prev) => {
       let changed = false;
       const next = { ...prev };
+
+      for (const [convId, source] of sourceMap.entries()) {
+        const updatedLabel = getConversationPreviewText(
+          source.dto,
+          source.plaintext,
+          source.decryptionFailed,
+          { needsPinSync: needsPinSyncNow, messages: i18nMessages },
+        );
+        if (next[convId] !== updatedLabel) {
+          next[convId] = updatedLabel;
+          changed = true;
+        }
+      }
+
       for (const conv of allConvs) {
-        if (!conv.lastMessage || conv.lastMessage.recalledAt !== null) {
+        if (sourceMap.has(conv.public_id)) {
+          continue;
+        }
+        if (!conv.lastMessage) {
+          const updatedLabel = getConversationPreviewText(null, undefined, undefined, {
+            messages: i18nMessages,
+          });
+          if (next[conv.public_id] !== updatedLabel) {
+            next[conv.public_id] = updatedLabel;
+            changed = true;
+          }
+          continue;
+        }
+        if (conv.lastMessage.recalledAt !== null || conv.lastMessage.messageType === 'call_event') {
+          const updatedLabel = getConversationPreviewText(conv.lastMessage, '', false, {
+            messages: i18nMessages,
+          });
+          if (next[conv.public_id] !== updatedLabel) {
+            next[conv.public_id] = updatedLabel;
+            changed = true;
+          }
           continue;
         }
         const cachedDec = store.decryptedMessagesByCacheKey.get(
           buildMessageDecryptCacheKey(conv.lastMessage),
         );
-        if (cachedDec?.decryptionFailed) {
-          const updatedLabel = getConversationPreviewText(conv.lastMessage, '', true, {
-            needsPinSync: true,
-          });
+        if (cachedDec) {
+          const updatedLabel = getConversationPreviewText(
+            conv.lastMessage,
+            cachedDec.plaintext,
+            cachedDec.decryptionFailed,
+            { needsPinSync: needsPinSyncNow, messages: i18nMessages },
+          );
           if (next[conv.public_id] !== updatedLabel) {
             next[conv.public_id] = updatedLabel;
             changed = true;
@@ -289,7 +375,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       }
       return changed ? next : prev;
     });
-  }, [currentUserPublicId, pinSyncState, setPreviewsByConvId]);
+  }, [currentUserPublicId, i18nMessages, pinSyncState, setPreviewsByConvId]);
 
   const bumpThreadVersion = React.useCallback(() => {
     setThreadVersion((v) => v + 1);
@@ -484,9 +570,9 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Nạp thông tin khóa công khai của bản thân và kiểm tra lười (lazy check) trạng thái bản sao lưu PIN:
-   * - Sử dụng Singleton E2EE Bootstrap để không gọi trùng `POST /api/v1/e2ee/devices`.
-   * - Chỉ gọi `GET /api/v1/e2ee/backup` khi `bundle.hasKeyBackup === true` và máy hiện tại chưa khôi phục khóa đó (hoặc `forceBackupFetch`).
+   * Load own public key bundle and lazily check PIN key backup status:
+   * - Uses the E2EE Bootstrap singleton to avoid duplicate `POST /api/v1/e2ee/devices` calls.
+   * - Only calls `GET /api/v1/e2ee/backup` when `bundle.hasKeyBackup === true` and this device has not restored that backup yet (or when `forceBackupFetch` is set).
    */
   const refreshOwnE2eeStatus = React.useCallback(
     async (options?: {
@@ -538,7 +624,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           const nextPinSyncState = resolvePinSyncState(bundle, alreadyRestoredLocally);
           pinSyncStateRef.current = nextPinSyncState;
 
-          // Nếu loadConversations hoàn tất sớm trước khi biết `needs_restore`, cập nhật ngay nhãn preview sang nhắc nhập mã PIN.
+          // If `loadConversations` finished before `needs_restore` was known, immediately update preview labels to prompt for the PIN.
           if (nextPinSyncState === 'needs_restore' && prevPinSyncState !== 'needs_restore') {
             const allLoadedConvs = [...primaryConvsRef.current, ...pendingConvsRef.current];
             const patchedPreviews: Array<readonly [string, string]> = [];
@@ -546,14 +632,22 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
               if (!conv.lastMessage || conv.lastMessage.recalledAt !== null) {
                 continue;
               }
+              const trackedSource = previewSourceByConvIdRef.current.get(conv.public_id);
               const cachedDec = targetStore.decryptedMessagesByCacheKey.get(
                 buildMessageDecryptCacheKey(conv.lastMessage),
               );
-              if (cachedDec?.decryptionFailed) {
+              if (trackedSource?.decryptionFailed || cachedDec?.decryptionFailed) {
+                const plaintext = trackedSource?.plaintext ?? cachedDec?.plaintext ?? '';
+                previewSourceByConvIdRef.current.set(conv.public_id, {
+                  dto: conv.lastMessage,
+                  plaintext,
+                  decryptionFailed: true,
+                });
                 patchedPreviews.push([
                   conv.public_id,
-                  getConversationPreviewText(conv.lastMessage, cachedDec.plaintext, true, {
+                  getConversationPreviewText(conv.lastMessage, plaintext, true, {
                     needsPinSync: true,
+                    messages: i18nMessagesRef.current,
                   }),
                 ]);
               }
@@ -607,8 +701,8 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Làm mới nhẹ bộ khóa của đối phương khi gửi/sửa tin nếu cache hiện chưa thấy Khóa Đồng bộ (`isSyncKey === true`),
-   * nhằm tránh bỏ sót Khóa Đồng bộ mà đối phương vừa thiết lập (có cooldown 15s/đối phương để không spam API).
+   * Lightly refresh the peer's key bundle when sending/editing a message if no Sync Key (`isSyncKey === true`) is cached,
+   * preventing missed Sync Keys newly configured by the peer (with a 15s per-peer cooldown to avoid API spam).
    */
   const ensureFreshPeerKeyBundleForEncryption = React.useCallback(
     async (peerPublicId: string): Promise<UserE2eeKeyBundleDto | null> => {
@@ -629,8 +723,8 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Tập hợp toàn bộ thiết bị khác + Khóa Đồng bộ của chính người gửi để bọc khóa (`wrappedKeys`),
-   * đảm bảo 100% tin gửi/sửa đều mở được khi đồng bộ mã PIN trên thiết bị khác.
+   * Collect all other devices and the sender's own Sync Key for key wrapping (`wrappedKeys`),
+   * ensuring 100% of sent/edited messages can be unlocked after PIN sync on another device.
    */
   const buildOwnSenderOtherDevices = React.useCallback(
     async (ownBundle: UserE2eeKeyBundleDto | null): Promise<E2eeTargetDevicePublicKey[]> => {
@@ -652,10 +746,10 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Giải mã 1 tin nhắn E2EE có bộ đệm memoization theo `(messagePublicId, editedAt, recalledAt)`:
-   * - Xác minh chữ ký ECDSA trên cả thiết bị đang hoạt động lẫn `historicalSigningKeys` đã đăng ký của người gửi.
-   * - Thử giải mã bằng tất cả các khóa riêng hợp lệ trong IndexedDB (khóa thiết bị + khóa đồng bộ PIN + khóa bootstrap).
-   * - Nếu gặp `UNTRUSTED_SIGNING_KEY` do cache khóa cũ, tự động làm mới bộ khóa người gửi 1 lần và thử lại.
+   * Decrypt a single E2EE message with memoization keyed by `(messagePublicId, editedAt, recalledAt)`:
+   * - Verifies the ECDSA signature against both active devices and the sender's registered `historicalSigningKeys`.
+   * - Attempts decryption using all valid private keys in IndexedDB (device key, PIN sync key, and bootstrap key).
+   * - On `UNTRUSTED_SIGNING_KEY` caused by a stale key cache, refreshes the sender's key bundle once and retries.
    */
   const decryptSingleMessageCached = React.useCallback(
     async (
@@ -665,21 +759,21 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       if (dto.recalledAt) {
         return {
           dto,
-          plaintext: RECALLED_MESSAGE_PLACEHOLDER,
+          plaintext: i18nMessagesRef.current.messages.previews.recalled,
           decryptionFailed: false,
         };
       }
       if (dto.messageType === 'call_event') {
         return {
           dto,
-          plaintext: formatCallEventLabel(dto.callEventMeta),
+          plaintext: formatCallEventLabel(dto.callEventMeta, i18nMessagesRef.current),
           decryptionFailed: false,
         };
       }
       if (!dto.ciphertext || !dto.cryptoHeader) {
         return {
           dto,
-          plaintext: 'Tin nhắn không còn khả dụng',
+          plaintext: i18nMessagesRef.current.messages.previews.unavailable,
           decryptionFailed: false,
         };
       }
@@ -758,7 +852,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       } catch {
         return {
           dto,
-          plaintext: 'Nhập mã PIN để đồng bộ các tin nhắn trước đây',
+          plaintext: i18nMessagesRef.current.messages.thread.pinRestoreBanner,
           decryptionFailed: true,
         };
       }
@@ -803,9 +897,9 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Đánh dấu cuộc hội thoại là đã đọc với Optimistic UI tức thì (0ms):
-   * - Gỡ ngay chấm đỏ ở danh sách bên trái + giảm ngay huy hiệu trên TopBar.
-   * - Gọi API `POST /api/v1/conversations/[id]/read` ở nền (có khử trùng lặp theo `(convId, targetSeq)`).
+   * Mark a conversation as read with instant Optimistic UI (0ms):
+   * - Immediately clears the unread dot in the left sidebar and decrements the TopBar badge.
+   * - Fires `POST /api/v1/conversations/[id]/read` in the background (deduplicated by `(convId, targetSeq)`).
    */
   const markConversationReadOptimistic = React.useCallback(
     async (conversationPublicId: string, explicitTargetSeq?: number) => {
@@ -831,7 +925,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       const wasTrackedUnread = store.unreadPrimaryConvIds.has(conversationPublicId);
       const wasUnread = wasTrackedUnread || (targetConv ? isConversationUnread(targetConv) : false);
 
-      // Không tự gửi `/read` cho tin nhắn đã nằm dưới mốc `clearedBeforeSeq` để tránh lộ "Đã xem" giả.
+      // Do not auto-send `/read` for messages at or below `clearedBeforeSeq` to avoid leaking false read receipts.
       if (targetSeq <= effectiveReadFloor && !wasUnread) {
         return;
       }
@@ -936,7 +1030,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
             });
           }
         } catch {
-          // Giữ trạng thái Optimistic trên UI.
+          // Keep optimistic UI state.
         } finally {
           inFlightReadReqRef.current.delete(conversationPublicId);
         }
@@ -1013,7 +1107,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           }
         }
 
-        // Đồng bộ lại selectedConversation nếu đang mở 1 hội thoại trong danh sách vừa tải.
+        // Resync `selectedConversation` if an active conversation is present in the newly fetched list.
         const currentSelected = selectedConvRef.current;
         if (currentSelected) {
           const updatedSelected = normalizedItems.find(
@@ -1025,13 +1119,34 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         }
 
         const needsPinSyncNow = pinSyncStateRef.current === 'needs_restore';
+        const activeMessages = i18nMessagesRef.current;
         const previewEntries = await Promise.all(
           data.items.map(async (conv) => {
             if (!conv.lastMessage) {
-              return [conv.public_id, getConversationPreviewText(null)] as const;
+              previewSourceByConvIdRef.current.set(conv.public_id, {
+                dto: null,
+                plaintext: '',
+                decryptionFailed: false,
+              });
+              return [
+                conv.public_id,
+                getConversationPreviewText(null, undefined, undefined, {
+                  messages: activeMessages,
+                }),
+              ] as const;
             }
             if (conv.lastMessage.recalledAt !== null) {
-              return [conv.public_id, RECALLED_MESSAGE_PLACEHOLDER] as const;
+              previewSourceByConvIdRef.current.set(conv.public_id, {
+                dto: conv.lastMessage,
+                plaintext: '',
+                decryptionFailed: false,
+              });
+              return [
+                conv.public_id,
+                getConversationPreviewText(conv.lastMessage, '', false, {
+                  messages: activeMessages,
+                }),
+              ] as const;
             }
             const cachedPeer = !conv.lastMessage.isOwnMessage
               ? getCachedPeerKeyBundle(conv.peer.public_id)
@@ -1040,10 +1155,16 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
               conv.lastMessage,
               conv.lastMessage.isOwnMessage ? ownKeyBundleRef.current : cachedPeer,
             );
+            previewSourceByConvIdRef.current.set(conv.public_id, {
+              dto: conv.lastMessage,
+              plaintext: dec.plaintext,
+              decryptionFailed: dec.decryptionFailed,
+            });
             return [
               conv.public_id,
               getConversationPreviewText(conv.lastMessage, dec.plaintext, dec.decryptionFailed, {
                 needsPinSync: needsPinSyncNow,
+                messages: i18nMessagesRef.current,
               }),
             ] as const;
           }),
@@ -1087,7 +1208,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           }
         }
       } catch {
-        // Bỏ qua lỗi mạng tạm thời; giữ nguyên dữ liệu từ RAM cache.
+        // Ignore transient network errors; retain data in the in-memory cache.
       } finally {
         setLoadingConversationsByTab((prev) => ({ ...prev, [tabToLoad]: false }));
       }
@@ -1108,7 +1229,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Đồng bộ ngầm các tin nhắn mới (`?afterSeq=...`) mà KHÔNG bật trạng thái loading toàn khung chat.
+   * Delta-sync new messages (`?afterSeq=...`) in the background WITHOUT triggering full-thread loading state.
    */
   const deltaSyncConversationThread = React.useCallback(
     async (conversationPublicId: string, peerPublicId?: string) => {
@@ -1174,18 +1295,26 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
 
         const latest = decryptedNew[decryptedNew.length - 1];
         if (latest) {
+          previewSourceByConvIdRef.current.set(conversationPublicId, {
+            dto: latest.dto,
+            plaintext: latest.plaintext,
+            decryptionFailed: latest.decryptionFailed,
+          });
           setPreviewsByConvId((prev) => ({
             ...prev,
             [conversationPublicId]: getConversationPreviewText(
               latest.dto,
               latest.plaintext,
               latest.decryptionFailed,
-              { needsPinSync: pinSyncStateRef.current === 'needs_restore' },
+              {
+                needsPinSync: pinSyncStateRef.current === 'needs_restore',
+                messages: i18nMessagesRef.current,
+              },
             ),
           }));
 
-          // Chỉ tự động đánh dấu đã đọc đối với tin nhắn THỰC SỰ HIỂN THỊ ĐƯỢC trên màn hình
-          // (bảo toàn logic "Đã xem": tuyệt đối không đánh dấu đã đọc tin đang bị ẩn chờ nhập PIN).
+          // Only auto-mark messages as read if they can ACTUALLY BE DISPLAYED on screen
+          // (preserves read-receipt semantics: never mark messages hidden behind a pending PIN restore as read).
           const highestVisibleNewSeq = computeHighestVisibleMessageSeq(decryptedNew);
           if (
             !latest.dto.isOwnMessage &&
@@ -1196,7 +1325,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           }
         }
       } catch {
-        // Bỏ qua lỗi mạng tạm thời.
+        // Ignore transient network errors.
       }
     },
     [
@@ -1211,11 +1340,11 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Mở luồng tin nhắn của một cuộc hội thoại:
-   * - Nếu đã có trong RAM cache (`hasInitialized === true`): hiển thị TỨC THÌ (0ms, không hiện "Đang tải cuộc trò chuyện...")
-   *   và chỉ chạy `deltaSyncConversationThread` ngầm ở hậu trường.
-   * - Nếu mở lần đầu: chờ `ensureE2eeDeviceRegisteredSingleton` sẵn sàng, tải trang gần nhất `limit = 25` tin nhắn và giải mã.
-   * - Khử trùng lặp bằng `inFlightThreadLoadByConvRef` và đảm bảo khối `finally` luôn tắt `loadingInitial: false`.
+   * Open a conversation message thread:
+   * - If already in the in-memory cache (`hasInitialized === true`): render INSTANTLY (0ms, no loading spinner)
+   *   and run `deltaSyncConversationThread` silently in the background.
+   * - On first open: wait for `ensureE2eeDeviceRegisteredSingleton`, fetch the latest page (`limit = 25`), and decrypt.
+   * - Deduplicates concurrent loads via `inFlightThreadLoadByConvRef` and guarantees `loadingInitial: false` in `finally`.
    */
   const resolveSafeAutoReadSeq = React.useCallback(
     (
@@ -1224,7 +1353,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
     ): number => {
       const needsPin = pinSyncStateRef.current === 'needs_restore';
       if (needsPin) {
-        // Trình duyệt mới chưa nhập PIN: CHỈ được đánh dấu đã đọc tới tin thực sự hiển thị được trên màn hình.
+        // New browser session before PIN entry: ONLY mark messages as read up to the latest message actually renderable on screen.
         return threadItems && threadItems.length > 0
           ? computeHighestVisibleMessageSeq(threadItems)
           : 0;
@@ -1368,7 +1497,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       const store = getOrInitUserChatRamCache(currentUserPublicId);
       const cachedThread = store.threadsByConvId.get(conv.public_id);
 
-      // Khi chưa đồng bộ PIN (`needs_restore`), KHÔNG tự đánh dấu đã đọc theo `conv.lastSeq` thô trước khi giải mã xong.
+      // While PIN sync is pending (`needs_restore`), DO NOT auto-mark as read using raw `conv.lastSeq` before decryption finishes.
       const preDecryptSafeSeq = resolveSafeAutoReadSeq(
         conv,
         cachedThread?.hasInitialized ? cachedThread.items : null,
@@ -1458,7 +1587,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
               hasInitialized: (prev?.items.length ?? 0) > 0,
               loadingInitial: false,
               loadingOlder: false,
-              errorMessage: 'Không thể tải cuộc trò chuyện lúc này. Vui lòng thử lại.',
+              errorMessage: i18nMessagesRef.current.messages.errors.loadConversation,
               lastAccessedAt: Date.now(),
             }));
             return;
@@ -1521,7 +1650,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
             hasInitialized: (prev?.items.length ?? 0) > 0,
             loadingInitial: false,
             loadingOlder: false,
-            errorMessage: 'Không thể tải cuộc trò chuyện lúc này. Vui lòng thử lại.',
+            errorMessage: i18nMessagesRef.current.messages.errors.loadConversation,
             lastAccessedAt: Date.now(),
           }));
         } finally {
@@ -1574,7 +1703,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Tải thêm từng trang tin nhắn cũ hơn (`beforeSeq`, `limit = 25`) khi người dùng cuộn lên đỉnh khung chat.
+   * Load older message pages (`beforeSeq`, `limit = 25`) when the user scrolls to the top of the chat pane.
    */
   const loadOlderMessages = React.useCallback(
     async (conversationPublicId: string): Promise<boolean> => {
@@ -1657,9 +1786,9 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Gửi tin nhắn văn bản với Optimistic UI tức thì (0ms) + hỗ trợ bấm "Thử lại" khi lỗi mạng:
-   * - Hiển thị ngay bong bóng với plaintext trong RAM, không cần đợi round-trip hay giải mã lại.
-   * - Khi server trả về 201: cập nhật `public_id` và `seq` ngay tại chỗ + lưu vào `decryptedMessagesByCacheKey`.
+   * Send a text message with instant Optimistic UI (0ms) and retry support on network failure:
+   * - Renders the message bubble immediately from in-memory plaintext without waiting for a round-trip or re-decryption.
+   * - On 201 response: updates `public_id` and `seq` in place and populates `decryptedMessagesByCacheKey`.
    */
   const sendOptimisticTextMessage = React.useCallback(
     async (params: {
@@ -1740,9 +1869,16 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         };
       });
 
+      previewSourceByConvIdRef.current.set(convId, {
+        dto: optimisticItem.dto,
+        plaintext: trimmed,
+        decryptionFailed: false,
+      });
       setPreviewsByConvId((prev) => ({
         ...prev,
-        [convId]: `Bạn: ${trimmed}`,
+        [convId]: getConversationPreviewText(optimisticItem.dto, trimmed, false, {
+          messages: i18nMessagesRef.current,
+        }),
       }));
 
       try {
@@ -1757,7 +1893,9 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
 
         if (!peerKeyBundle || peerKeyBundle.devices.length === 0) {
           throw new Error(
-            `@${params.conversation.peer.handle} chưa kích hoạt hộp thư trên thiết bị nào.`,
+            interpolateTemplate(i18nMessagesRef.current.messages.thread.recipientNotReadyCompact, {
+              handle: params.conversation.peer.handle,
+            }),
           );
         }
 
@@ -1791,16 +1929,19 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         );
 
         if (!response.ok) {
-          const errBody = (await response.json().catch(() => null)) as {
-            readonly error?: { readonly message?: string };
-          } | null;
-          throw new Error(errBody?.error?.message ?? 'Không thể gửi tin nhắn lúc này.');
+          throw new Error(
+            await parseAndTranslateChatApiError(
+              response,
+              i18nMessagesRef.current,
+              'messages.errors.sendMessage',
+            ),
+          );
         }
 
         const data = (await response.json()) as SendMessageResult;
         const targetStore = getOrInitUserChatRamCache(currentUserPublicId);
 
-        // Ghi sẵn vào cache giải mã theo `public_id` chính thức từ Server để không bao giờ phải giải mã lại tin của chính mình.
+        // Pre-populate the decryption cache under the canonical server `public_id` so we never re-decrypt our own message.
         putLruDecryptedMessageCache(
           targetStore.decryptedMessagesByCacheKey,
           buildMessageDecryptCacheKey(data.message),
@@ -1854,8 +1995,11 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           return sortPrimaryConversationsWithPins([data.conversation, ...filtered]);
         });
       } catch (error) {
-        const message =
-          error instanceof Error ? error.message : 'Không thể gửi tin nhắn. Nhấn để thử lại.';
+        const message = formatChatThrownError(
+          error,
+          i18nMessagesRef.current,
+          'messages.errors.sendMessageRetry',
+        );
         updateThreadState(convId, (prev) => {
           const baseItems = prev?.items ?? [];
           return {
@@ -1877,7 +2021,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
             lastAccessedAt: Date.now(),
           };
         });
-        throw error;
+        throw error instanceof E2eeCryptoError ? new Error(message) : error;
       }
     },
     [
@@ -1901,9 +2045,9 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Tải bản mã đính kèm qua cổng chống BOLA, xác minh đối chiếu SHA-256 fail-closed,
-   * giải mã AES-256-GCM trong RAM và trả về ObjectURL tạm (tự động xoay vòng theo LRU tối đa 60 URL).
-   * Tuyệt đối KHÔNG gọi mạng đối với tin chưa mở khóa bằng mã PIN (`decryptionFailed`) hoặc đã thu hồi.
+   * Download attachment ciphertext through the BOLA-protected gateway, verify SHA-256 cross-check fail-closed,
+   * decrypt AES-256-GCM in memory, and return a temporary ObjectURL (LRU-evicted at max 60 URLs).
+   * Never makes network requests for recalled messages or messages still locked behind a PIN (`decryptionFailed`).
    */
   const resolveMessageMediaObjectUrl = React.useCallback(
     async (message: DecryptedMessageViewItem): Promise<string | null> => {
@@ -1941,7 +2085,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           }
           const grant = (await grantRes.json()) as MessageAttachmentDownloadGrantDto;
 
-          // Đối chiếu chéo SHA-256 giữa metadata đã ký E2EE và bản ghi của Server (fail-closed).
+          // Cross-verify SHA-256 between E2EE-signed metadata and the server record (fail-closed).
           if (grant.ciphertextSha256.toLowerCase() !== media.ciphertextSha256.toLowerCase()) {
             return null;
           }
@@ -2010,7 +2154,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
 
       if (grant.uploadMode === 'vercel_blob') {
         if (!grant.clientToken) {
-          throw new Error('Không thể khởi tạo phiên tải tệp lên lúc này.');
+          throw new Error(i18nMessagesRef.current.messages.errors.initAttachmentUpload);
         }
         const { put: putVercelBlobClient } = await import('@vercel/blob/client');
         await putVercelBlobClient(grant.pathname, payloadBlob, {
@@ -2023,7 +2167,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       }
 
       if (!grant.uploadUrl) {
-        throw new Error('Không thể khởi tạo phiên tải tệp lên lúc này.');
+        throw new Error(i18nMessagesRef.current.messages.errors.initAttachmentUpload);
       }
 
       const uploadRes = await authFetch(grant.uploadUrl, {
@@ -2032,19 +2176,22 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         body: payloadBlob,
       });
       if (!uploadRes.ok) {
-        const errBody = (await uploadRes.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
-        } | null;
-        throw new Error(errBody?.error?.message ?? 'Không thể tải tệp lên lúc này.');
+        throw new Error(
+          await parseAndTranslateChatApiError(
+            uploadRes,
+            i18nMessagesRef.current,
+            'messages.errors.uploadAttachment',
+          ),
+        );
       }
     },
     [],
   );
 
   /**
-   * Gửi ảnh HD mã hóa đầu cuối với Optimistic UI tức thì:
-   * - Chuẩn hóa HD (<= 2048px, sạch EXIF/GPS) + mã hóa AES-256-GCM trên trình duyệt.
-   * - Xin upload-token -> tải thẳng bản mã lên Storage -> bọc khóa tệp vào phong bì E2EE (bao gồm cả Khóa Đồng bộ PIN).
+   * Send an E2EE HD image with instant Optimistic UI:
+   * - Normalizes to HD (<= 2048px, EXIF/GPS stripped) and encrypts with AES-256-GCM in the browser.
+   * - Requests an upload token -> uploads ciphertext directly to storage -> wraps the file key in the E2EE envelope (including the PIN Sync Key).
    */
   const sendOptimisticImageMessage = React.useCallback(
     async (params: {
@@ -2053,7 +2200,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       readonly replyTo?: DecryptedMessageReplyPayload | null;
     }) => {
       if (!params.conversation.canSendMedia) {
-        throw new Error('Cuộc trò chuyện đang chờ chấp nhận nên chưa thể gửi ảnh.');
+        throw new Error(i18nMessagesRef.current.messages.errors.pendingImageForbidden);
       }
 
       const startEpoch = getChatRamCacheEpoch();
@@ -2064,7 +2211,18 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       const nowIso = new Date().toISOString();
       const replyToPayload = params.replyTo ?? undefined;
 
-      const prepared = await prepareHdImageForEncryption(params.file);
+      let prepared;
+      try {
+        prepared = await prepareHdImageForEncryption(params.file);
+      } catch (error) {
+        throw new Error(
+          formatChatThrownError(
+            error,
+            i18nMessagesRef.current,
+            'messages.composer.sendImageFallbackError',
+          ),
+        );
+      }
       if (getChatRamCacheEpoch() !== startEpoch) {
         return;
       }
@@ -2135,9 +2293,16 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         lastAccessedAt: Date.now(),
       }));
 
+      previewSourceByConvIdRef.current.set(convId, {
+        dto: optimisticItem.dto,
+        plaintext: '',
+        decryptionFailed: false,
+      });
       setPreviewsByConvId((prev) => ({
         ...prev,
-        [convId]: `Bạn: ${IMAGE_MESSAGE_PREVIEW_LABEL}`,
+        [convId]: getConversationPreviewText(optimisticItem.dto, '', false, {
+          messages: i18nMessagesRef.current,
+        }),
       }));
 
       try {
@@ -2162,10 +2327,13 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           },
         );
         if (!tokenRes.ok) {
-          const errBody = (await tokenRes.json().catch(() => null)) as {
-            readonly error?: { readonly message?: string };
-          } | null;
-          throw new Error(errBody?.error?.message ?? 'Không thể gửi ảnh lúc này.');
+          throw new Error(
+            await parseAndTranslateChatApiError(
+              tokenRes,
+              i18nMessagesRef.current,
+              'messages.composer.sendImageFallbackError',
+            ),
+          );
         }
 
         const uploadGrant = (await tokenRes.json()) as CreateAttachmentUploadTokenResult;
@@ -2182,7 +2350,9 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
 
         if (!peerKeyBundle || peerKeyBundle.devices.length === 0) {
           throw new Error(
-            `@${params.conversation.peer.handle} chưa kích hoạt hộp thư trên thiết bị nào.`,
+            interpolateTemplate(i18nMessagesRef.current.messages.thread.recipientNotReadyCompact, {
+              handle: params.conversation.peer.handle,
+            }),
           );
         }
 
@@ -2229,10 +2399,13 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           },
         );
         if (!response.ok) {
-          const errBody = (await response.json().catch(() => null)) as {
-            readonly error?: { readonly message?: string };
-          } | null;
-          throw new Error(errBody?.error?.message ?? 'Không thể gửi ảnh lúc này.');
+          throw new Error(
+            await parseAndTranslateChatApiError(
+              response,
+              i18nMessagesRef.current,
+              'messages.composer.sendImageFallbackError',
+            ),
+          );
         }
 
         const data = (await response.json()) as SendMessageResult;
@@ -2249,7 +2422,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           },
         );
 
-        // Chuyển quyền quản lý ObjectURL vào LRU cache chính thức theo `message.public_id`.
+        // Transfer ObjectURL ownership to the canonical LRU cache keyed by `message.public_id`.
         putLruMediaObjectUrlCache(targetStore.mediaObjectUrlsByMsgId, {
           messagePublicId: data.message.public_id,
           conversationPublicId: convId,
@@ -2304,12 +2477,16 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         try {
           URL.revokeObjectURL(tempPreviewUrl);
         } catch {
-          // Bỏ qua nếu đã giải phóng.
+          // Ignore if already revoked.
         }
         if (getChatRamCacheEpoch() !== startEpoch) {
           throw error;
         }
-        const message = error instanceof Error ? error.message : 'Không thể gửi ảnh lúc này.';
+        const message = formatChatThrownError(
+          error,
+          i18nMessagesRef.current,
+          'messages.composer.sendImageFallbackError',
+        );
         updateThreadState(convId, (prev) => ({
           conversationPublicId: convId,
           items: (prev?.items ?? []).map((item) =>
@@ -2329,7 +2506,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           loadingOlder: prev?.loadingOlder ?? false,
           lastAccessedAt: Date.now(),
         }));
-        throw error;
+        throw error instanceof E2eeCryptoError ? new Error(message) : error;
       }
     },
     [
@@ -2346,7 +2523,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Gửi tin nhắn thoại (Voice) mã hóa đầu cuối với Optimistic UI tức thì.
+   * Send an E2EE voice message with instant Optimistic UI.
    */
   const sendOptimisticVoiceMessage = React.useCallback(
     async (params: {
@@ -2358,15 +2535,26 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       readonly replyTo?: DecryptedMessageReplyPayload | null;
     }) => {
       if (!params.conversation.canSendMedia) {
-        throw new Error('Cuộc trò chuyện đang chờ chấp nhận nên chưa thể gửi tin nhắn thoại.');
+        throw new Error(i18nMessagesRef.current.messages.errors.pendingVoiceForbidden);
       }
 
       const rawBytes = new Uint8Array(await params.audioBlob.arrayBuffer());
-      const validated = validateVoiceBinaryInput({
-        bytes: rawBytes,
-        mimeType: params.mimeType,
-        durationMs: params.durationMs,
-      });
+      let validated;
+      try {
+        validated = validateVoiceBinaryInput({
+          bytes: rawBytes,
+          mimeType: params.mimeType,
+          durationMs: params.durationMs,
+        });
+      } catch (error) {
+        throw new Error(
+          formatChatThrownError(
+            error,
+            i18nMessagesRef.current,
+            'messages.composer.sendVoiceFallbackError',
+          ),
+        );
+      }
       const normalizedWaveform = normalizeWaveformBars(params.waveform);
 
       const startEpochVoice = getChatRamCacheEpoch();
@@ -2443,9 +2631,16 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         lastAccessedAt: Date.now(),
       }));
 
+      previewSourceByConvIdRef.current.set(convId, {
+        dto: optimisticItem.dto,
+        plaintext: '',
+        decryptionFailed: false,
+      });
       setPreviewsByConvId((prev) => ({
         ...prev,
-        [convId]: `Bạn: ${VOICE_MESSAGE_PREVIEW_LABEL}`,
+        [convId]: getConversationPreviewText(optimisticItem.dto, '', false, {
+          messages: i18nMessagesRef.current,
+        }),
       }));
 
       try {
@@ -2470,10 +2665,13 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           },
         );
         if (!tokenRes.ok) {
-          const errBody = (await tokenRes.json().catch(() => null)) as {
-            readonly error?: { readonly message?: string };
-          } | null;
-          throw new Error(errBody?.error?.message ?? 'Không thể gửi tin nhắn thoại lúc này.');
+          throw new Error(
+            await parseAndTranslateChatApiError(
+              tokenRes,
+              i18nMessagesRef.current,
+              'messages.composer.sendVoiceFallbackError',
+            ),
+          );
         }
 
         const uploadGrant = (await tokenRes.json()) as CreateAttachmentUploadTokenResult;
@@ -2490,7 +2688,9 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
 
         if (!peerKeyBundle || peerKeyBundle.devices.length === 0) {
           throw new Error(
-            `@${params.conversation.peer.handle} chưa kích hoạt hộp thư trên thiết bị nào.`,
+            interpolateTemplate(i18nMessagesRef.current.messages.thread.recipientNotReadyCompact, {
+              handle: params.conversation.peer.handle,
+            }),
           );
         }
 
@@ -2536,10 +2736,13 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           },
         );
         if (!response.ok) {
-          const errBody = (await response.json().catch(() => null)) as {
-            readonly error?: { readonly message?: string };
-          } | null;
-          throw new Error(errBody?.error?.message ?? 'Không thể gửi tin nhắn thoại lúc này.');
+          throw new Error(
+            await parseAndTranslateChatApiError(
+              response,
+              i18nMessagesRef.current,
+              'messages.composer.sendVoiceFallbackError',
+            ),
+          );
         }
 
         const data = (await response.json()) as SendMessageResult;
@@ -2610,13 +2813,16 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         try {
           URL.revokeObjectURL(tempAudioUrl);
         } catch {
-          // Bỏ qua nếu đã giải phóng.
+          // Ignore if already revoked.
         }
         if (getChatRamCacheEpoch() !== startEpochVoice) {
           throw error;
         }
-        const message =
-          error instanceof Error ? error.message : 'Không thể gửi tin nhắn thoại lúc này.';
+        const message = formatChatThrownError(
+          error,
+          i18nMessagesRef.current,
+          'messages.composer.sendVoiceFallbackError',
+        );
         updateThreadState(convId, (prev) => ({
           conversationPublicId: convId,
           items: (prev?.items ?? []).map((item) =>
@@ -2636,7 +2842,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           loadingOlder: prev?.loadingOlder ?? false,
           lastAccessedAt: Date.now(),
         }));
-        throw error;
+        throw error instanceof E2eeCryptoError ? new Error(message) : error;
       }
     },
     [
@@ -2653,8 +2859,8 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Tải đúng 1 bản ghi tin nhắn vừa được chỉnh sửa qua `GET /api/v1/messages/[messagePublicId]`
-   * rồi giải mã lại tại chỗ trong RAM (không phải tải lại toàn bộ đoạn chat).
+   * Fetch a single edited message record via `GET /api/v1/messages/[messagePublicId]`
+   * and re-decrypt it in place in memory (without reloading the entire thread).
    */
   const syncSingleUpdatedMessageFromServer = React.useCallback(
     async (conversationPublicId: string, messagePublicId: string) => {
@@ -2744,18 +2950,26 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
             latestConv.lastMessage?.public_id === updatedDto.public_id ||
             updatedDto.seq >= latestConv.lastSeq
           ) {
+            previewSourceByConvIdRef.current.set(conversationPublicId, {
+              dto: updatedDto,
+              plaintext: decrypted.plaintext,
+              decryptionFailed: decrypted.decryptionFailed,
+            });
             setPreviewsByConvId((prev) => ({
               ...prev,
               [conversationPublicId]: getConversationPreviewText(
                 updatedDto,
                 decrypted.plaintext,
                 decrypted.decryptionFailed,
-                { needsPinSync: pinSyncStateRef.current === 'needs_restore' },
+                {
+                  needsPinSync: pinSyncStateRef.current === 'needs_restore',
+                  messages: i18nMessagesRef.current,
+                },
               ),
             }));
           }
         } catch {
-          // Bỏ qua lỗi mạng tạm thời.
+          // Ignore transient network errors.
         } finally {
           inFlightSingleMsgSyncRef.current.delete(messagePublicId);
         }
@@ -2810,7 +3024,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
                   try {
                     URL.revokeObjectURL(item.localPreviewUrl);
                   } catch {
-                    // Bỏ qua nếu đã giải phóng.
+                    // Ignore if already revoked.
                   }
                 }
                 return {
@@ -2823,14 +3037,14 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
                     isPinned: false,
                     recalledAt,
                   },
-                  plaintext: RECALLED_MESSAGE_PLACEHOLDER,
+                  plaintext: i18nMessagesRef.current.messages.previews.recalled,
                   media: undefined,
                   localPreviewUrl: undefined,
                   decryptionFailed: false,
                 };
               }
 
-              // Cập nhật tức thì trích dẫn trả lời trỏ tới tin vừa thu hồi mà không cần F5.
+              // Immediately update reply quotes referencing the recalled message without a page reload.
               const repliesToRecalled =
                 item.dto.replyToMeta?.messagePublicId === messagePublicId ||
                 item.replyTo?.messagePublicId === messagePublicId;
@@ -2860,7 +3074,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         });
       }
 
-      // Gỡ tin vừa thu hồi khỏi danh sách tin ghim trong RAM cache (nếu có).
+      // Remove the recalled message from the in-memory pinned messages list (if present).
       const cachedPins = store.pinnedByConvId.get(conversationPublicId);
       if (cachedPins && cachedPins.items.some((p) => p.message.dto.public_id === messagePublicId)) {
         const nextItems = cachedPins.items.filter(
@@ -2909,9 +3123,22 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       }
 
       if (affectedPreview) {
+        const existingSource = previewSourceByConvIdRef.current.get(conversationPublicId);
+        if (existingSource?.dto) {
+          previewSourceByConvIdRef.current.set(conversationPublicId, {
+            dto: {
+              ...existingSource.dto,
+              ciphertext: null,
+              cryptoHeader: null,
+              recalledAt,
+            },
+            plaintext: '',
+            decryptionFailed: false,
+          });
+        }
         setPreviewsByConvId((prev) => ({
           ...prev,
-          [conversationPublicId]: RECALLED_MESSAGE_PLACEHOLDER,
+          [conversationPublicId]: i18nMessagesRef.current.messages.previews.recalled,
         }));
       }
       bumpThreadVersion();
@@ -2950,7 +3177,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
             try {
               URL.revokeObjectURL(item.localPreviewUrl);
             } catch {
-              // Bỏ qua nếu đã giải phóng.
+              // Ignore if already revoked.
             }
           }
         }
@@ -2960,6 +3187,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       store.pinnedByConvId.delete(conversationPublicId);
       store.unreadPrimaryConvIds.delete(conversationPublicId);
       store.lastSentReadSeqByConvId.delete(conversationPublicId);
+      previewSourceByConvIdRef.current.delete(conversationPublicId);
 
       if (selectedConvRef.current?.public_id === conversationPublicId) {
         selectConversation(null);
@@ -3008,9 +3236,9 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Chỉnh sửa tin nhắn chữ trong 5 phút đầu (M10):
-   * Sinh mới hoàn toàn contentKey 256-bit, IV 96-bit mới & chữ ký ECDSA P-256 trên AAD gốc,
-   * gửi PATCH lên Server rồi cập nhật tức thì vào RAM cache & preview.
+   * Edit a text message within the 5-minute window (M10):
+   * Generates a fresh 256-bit `contentKey`, fresh 96-bit IV, and ECDSA P-256 signature over the original AAD,
+   * sends PATCH to the server, and immediately updates the in-memory cache and conversation preview.
    */
   const editTextMessage = React.useCallback(
     async (params: {
@@ -3038,25 +3266,34 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
 
       if (!peerKeyBundle || peerKeyBundle.devices.length === 0) {
         throw new Error(
-          `@${params.conversation.peer.handle} chưa kích hoạt hộp thư trên thiết bị nào.`,
+          interpolateTemplate(i18nMessagesRef.current.messages.thread.recipientNotReadyCompact, {
+            handle: params.conversation.peer.handle,
+          }),
         );
       }
 
       const senderOtherDevices = await buildOwnSenderOtherDevices(ownBundle);
 
-      const envelope = await reEncryptEditedDirectMessage({
-        conversationPublicId: convId,
-        senderPublicId: currentUserPublicId,
-        clientMsgId: params.message.dto.clientMsgId,
-        plaintext: trimmed,
-        ...(params.message.replyTo ? { replyTo: params.message.replyTo } : {}),
-        ...(params.message.forwarded ? { forwarded: true } : {}),
-        senderDevice,
-        recipientDevices: peerKeyBundle.devices,
-        senderOtherDevices,
-        sentAt: params.message.dto.createdAt,
-        previousIv: params.message.dto.cryptoHeader?.iv ?? null,
-      });
+      let envelope;
+      try {
+        envelope = await reEncryptEditedDirectMessage({
+          conversationPublicId: convId,
+          senderPublicId: currentUserPublicId,
+          clientMsgId: params.message.dto.clientMsgId,
+          plaintext: trimmed,
+          ...(params.message.replyTo ? { replyTo: params.message.replyTo } : {}),
+          ...(params.message.forwarded ? { forwarded: true } : {}),
+          senderDevice,
+          recipientDevices: peerKeyBundle.devices,
+          senderOtherDevices,
+          sentAt: params.message.dto.createdAt,
+          previousIv: params.message.dto.cryptoHeader?.iv ?? null,
+        });
+      } catch (error) {
+        throw new Error(
+          formatChatThrownError(error, i18nMessagesRef.current, 'messages.errors.editMessage'),
+        );
+      }
 
       const response = await authFetch(`/api/v1/messages/${encodeURIComponent(targetMsgId)}`, {
         method: 'PATCH',
@@ -3068,10 +3305,13 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       });
 
       if (!response.ok) {
-        const errBody = (await response.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
-        } | null;
-        throw new Error(errBody?.error?.message ?? 'Không thể chỉnh sửa tin nhắn lúc này.');
+        throw new Error(
+          await parseAndTranslateChatApiError(
+            response,
+            i18nMessagesRef.current,
+            'messages.errors.editMessage',
+          ),
+        );
       }
 
       const data = (await response.json()) as { readonly message: ChatMessageDto };
@@ -3151,9 +3391,16 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         latestConv.lastMessage?.public_id === updatedDto.public_id ||
         updatedDto.seq >= latestConv.lastSeq
       ) {
+        previewSourceByConvIdRef.current.set(convId, {
+          dto: updatedDto,
+          plaintext: trimmed,
+          decryptionFailed: false,
+        });
         setPreviewsByConvId((prev) => ({
           ...prev,
-          [convId]: getConversationPreviewText(updatedDto, trimmed, false),
+          [convId]: getConversationPreviewText(updatedDto, trimmed, false, {
+            messages: i18nMessagesRef.current,
+          }),
         }));
       }
     },
@@ -3172,7 +3419,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Thu hồi tin nhắn trong 5 phút đầu (M10).
+   * Recall a message within the 5-minute window (M10).
    */
   const recallMessage = React.useCallback(
     async (params: { readonly conversationPublicId: string; readonly messagePublicId: string }) => {
@@ -3186,10 +3433,13 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       );
 
       if (!response.ok) {
-        const errBody = (await response.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
-        } | null;
-        throw new Error(errBody?.error?.message ?? 'Không thể thu hồi tin nhắn lúc này.');
+        throw new Error(
+          await parseAndTranslateChatApiError(
+            response,
+            i18nMessagesRef.current,
+            'messages.errors.recallMessage',
+          ),
+        );
       }
 
       const data = (await response.json()) as { readonly message: ChatMessageDto };
@@ -3204,7 +3454,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Xóa 1 dòng tin nhắn chỉ ở phía mình (Optimistic UI + Rollback an toàn khi lỗi).
+   * Delete a single message for self only (Optimistic UI with safe rollback on error).
    */
   const deleteMessageForMe = React.useCallback(
     async (params: { readonly conversationPublicId: string; readonly messagePublicId: string }) => {
@@ -3215,7 +3465,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       const removedItem = prevThread?.items.find((m) => m.dto.public_id === msgId) ?? null;
       const removedIndex = prevThread?.items.findIndex((m) => m.dto.public_id === msgId) ?? -1;
 
-      // Optimistic removal khỏi khung chat hiện tại.
+      // Optimistic removal from the active chat thread.
       if (prevThread && removedItem) {
         updateThreadState(convId, (prev) => {
           if (!prev) {
@@ -3241,17 +3491,20 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
             try {
               URL.revokeObjectURL(removedItem.localPreviewUrl);
             } catch {
-              // Bỏ qua nếu đã giải phóng.
+              // Ignore if already revoked.
             }
           }
           return;
         }
 
         if (!response.ok) {
-          const errBody = (await response.json().catch(() => null)) as {
-            readonly error?: { readonly message?: string };
-          } | null;
-          throw new Error(errBody?.error?.message ?? 'Không thể xóa tin nhắn lúc này.');
+          throw new Error(
+            await parseAndTranslateChatApiError(
+              response,
+              i18nMessagesRef.current,
+              'messages.errors.deleteMessage',
+            ),
+          );
         }
 
         const data = (await response.json()) as DeleteMessageForMeResult;
@@ -3272,7 +3525,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           try {
             URL.revokeObjectURL(removedItem.localPreviewUrl);
           } catch {
-            // Bỏ qua nếu đã giải phóng.
+            // Ignore if already revoked.
           }
         }
 
@@ -3281,25 +3534,42 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         }
 
         const nextLast = data.nextLastMessage;
-        let nextPreviewText = getConversationPreviewText(null);
-        if (nextLast) {
-          if (nextLast.recalledAt !== null) {
-            nextPreviewText = RECALLED_MESSAGE_PLACEHOLDER;
-          } else {
-            const conv = resolveConversationById(convId);
-            const peerBundle =
-              !nextLast.isOwnMessage && conv
-                ? await ensurePeerKeyBundle(conv.peer.public_id)
-                : null;
-            const senderBundle = nextLast.isOwnMessage ? ownKeyBundleRef.current : peerBundle;
-            const dec = await decryptSingleMessageCached(nextLast, senderBundle);
-            nextPreviewText = getConversationPreviewText(
-              nextLast,
-              dec.plaintext,
-              dec.decryptionFailed,
-              { needsPinSync: pinSyncStateRef.current === 'needs_restore' },
-            );
-          }
+        let nextPreviewText = getConversationPreviewText(null, undefined, undefined, {
+          messages: i18nMessagesRef.current,
+        });
+        if (!nextLast) {
+          previewSourceByConvIdRef.current.set(convId, {
+            dto: null,
+            plaintext: '',
+            decryptionFailed: false,
+          });
+        } else if (nextLast.recalledAt !== null) {
+          previewSourceByConvIdRef.current.set(convId, {
+            dto: nextLast,
+            plaintext: '',
+            decryptionFailed: false,
+          });
+          nextPreviewText = i18nMessagesRef.current.messages.previews.recalled;
+        } else {
+          const conv = resolveConversationById(convId);
+          const peerBundle =
+            !nextLast.isOwnMessage && conv ? await ensurePeerKeyBundle(conv.peer.public_id) : null;
+          const senderBundle = nextLast.isOwnMessage ? ownKeyBundleRef.current : peerBundle;
+          const dec = await decryptSingleMessageCached(nextLast, senderBundle);
+          previewSourceByConvIdRef.current.set(convId, {
+            dto: nextLast,
+            plaintext: dec.plaintext,
+            decryptionFailed: dec.decryptionFailed,
+          });
+          nextPreviewText = getConversationPreviewText(
+            nextLast,
+            dec.plaintext,
+            dec.decryptionFailed,
+            {
+              needsPinSync: pinSyncStateRef.current === 'needs_restore',
+              messages: i18nMessagesRef.current,
+            },
+          );
         }
 
         const patchLastMessage = (c: ConversationSummaryDto): ConversationSummaryDto =>
@@ -3316,7 +3586,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           [convId]: nextPreviewText,
         }));
       } catch (error) {
-        // Rollback đúng dòng bị lỗi nếu API thất bại.
+        // Roll back the failed message row if the API request fails.
         if (removedItem && removedIndex >= 0) {
           updateThreadState(convId, (prev) => {
             if (!prev) {
@@ -3352,9 +3622,9 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Xóa đoạn hội thoại ở phía mình (M10):
-   * Xóa sạch khỏi danh sách RAM, cập nhật đồng bộ `unreadConversationsCount`,
-   * và tự thoát đoạn chat trên cả `/messages` lẫn `FloatingMessagesWidget`.
+   * Delete a conversation for self (M10):
+   * Removes it from the in-memory list, synchronously updates `unreadConversationsCount`,
+   * and closes the active chat on both `/messages` and `FloatingMessagesWidget`.
    */
   const deleteConversationForMe = React.useCallback(
     async (conversationPublicId: string) => {
@@ -3369,10 +3639,13 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       }
 
       if (!response.ok) {
-        const errBody = (await response.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
-        } | null;
-        throw new Error(errBody?.error?.message ?? 'Không thể xóa đoạn chat lúc này.');
+        throw new Error(
+          await parseAndTranslateChatApiError(
+            response,
+            i18nMessagesRef.current,
+            'messages.errors.deleteConversation',
+          ),
+        );
       }
 
       const data = (await response.json()) as DeleteConversationForMeResult;
@@ -3385,8 +3658,8 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Giải mã tệp ảnh/thoại thành `Uint8Array` trực tiếp trong RAM để chuyển tiếp sang hội thoại khác
-   * (tuyệt đối KHÔNG gọi `fetch(blobUrl)` để tránh bị CSP `connect-src` chặn).
+   * Decrypt an image/voice attachment directly into an in-memory `Uint8Array` for forwarding to another conversation
+   * (never calls `fetch(blobUrl)`, which would be blocked by CSP `connect-src`).
    */
   const decryptMessageMediaToRawBytes = React.useCallback(
     async (
@@ -3445,7 +3718,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Thả hoặc gỡ cảm xúc trên 1 tin nhắn (REST chuẩn: PUT khi thêm/đổi emoji, DELETE khi gỡ).
+   * Add, change, or remove a message reaction (standard REST: PUT to set/update emoji, DELETE to remove).
    */
   const reactToMessage = React.useCallback(
     async (params: {
@@ -3519,10 +3792,13 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
               });
 
         if (!res.ok) {
-          const errBody = (await res.json().catch(() => null)) as {
-            readonly error?: { readonly message?: string };
-          } | null;
-          throw new Error(errBody?.error?.message ?? 'Không thể cập nhật cảm xúc lúc này.');
+          throw new Error(
+            await parseAndTranslateChatApiError(
+              res,
+              i18nMessagesRef.current,
+              'messages.errors.reactMessage',
+            ),
+          );
         }
 
         const data = (await res.json()) as MessageReactionMutationResult;
@@ -3536,7 +3812,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Ghim 1 tin nhắn (tối đa 5 tin/hội thoại, hỗ trợ gỡ ghim tin cũ ẩn phía mình khi đầy).
+   * Pin a message (up to 5 per conversation; supports unpinning an older self-deleted pin when full).
    */
   const pinMessage = React.useCallback(
     async (params: {
@@ -3560,6 +3836,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           readonly error?: {
             readonly code?: string;
             readonly message?: string;
+            readonly retryAfterSeconds?: number;
             readonly details?: ReadonlyArray<{
               readonly field?: string;
               readonly message?: string;
@@ -3574,21 +3851,28 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           ok: false,
           limitReached: errBody?.error?.code === 'CHAT_PINNED_MESSAGES_LIMIT_REACHED',
           hiddenPinnedCount,
-          message:
-            errBody?.error?.message ??
-            'Đã đạt giới hạn tối đa 5 tin nhắn được ghim. Vui lòng gỡ ghim một tin nhắn trước khi ghim thêm.',
+          message: translateApiError(
+            {
+              code: errBody?.error?.code,
+              message: errBody?.error?.message,
+              retryAfterSeconds: errBody?.error?.retryAfterSeconds,
+              fallbackKey: 'messages.errors.pinnedLimitDefault',
+            },
+            i18nMessagesRef.current,
+          ),
         };
       }
 
       if (!res.ok) {
-        const errBody = (await res.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
-        } | null;
         return {
           ok: false,
           limitReached: false,
           hiddenPinnedCount: 0,
-          message: errBody?.error?.message ?? 'Không thể ghim tin nhắn lúc này.',
+          message: await parseAndTranslateChatApiError(
+            res,
+            i18nMessagesRef.current,
+            'messages.errors.pinMessage',
+          ),
         };
       }
 
@@ -3634,10 +3918,13 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       );
 
       if (!res.ok && res.status !== 404) {
-        const errBody = (await res.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
-        } | null;
-        throw new Error(errBody?.error?.message ?? 'Không thể gỡ ghim tin nhắn lúc này.');
+        throw new Error(
+          await parseAndTranslateChatApiError(
+            res,
+            i18nMessagesRef.current,
+            'messages.errors.unpinMessage',
+          ),
+        );
       }
 
       const store = getOrInitUserChatRamCache(currentUserPublicId);
@@ -3673,7 +3960,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Ghim / bỏ ghim đoạn chat (tối đa 3) & Tắt / bật thông báo đoạn chat (riêng tư từng tài khoản).
+   * Pin/unpin a conversation (up to 3) and mute/unmute conversation notifications (per-account private state).
    */
   const updateConversationPreferences = React.useCallback(
     async (params: {
@@ -3694,11 +3981,12 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       );
 
       if (!res.ok) {
-        const errBody = (await res.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
-        } | null;
         throw new Error(
-          errBody?.error?.message ?? 'Không thể cập nhật tùy chọn cuộc trò chuyện lúc này.',
+          await parseAndTranslateChatApiError(
+            res,
+            i18nMessagesRef.current,
+            'messages.errors.updatePreferences',
+          ),
         );
       }
 
@@ -3747,9 +4035,9 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Chuyển tiếp 1 tin nhắn (văn bản / ảnh / thoại) tới tối đa 5 người nhận đủ điều kiện
-   * (Mutual Follow ∪ Đã từng trò chuyện). Mỗi người nhận được mã hóa lại độc lập (khóa & AAD mới)
-   * và xử lý lỗi độc lập để 1 người lỗi không làm hỏng các người nhận hợp lệ khác.
+   * Forward a message (text, image, or voice) to up to 5 eligible recipients
+   * (mutual follow or prior conversation). Re-encrypts independently per recipient (fresh keys and AAD)
+   * and isolates per-recipient errors so a single failure does not abort valid recipients.
    */
   const forwardMessageToRecipients = React.useCallback(
     async (params: {
@@ -3774,13 +4062,13 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           failed.push({
             target,
             ok: false,
-            errorMessage: 'Tin nhắn này hiện không thể chuyển tiếp.',
+            errorMessage: i18nMessagesRef.current.messages.errors.forwardNotEligible,
           });
         }
         return { succeeded, failed };
       }
 
-      // Giải mã trực tiếp byte gốc trong RAM 1 lần duy nhất cho ảnh/thoại (KHÔNG dùng fetch(blobUrl)).
+      // Decrypt raw bytes once in memory for image/voice attachments (DO NOT use `fetch(blobUrl)`).
       let decryptedMediaBytes: {
         readonly plainBytes: Uint8Array<ArrayBuffer>;
         readonly mimeType: string;
@@ -3792,7 +4080,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
             failed.push({
               target,
               ok: false,
-              errorMessage: 'Không thể tải tệp đính kèm để chuyển tiếp. Vui lòng thử lại.',
+              errorMessage: i18nMessagesRef.current.messages.errors.forwardLoadAttachment,
             });
           }
           return { succeeded, failed };
@@ -3819,14 +4107,14 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
             }),
           });
           if (!convRes.ok) {
-            const errBody = (await convRes.json().catch(() => null)) as {
-              readonly error?: { readonly message?: string };
-            } | null;
             failed.push({
               target,
               ok: false,
-              errorMessage:
-                errBody?.error?.message ?? 'Không thể chuyển tiếp tới tài khoản này lúc này.',
+              errorMessage: await parseAndTranslateChatApiError(
+                convRes,
+                i18nMessagesRef.current,
+                'messages.errors.forwardTargetFailed',
+              ),
             });
             continue;
           }
@@ -3841,8 +4129,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
             failed.push({
               target,
               ok: false,
-              errorMessage:
-                'Người này chưa kích hoạt hộp thư nên tạm thời chưa nhận được tin chuyển tiếp.',
+              errorMessage: i18nMessagesRef.current.messages.errors.forwardRecipientNoKeys,
             });
             continue;
           }
@@ -3879,14 +4166,14 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
               },
             );
             if (!tokenRes.ok) {
-              const errBody = (await tokenRes.json().catch(() => null)) as {
-                readonly error?: { readonly message?: string };
-              } | null;
               failed.push({
                 target,
                 ok: false,
-                errorMessage:
-                  errBody?.error?.message ?? 'Không thể tải tệp đính kèm khi chuyển tiếp.',
+                errorMessage: await parseAndTranslateChatApiError(
+                  tokenRes,
+                  i18nMessagesRef.current,
+                  'messages.errors.forwardUploadAttachment',
+                ),
               });
               continue;
             }
@@ -3955,14 +4242,14 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           );
 
           if (!sendRes.ok) {
-            const errBody = (await sendRes.json().catch(() => null)) as {
-              readonly error?: { readonly message?: string };
-            } | null;
             failed.push({
               target,
               ok: false,
-              errorMessage:
-                errBody?.error?.message ?? 'Không thể gửi tin nhắn chuyển tiếp tới người này.',
+              errorMessage: await parseAndTranslateChatApiError(
+                sendRes,
+                i18nMessagesRef.current,
+                'messages.errors.forwardSendFailed',
+              ),
             });
             continue;
           }
@@ -4021,12 +4308,18 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
             return sortPrimaryConversationsWithPins([sentData.conversation, ...filtered]);
           });
 
+          previewSourceByConvIdRef.current.set(targetConv.public_id, {
+            dto: sentData.message,
+            plaintext: plaintextToSend,
+            decryptionFailed: false,
+          });
           setPreviewsByConvId((prev) => ({
             ...prev,
             [targetConv.public_id]: getConversationPreviewText(
               sentData.message,
               plaintextToSend,
               false,
+              { messages: i18nMessagesRef.current },
             ),
           }));
 
@@ -4035,8 +4328,11 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           failed.push({
             target,
             ok: false,
-            errorMessage:
-              err instanceof Error ? err.message : 'Không thể chuyển tiếp tới người này lúc này.',
+            errorMessage: formatChatThrownError(
+              err,
+              i18nMessagesRef.current,
+              'messages.errors.forwardTargetFailed',
+            ),
           });
         }
       }
@@ -4062,8 +4358,8 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   );
 
   /**
-   * Nhảy tới tin nhắn gốc (từ trích dẫn trả lời hoặc danh sách Tin nhắn đã ghim):
-   * Tự động tải tối đa 4 trang lịch sử cũ hơn (`MAX_JUMP_LOAD_PAGES`); tránh lặp vô hạn.
+   * Jump to an original message (from a reply quote or the pinned messages list):
+   * Automatically loads up to 4 older history pages (`MAX_JUMP_LOAD_PAGES`) without risking infinite loops.
    */
   const jumpToMessageInConversation = React.useCallback(
     async (
@@ -4100,13 +4396,13 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       if (threadAfter && threadAfter.nextBeforeSeq !== null) {
         return {
           status: 'too_old',
-          notice: 'Tin nhắn nằm ở phần lịch sử cũ hơn — hãy cuộn lên để xem',
+          notice: i18nMessagesRef.current.messages.toasts.jumpOlderHistory,
         };
       }
 
       return {
         status: 'not_found',
-        notice: 'Tin nhắn gốc không còn hiển thị trong cuộc trò chuyện này.',
+        notice: i18nMessagesRef.current.messages.toasts.jumpNotVisible,
       };
     },
     [currentUserPublicId, loadOlderMessages],
@@ -4121,10 +4417,13 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       });
 
       if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
-        } | null;
-        throw new Error(body?.error?.message ?? 'Không thể mở cuộc trò chuyện với tài khoản này.');
+        throw new Error(
+          await parseAndTranslateChatApiError(
+            response,
+            i18nMessagesRef.current,
+            'messages.errors.openConversation',
+          ),
+        );
       }
 
       const data = (await response.json()) as { readonly conversation: ConversationSummaryDto };
@@ -4143,10 +4442,13 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         { method: 'POST' },
       );
       if (!response.ok) {
-        const errBody = (await response.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
-        } | null;
-        throw new Error(errBody?.error?.message ?? 'Không thể chấp nhận cuộc trò chuyện.');
+        throw new Error(
+          await parseAndTranslateChatApiError(
+            response,
+            i18nMessagesRef.current,
+            'messages.errors.acceptConversation',
+          ),
+        );
       }
 
       setPendingConversations((prev) => prev.filter((c) => c.public_id !== conversationPublicId));
@@ -4185,7 +4487,13 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         { method: 'POST' },
       );
       if (!response.ok) {
-        throw new Error('Không thể xóa yêu cầu tin nhắn lúc này.');
+        throw new Error(
+          await parseAndTranslateChatApiError(
+            response,
+            i18nMessagesRef.current,
+            'messages.errors.declineConversation',
+          ),
+        );
       }
       if (selectedConvRef.current?.public_id === conversationPublicId) {
         selectConversation(null);
@@ -4241,6 +4549,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   const clearAllChatCache = React.useCallback(() => {
     activeThreadOpenAbortRef.current?.controller.abort();
     activeThreadOpenAbortRef.current = null;
+    previewSourceByConvIdRef.current.clear();
     clearChatRamMemorySingleton();
     clearE2eeClientBootstrapState();
     setPrimaryConversationsState([]);
@@ -4258,8 +4567,8 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
     setHasLocalRestoredBackupState(false);
   }, []);
 
-  // Khởi tạo danh sách hội thoại `primary` + `unreadConversationsCount` đúng 1 lần khi vào Dashboard
-  // để huy hiệu "Tin nhắn" trên TopBar luôn hiển thị chính xác ở mọi trang và làm nóng sẵn RAM cache.
+  // Initialize the `primary` conversation list and `unreadConversationsCount` once upon entering the dashboard
+  // so the TopBar Messages badge stays accurate across all routes and warms the in-memory cache.
   React.useEffect(() => {
     const store = getOrInitUserChatRamCache(currentUserPublicId);
     if (store.hasLoadedPrimary) {
@@ -4271,7 +4580,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
     return () => clearTimeout(timer);
   }, [currentUserPublicId, loadConversations]);
 
-  // Đồng bộ tức thì khi người dùng bật/tắt công tắc "Hiển thị trạng thái đã xem" tại `/settings/privacy`.
+  // Sync immediately when the user toggles the read-receipts privacy setting on `/settings/privacy`.
   React.useEffect(() => {
     if (
       prevReadReceiptsEnabledRef.current === undefined ||
@@ -4285,7 +4594,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
 
     const timer = setTimeout(() => {
       if (!readReceiptsEnabled) {
-        // Khi tắt công tắc: ẩn ngay lập tức toàn bộ `peerLastReadSeq` trên RAM UI theo quy tắc đối xứng.
+        // When disabled: immediately hide all `peerLastReadSeq` values in the in-memory UI per reciprocal privacy rules.
         setPrimaryConversations((prev) => prev.map((c) => ({ ...c, peerLastReadSeq: null })));
         if (selectedConvRef.current) {
           selectConversation({
@@ -4296,7 +4605,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         return;
       }
 
-      // Khi bật lại công tắc: làm mới ngầm `peerLastReadSeq` từ Server mà không cần F5 trang.
+      // When re-enabled: silently refresh `peerLastReadSeq` from the server without a page reload.
       void loadConversations('primary', { background: true });
     }, 0);
 
@@ -4304,12 +4613,12 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
   }, [loadConversations, readReceiptsEnabled, selectConversation, setPrimaryConversations]);
 
   /**
-   * Đồng bộ tức thì toàn bộ RAM cache ngay sau khi Tạo / Khôi phục / Đổi / Đặt lại mã PIN:
-   * 1. Chờ `refreshOwnE2eeStatus({ forceRefresh: true })` hoàn tất để `ownKeyBundleRef` và `pinSyncState` mới nhất sẵn sàng.
-   * 2. Xóa toàn bộ bản ghi lỗi trong `decryptedMessagesByCacheKey`.
-   * 3. Giải mã lại lập tức TẤT CẢ các luồng tin nhắn đang có trong `threadsByConvId` & dòng xem trước hội thoại.
-   * 4. Gọi `bumpThreadVersion()` để cả `/messages` lẫn `FloatingMessagesWidget` hiện nội dung tức thì (0 lần F5).
-   * 5. Kiểm tra & đánh dấu đã đọc các tin vừa hiển thị trong hội thoại đang mở (nếu thỏa `canAutoMarkConversationRead`).
+   * Immediately synchronize the entire in-memory cache right after PIN creation, restoration, change, or reset:
+   * 1. Await `refreshOwnE2eeStatus({ forceRefresh: true })` so the latest `ownKeyBundleRef` and `pinSyncState` are ready.
+   * 2. Purge all failed entries from `decryptedMessagesByCacheKey`.
+   * 3. Re-decrypt ALL cached message threads in `threadsByConvId` and conversation preview lines.
+   * 4. Call `bumpThreadVersion()` so both `/messages` and `FloatingMessagesWidget` reveal content immediately (zero reloads).
+   * 5. Check and mark newly revealed messages in the open conversation as read (if `canAutoMarkConversationRead` passes).
    */
   const syncAfterPinOperation = React.useCallback(
     async (options: {
@@ -4328,7 +4637,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         forceBackupFetch: options.mode === 'changed' || options.mode === 'reset',
       });
 
-      // Xóa sạch toàn bộ bản ghi giải mã thất bại khỏi RAM cache trước khi giải mã lại.
+      // Purge all failed decryption entries from the in-memory cache before re-decrypting.
       for (const [cacheKey, entry] of Array.from(store.decryptedMessagesByCacheKey.entries())) {
         if (entry.decryptionFailed) {
           store.decryptedMessagesByCacheKey.delete(cacheKey);
@@ -4344,7 +4653,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         peerByConvId.set(selectedConvRef.current.public_id, selectedConvRef.current.peer.public_id);
       }
 
-      // Giải mã lại toàn bộ các luồng tin nhắn đã nạp trong RAM.
+      // Re-decrypt all message threads currently loaded in memory.
       const reDecryptedByConvId = new Map<string, readonly DecryptedMessageViewItem[]>();
       for (const [convId, thread] of Array.from(store.threadsByConvId.entries())) {
         const peerId = peerByConvId.get(convId);
@@ -4371,7 +4680,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         );
       }
 
-      // Giải mã lại toàn bộ tin nhắn đã ghim đang có trong RAM cache (hỗ trợ mở khóa tức thì sau khi nhập mã PIN).
+      // Re-decrypt all pinned messages in the in-memory cache (enables instant unlock right after PIN entry).
       for (const [convId, pinnedState] of Array.from(store.pinnedByConvId.entries())) {
         if (pinnedState.items.length === 0) {
           continue;
@@ -4397,26 +4706,52 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         });
       }
 
-      // Giải mã lại toàn bộ dòng xem trước danh sách hội thoại (`primary` & `pending`).
+      // Re-decrypt all conversation list preview lines (`primary` and `pending`).
       const nextNeedsPinSync = pinSyncStateRef.current === 'needs_restore';
       if (allConvs.length > 0) {
         const previewEntries = await Promise.all(
           allConvs.map(async (conv) => {
             if (!conv.lastMessage) {
-              return [conv.public_id, getConversationPreviewText(null)] as const;
+              previewSourceByConvIdRef.current.set(conv.public_id, {
+                dto: null,
+                plaintext: '',
+                decryptionFailed: false,
+              });
+              return [
+                conv.public_id,
+                getConversationPreviewText(null, undefined, undefined, {
+                  messages: i18nMessagesRef.current,
+                }),
+              ] as const;
             }
             if (conv.lastMessage.recalledAt !== null) {
-              return [conv.public_id, RECALLED_MESSAGE_PLACEHOLDER] as const;
+              previewSourceByConvIdRef.current.set(conv.public_id, {
+                dto: conv.lastMessage,
+                plaintext: '',
+                decryptionFailed: false,
+              });
+              return [
+                conv.public_id,
+                getConversationPreviewText(conv.lastMessage, '', false, {
+                  messages: i18nMessagesRef.current,
+                }),
+              ] as const;
             }
             const peerBundle = !conv.lastMessage.isOwnMessage
               ? await ensurePeerKeyBundle(conv.peer.public_id)
               : null;
             const senderBundle = conv.lastMessage.isOwnMessage ? latestOwnBundle : peerBundle;
             const dec = await decryptSingleMessageCached(conv.lastMessage, senderBundle);
+            previewSourceByConvIdRef.current.set(conv.public_id, {
+              dto: conv.lastMessage,
+              plaintext: dec.plaintext,
+              decryptionFailed: dec.decryptionFailed,
+            });
             return [
               conv.public_id,
               getConversationPreviewText(conv.lastMessage, dec.plaintext, dec.decryptionFailed, {
                 needsPinSync: nextNeedsPinSync,
+                messages: i18nMessagesRef.current,
               }),
             ] as const;
           }),
@@ -4433,7 +4768,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
 
       bumpThreadVersion();
 
-      // Đánh dấu đã đọc các tin vừa hiển thị trong hội thoại đang thực sự mở trên màn hình.
+      // Mark newly revealed messages as read in whichever conversation is actively open on screen.
       const openCandidateIds = new Set<string>();
       if (selectedConvRef.current?.public_id) {
         openCandidateIds.add(selectedConvRef.current.public_id);
@@ -4453,7 +4788,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
         }
       }
 
-      // Làm mới ngầm danh sách hội thoại từ Server để bảo toàn tuyệt đối bộ lọc xóa M10 (`cleared_before_seq`, `message_user_deletions`).
+      // Silently refresh conversations from the server to strictly preserve M10 deletion filters (`cleared_before_seq`, `message_user_deletions`).
       void loadConversations('primary', { background: true });
       if (store.hasLoadedPending || store.activeTab === 'pending') {
         void loadConversations('pending', { background: true });
@@ -4528,7 +4863,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
     ],
   );
 
-  // Tự động giải mã bù các tin nhắn bị `decryptionFailed: true` nếu thread được mở trước khi E2EE Bootstrap hoàn tất.
+  // Automatically retry decrypting messages marked `decryptionFailed: true` if the thread opened before E2EE bootstrap finished.
   React.useEffect(() => {
     if (!e2eeReady) {
       return;
@@ -4580,7 +4915,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
     updateThreadState,
   ]);
 
-  // Lắng nghe sự kiện Realtime toàn cục (`chat.message.created`, `chat.conversation.read`, `chat.conversation.updated`).
+  // Subscribe to global realtime events (`chat.message.created`, `chat.conversation.read`, `chat.conversation.updated`).
   React.useEffect(() => {
     if (!subscribeChatEvents) {
       return;
@@ -4611,18 +4946,18 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           senderPublicId !== null &&
           senderPublicId.toLowerCase() === currentUserPublicId.toLowerCase();
 
-        // CHỈ đánh dấu là đang xem trực tiếp khi người dùng đang thực sự đứng ở `/messages`, khung chat đang mount, đúng đoạn chat đó và cửa sổ đang hiển thị/focus.
+        // ONLY treat as actively viewing when the user is on `/messages`, the chat pane is mounted on that exact conversation, and the window is visible/focused.
         const isActivelyViewingThisPrimaryConv =
           incomingSeq !== null ? checkCanAutoMarkRead(convId, incomingSeq) : false;
 
-        // Chỉ tính vào huy hiệu đỏ "Tin nhắn" trên TopBar khi sự kiện thuộc hộp thư `Chính` (`recipientInboxState === 'primary'`).
+        // Only count toward the TopBar Messages unread badge when the event targets the Primary inbox (`recipientInboxState === 'primary'`).
         const isPrimaryInboxForRecipient =
           recipientInboxState === 'primary' ||
           (recipientInboxState === null &&
             primaryConvsRef.current.some((c) => c.public_id === convId));
 
         if (!isFromMe && incomingSeq !== null && isPrimaryInboxForRecipient) {
-          // Cập nhật ngay `lastSeq` trong RAM cho cuộc hội thoại để trạng thái chưa đọc nhất quán trước khi background fetch trả về.
+          // Immediately update in-memory `lastSeq` on the conversation so unread state stays consistent before the background fetch resolves.
           setPrimaryConversations((prev) =>
             prev.map((c) =>
               c.public_id === convId && incomingSeq > c.lastSeq
@@ -4729,7 +5064,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
           return;
         }
 
-        // Đối phương vừa đọc tin nhắn của mình -> cập nhật ngay `peerLastReadSeq` và bumpThreadVersion để hiện nhãn "Đã xem" realtime.
+        // Peer just read our messages -> immediately update `peerLastReadSeq` and bump `threadVersion` to render the Seen indicator in real time.
         if (readReceiptsEnabled) {
           setPrimaryConversations((prev) =>
             prev.map((c) =>
@@ -5065,7 +5400,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
     updateThreadState,
   ]);
 
-  // Tự động đánh dấu đã đọc khi người dùng quay lại tab trình duyệt hoặc focus cửa sổ lúc đang mở sẵn 1 đoạn chat chưa đọc tại `/messages` hoặc trong Cửa sổ Tin nhắn nổi.
+  // Auto-mark as read when the user returns to the browser tab or focuses the window while an unread chat is open on `/messages` or in the floating chat widget.
   React.useEffect(() => {
     const handleVisibilityOrFocus = () => {
       const candidateIds = new Set<string>();

@@ -34,7 +34,7 @@ function createDatabasePool(): Pool {
     max: env.DB_POOL_MAX,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 3_000,
-    // Giới hạn thời gian chạy câu lệnh để tránh treo kết nối trên môi trường Serverless.
+    // Cap query execution time to prevent hung connections in Serverless environments.
     statement_timeout: 5_000,
   });
 
@@ -82,7 +82,7 @@ export async function checkDatabaseHealth(timeoutMs = 2_000): Promise<boolean> {
       typeof error === 'object' && error !== null
         ? (error as { readonly code?: unknown; readonly name?: unknown })
         : null;
-    // Không log connection string hoặc thông số nhạy cảm; chỉ log mã lỗi chuẩn đoán.
+    // Never log connection strings or sensitive parameters; log diagnostic error codes only.
     logger.error(
       {
         component: 'database',

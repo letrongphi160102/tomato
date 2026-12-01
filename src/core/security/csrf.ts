@@ -34,11 +34,11 @@ export type CsrfVerificationResult =
     };
 
 export interface VerifyCsrfOptions {
-  /** Danh sách Origin hợp lệ (mặc định đọc từ `env.ALLOWED_ORIGINS`). */
+  /** Allowed Origin list (defaults to `env.ALLOWED_ORIGINS`). */
   readonly allowedOrigins?: readonly string[];
-  /** Mặc định fail-closed bắt buộc kiểm tra Double-Submit CSRF Token (`X-CSRF-Token` vs cookie). */
+  /** Fail-closed by default: enforces Double-Submit CSRF Token verification (`X-CSRF-Token` vs cookie). */
   readonly requireDoubleSubmit?: boolean;
-  /** Ghi đè trạng thái production (ảnh hưởng tên cookie `__Host-tomato_csrf` vs `tomato_csrf`). */
+  /** Overrides production mode (controls cookie name `__Host-tomato_csrf` vs `tomato_csrf`). */
   readonly isProduction?: boolean;
 }
 
@@ -58,10 +58,10 @@ function normalizeOrigin(rawOrigin: string): string | null {
 }
 
 /**
- * Phòng thủ CSRF đa lớp cho mọi request thay đổi dữ liệu (`POST`, `PUT`, `PATCH`, `DELETE`):
- * 1. Kiểm tra `Sec-Fetch-Site` chặn tuyệt đối request `cross-site` hoặc điều hướng trực tiếp `none`.
- * 2. Kiểm tra chặt `Origin` phải khớp danh sách `ALLOWED_ORIGINS` (fail-closed khi thiếu).
- * 3. Kiểm tra Double-Submit CSRF Token: so sánh header `X-CSRF-Token` với cookie CSRF bằng `timingSafeEqual`.
+ * Multi-layer CSRF defense for all state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`):
+ * 1. Inspects `Sec-Fetch-Site` and strictly blocks `cross-site` requests or direct `none` navigations.
+ * 2. Verifies `Origin` matches `ALLOWED_ORIGINS` (fail-closed when missing).
+ * 3. Enforces Double-Submit CSRF Token: compares the `X-CSRF-Token` header against the CSRF cookie via `timingSafeEqual`.
  */
 export function verifyCsrfAndOrigin(
   request: Request,
@@ -72,7 +72,7 @@ export function verifyCsrfAndOrigin(
     return { valid: true };
   }
 
-  // Lớp 1: Kiểm tra Fetch Metadata (`Sec-Fetch-Site`) nếu trình duyệt gửi kèm.
+  // Layer 1: Validate Fetch Metadata (`Sec-Fetch-Site`) when provided by the browser.
   const secFetchSite = request.headers.get('sec-fetch-site')?.trim().toLowerCase();
   if (secFetchSite !== undefined && secFetchSite !== '') {
     if (secFetchSite !== 'same-origin' && secFetchSite !== 'same-site') {
@@ -84,7 +84,7 @@ export function verifyCsrfAndOrigin(
     }
   }
 
-  // Lớp 2: Kiểm tra `Origin` bắt buộc tồn tại và nằm trong `ALLOWED_ORIGINS`.
+  // Layer 2: Require `Origin` to be present and listed in `ALLOWED_ORIGINS`.
   const rawOrigin = request.headers.get('origin')?.trim();
   if (!rawOrigin) {
     return {
@@ -116,7 +116,7 @@ export function verifyCsrfAndOrigin(
     };
   }
 
-  // Lớp 3: Double-Submit CSRF Token (mặc định fail-closed).
+  // Layer 3: Double-Submit CSRF Token check (fail-closed by default).
   const requireDoubleSubmit = options.requireDoubleSubmit ?? true;
   if (!requireDoubleSubmit) {
     return { valid: true };
@@ -156,8 +156,8 @@ export function verifyCsrfAndOrigin(
 }
 
 /**
- * Helper dùng trong Route Handlers: trả về `403 Forbidden` chuẩn hóa nếu kiểm tra CSRF thất bại,
- * ngược lại trả `null` để tiếp tục xử lý nghiệp vụ.
+ * Route Handler helper: returns a standardized `403 Forbidden` response when CSRF validation fails,
+ * or `null` when valid so request handling can proceed.
  */
 export function enforceCsrfAndOrigin(
   request: Request,

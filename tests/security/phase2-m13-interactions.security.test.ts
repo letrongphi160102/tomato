@@ -627,7 +627,7 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
     const origin = getTestOrigin();
     const { userA, userB, userD, messagesById, realtime } = setupHarness();
 
-    // Tạo hội thoại primary A-B & pending A-D.
+    // Create primary A-B & pending A-D conversations.
     const abConvId = (
       (await (
         await directConversationPost(
@@ -722,7 +722,7 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
       ).json()) as { message: { public_id: string } }
     ).message.public_id;
 
-    // 1. Anon 401, thiếu CSRF 403, emoji không hợp lệ 400, BOLA 404 (C & D).
+    // 1. Anon 401, missing CSRF 403, invalid emoji 400, BOLA 404 (C & D).
     expect(
       (
         await messageReactionPut(
@@ -812,7 +812,7 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
       ).toBe(404);
     }
 
-    // 2. Tin nhắn đang chờ (pending) -> cấm thả cảm xúc & ghim (403).
+    // 2. Pending conversations -> disallow reactions & pinning (403).
     expect(
       (
         await messageReactionPut(
@@ -838,7 +838,7 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
       ).status,
     ).toBe(403);
 
-    // 3. PUT reaction là idempotent thuần túy (gọi 2 lần vẫn giữ nguyên emoji, không tự xóa); DELETE gỡ sạch.
+    // 3. PUT reaction is strictly idempotent (calling twice keeps the emoji instead of toggling off); DELETE removes it cleanly.
     const r1 = await messageReactionPut(
       new Request(`${origin}/api/v1/messages/${abMsgId}/reaction`, {
         method: 'PUT',
@@ -870,7 +870,7 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
     expect(rDel.status).toBe(200);
     expect(((await rDel.json()) as { reactions: unknown[] }).reactions).toHaveLength(0);
 
-    // 4. Cross-conversation reply injection (dùng messageId của hội thoại A-D để trả lời trong hội thoại A-B) -> 404!
+    // 4. Cross-conversation reply injection (using a messageId from A-D to reply inside A-B) -> 404.
     const crossReplyEnc = await encryptDirectMessage({
       conversationPublicId: abConvId,
       senderPublicId: userA.publicId,
@@ -902,7 +902,7 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
     );
     expect(crossReplyRes.status).toBe(404);
 
-    // 5. Ghim & thả cảm xúc rồi Thu hồi -> dọn sạch cảm xúc & gỡ ghim, đẩy event pin.updated(false).
+    // 5. Pin & react then recall -> clears reactions & unpins, emitting pin.updated(false).
     await messageReactionPut(
       new Request(`${origin}/api/v1/messages/${abMsgId}/reaction`, {
         method: 'PUT',
@@ -942,7 +942,7 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
       ),
     ).toBe(true);
 
-    // Chèn một tin call_event và kiểm chứng bị từ chối 409 khi thả cảm xúc/ghim.
+    // Insert a call_event message and verify reactions/pinning are rejected with 409.
     const abConvInternalId = Array.from(messagesById.values())[0]!.conversationId;
     const callEventPubId = generatePublicId();
     messagesById.set(generateUuidV7(), {
@@ -1000,7 +1000,7 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
     const origin = getTestOrigin();
     const { userB, userC, userD, userE, userF } = setupHarness();
 
-    // GET /forward-targets: Anon 401, extra query param -> Zod strict 400, A chỉ thấy Mutual (B, E, G, H) & không thấy C/D/F!
+    // GET /forward-targets: Anon 401, extra query param -> Zod strict 400, A sees only mutuals (B, E, G, H) & never C/D/F.
     expect(
       (await forwardTargetsGet(new Request(`${origin}/api/v1/conversations/forward-targets`)))
         .status,
@@ -1031,10 +1031,10 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
     expect(targetIds.has(userF.publicId)).toBe(false);
 
     // POST /conversations/direct { purpose: 'forward' }:
-    // - Người lạ D -> 403 CHAT_FORWARD_TARGET_NOT_ELIGIBLE
-    // - Follow 1 chiều F (chưa từng trò chuyện) -> 403 CHAT_FORWARD_TARGET_NOT_ELIGIBLE
-    // - Người bị chặn C -> 404 NOT_FOUND
-    // - Mutual Follow E -> 201 OK
+    // - Stranger D -> 403 CHAT_FORWARD_TARGET_NOT_ELIGIBLE
+    // - One-way follow F (no prior chat) -> 403 CHAT_FORWARD_TARGET_NOT_ELIGIBLE
+    // - Blocked user C -> 404 NOT_FOUND
+    // - Mutual follow E -> 201 OK
     const fwdStranger = await directConversationPost(
       new Request(`${origin}/api/v1/conversations/direct`, {
         method: 'POST',
@@ -1098,7 +1098,7 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
     const convAG = await createPrimary(userG.publicId);
     const convAH = await createPrimary(userH.publicId);
 
-    // 1. Tối đa 3 đoạn chat ghim -> đoạn thứ 4 trả 409 CHAT_PINNED_CONVERSATIONS_LIMIT_REACHED.
+    // 1. Max 3 pinned conversations -> 4th returns 409 CHAT_PINNED_CONVERSATIONS_LIMIT_REACHED.
     const aPrefEvents: LocalRealtimeEventMessage[] = [];
     const bPrefEvents: LocalRealtimeEventMessage[] = [];
     const unsubA = realtime.subscribeLocal(userA.publicId, (e) => aPrefEvents.push(e));
@@ -1129,7 +1129,7 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
       'CHAT_PINNED_CONVERSATIONS_LIMIT_REACHED',
     );
 
-    // Tắt thông báo đoạn chat A-B: sự kiện preferences.updated CHỈ bắn tới kênh A, tuyệt đối KHÔNG bắn sang B!
+    // Mute conversation A-B: preferences.updated is emitted ONLY to A's channel, NEVER to B.
     const muteRes = await preferencesPatch(
       new Request(`${origin}/api/v1/conversations/${convAB}/preferences`, {
         method: 'PATCH',
@@ -1147,7 +1147,7 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
       false,
     );
 
-    // 2. Tối đa 5 tin nhắn ghim trong A-B + chống deadlock khi User B đã xóa đoạn chat (`clearedBeforeSeq`).
+    // 2. Max 5 pinned messages in A-B + deadlock prevention after User B clears the chat (`clearedBeforeSeq`).
     const aMat = await getOrCreatePrimaryDeviceKeyMaterial(userA.publicId);
     const bMat = await getOrCreatePrimaryDeviceKeyMaterial(userB.publicId);
     const msgIds: string[] = [];
@@ -1185,7 +1185,7 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
       msgIds.push(((await res.json()) as { message: { public_id: string } }).message.public_id);
     }
 
-    // Ghim 5 tin đầu tiên (1..5).
+    // Pin the first 5 messages (1..5).
     for (let i = 0; i < 5; i += 1) {
       const res = await messagePinPost(
         new Request(`${origin}/api/v1/messages/${msgIds[i]!}/pin`, {
@@ -1198,7 +1198,7 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
       expect(res.status).toBe(200);
     }
 
-    // Tin thứ 6 -> 409 CHAT_PINNED_MESSAGES_LIMIT_REACHED.
+    // 6th pinned message -> 409 CHAT_PINNED_MESSAGES_LIMIT_REACHED.
     const sixthPin = await messagePinPost(
       new Request(`${origin}/api/v1/messages/${msgIds[5]!}/pin`, {
         method: 'POST',
@@ -1212,8 +1212,8 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
       'CHAT_PINNED_MESSAGES_LIMIT_REACHED',
     );
 
-    // Giả lập User B đã xóa đoạn chat qua tin số 5 (`clearedBeforeSeq = 5`):
-    // B chỉ thấy 0/5 tin ghim, nhưng `totalPinnedCount = 5` & `hiddenPinnedCount = 5`.
+    // Simulate User B clearing the chat past message 5 (`clearedBeforeSeq = 5`):
+    // B sees 0/5 pinned messages, while `totalPinnedCount = 5` & `hiddenPinnedCount = 5`.
     const convInternal = Array.from(conversationsById.values()).find((c) => c.publicId === convAB)!;
     const parts = participantsByConv.get(convInternal.id)!;
     participantsByConv.set(
@@ -1237,7 +1237,7 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
     expect(bPinsJson.totalPinnedCount).toBe(5);
     expect(bPinsJson.hiddenPinnedCount).toBe(5);
 
-    // B có thể ghim tin số 6 bằng cờ `unpinOldestHiddenIfFull: true` (thoát deadlock sạch sẽ!).
+    // B can pin message 6 using `unpinOldestHiddenIfFull: true` (cleanly escaping the deadlock).
     const recoverPin = await messagePinPost(
       new Request(`${origin}/api/v1/messages/${msgIds[5]!}/pin`, {
         method: 'POST',
@@ -1256,7 +1256,7 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
     expect(recoverJson.totalPinnedCount).toBe(5);
     expect(recoverJson.unpinnedHiddenMessagePublicId).toBeTruthy();
 
-    // B gỡ ghim tin số 6 -> 200.
+    // B unpins message 6 -> 200.
     const unpinSix = await messagePinDelete(
       new Request(`${origin}/api/v1/messages/${msgIds[5]!}/pin`, {
         method: 'DELETE',
@@ -1266,7 +1266,7 @@ describe('Security M13: Reactions, Reply, Forward eligibility, Message Pins (max
     );
     expect(unpinSix.status).toBe(200);
 
-    // Kiểm tra listMessages trả metadata phản ứng / ghim mà không lộ internal id.
+    // Verify listMessages returns reaction/pin metadata without leaking internal IDs.
     const listRes = await messagesGet(
       new Request(`${origin}/api/v1/conversations/${convAB}/messages`, {
         headers: createAuthHeaders(origin, 'tok-a'),

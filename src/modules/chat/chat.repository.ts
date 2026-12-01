@@ -255,8 +255,8 @@ export class ChatRepository {
   }
 
   /**
-   * Đọc đồng thời thông tin `users` của đối phương và snapshot quan hệ xã hội 2 chiều
-   * chỉ trong 1 câu SQL duy nhất (tiết kiệm 2 round-trip mạng bên trong transaction RLS).
+   * Fetches the peer's `users` row and bidirectional social relationship snapshot
+   * in a single SQL query (saving 2 network round-trips inside the RLS transaction).
    */
   async findUserWithRelationshipById(
     actorUserId: string,
@@ -329,7 +329,7 @@ export class ChatRepository {
     userId: string,
     executor: DbExecutor = this.getDefaultDb(),
   ): Promise<UserE2eeDeviceRow[]> {
-    // Luôn ưu tiên Khóa Đồng bộ (`is_sync_key = true`) lên đầu danh sách để không bao giờ bị cắt mất ở giới hạn 10 thiết bị.
+    // Always sort the Sync Key (`is_sync_key = true`) first so it is never truncated by the 10-device limit.
     return executor
       .select()
       .from(userE2eeDevices)
@@ -363,7 +363,7 @@ export class ChatRepository {
     },
     tx: DatabaseTransaction,
   ): Promise<UserE2eeDeviceRow | null> {
-    // Gỡ cờ sync key và thu hồi mọi khóa đồng bộ cũ khác dấu vân tay trước khi gán khóa đồng bộ mới (tôn trọng UNIQUE partial index).
+    // Clear the sync key flag and revoke any prior sync keys with a different fingerprint before assigning the new sync key (respecting the UNIQUE partial index).
     await tx
       .update(userE2eeDevices)
       .set({
@@ -416,7 +416,7 @@ export class ChatRepository {
     const isSyncKey = params.isSyncKey === true;
 
     if (isSyncKey) {
-      // Đảm bảo chỉ có tối đa 1 Khóa Đồng bộ hoạt động trên mỗi tài khoản (tuân thủ UNIQUE partial index).
+      // Ensure at most one active Sync Key exists per account (satisfying the UNIQUE partial index).
       await tx
         .update(userE2eeDevices)
         .set({
@@ -455,7 +455,7 @@ export class ChatRepository {
           deviceLabel: params.deviceLabel,
           identityPublicKeyJwk: params.identityPublicKeyJwk,
           signingPublicKeyJwk: params.signingPublicKeyJwk,
-          // Bảo toàn cờ `is_sync_key` nếu thiết bị đã là khóa đồng bộ trước đó.
+          // Preserve `is_sync_key` if this device was already designated as the sync key.
           isSyncKey: isSyncKey ? true : sql`${userE2eeDevices.isSyncKey}`,
           revokedAt: null,
           lastSeenAt: params.now,
@@ -465,8 +465,8 @@ export class ChatRepository {
 
     const currentDevice = upsertedRows[0]!;
 
-    // Kiểm tra tổng số thiết bị đang hoạt động của user; nếu vượt quá `maxActiveDevices` (10),
-    // tự động thu hồi các thiết bị cũ nhất (tuyệt đối KHÔNG thu hồi Khóa Đồng bộ PIN).
+    // Check the user's active device count; if it exceeds `maxActiveDevices` (10),
+    // automatically revoke the oldest devices (NEVER revoking the PIN Sync Key).
     const activeDevices = await tx
       .select()
       .from(userE2eeDevices)
@@ -776,9 +776,9 @@ export class ChatRepository {
   }
 
   /**
-   * Xóa đoạn hội thoại ở phía riêng `actor`:
-   * Chỉ cập nhật `cleared_before_seq = GREATEST(cleared_before_seq, last_seq)` và `hidden_at = now`.
-   * TUYỆT ĐỐI KHÔNG tăng `last_read_seq` để không bao giờ làm đối phương nhìn thấy nhãn "Đã xem" giả.
+   * Clears the conversation history on `actor`'s side only:
+   * Updates only `cleared_before_seq = GREATEST(cleared_before_seq, last_seq)` and `hidden_at = now`.
+   * NEVER advances `last_read_seq`, preventing false "Seen" read receipts for the peer.
    */
   async clearAndHideConversationForUser(
     params: {
@@ -795,7 +795,7 @@ export class ChatRepository {
       .set({
         clearedBeforeSeq: sql`GREATEST(${conversationParticipants.clearedBeforeSeq}, ${safeLastSeq})`,
         hiddenAt: params.now,
-        // Tự động giải phóng suất ghim đoạn chat khi người dùng xóa cuộc trò chuyện ở phía mình.
+        // Automatically free up the pinned chat slot when the user clears the conversation on their side.
         pinnedAt: null,
       })
       .where(
@@ -823,7 +823,7 @@ export class ChatRepository {
           eq(conversationParticipants.userId, userId),
           eq(conversationParticipants.inboxState, 'primary'),
           isNull(conversationParticipants.hiddenAt),
-          // Cuộc trò chuyện đã tắt thông báo không cộng vào tổng badge đỏ chưa đọc.
+          // Muted conversations do not contribute to the total unread badge count.
           isNull(conversationParticipants.mutedAt),
           gt(conversations.lastSeq, conversationParticipants.clearedBeforeSeq),
           sql`EXISTS (
@@ -941,10 +941,10 @@ export class ChatRepository {
   }
 
   /**
-   * Truy vấn gộp (batch `DISTINCT ON (m.conversation_id)`) lấy tin nhắn hiển thị mới nhất
-   * cho danh sách hội thoại chỉ bằng 1 câu SQL duy nhất:
-   * - Bắt buộc giữ `m.seq > cp.cleared_before_seq` riêng của từng hội thoại (chống lộ lại tin trước mốc Xóa đoạn chat).
-   * - Bắt buộc giữ `NOT EXISTS message_user_deletions` (ẩn tin đã xóa 1 phía).
+   * Batched query (`DISTINCT ON (m.conversation_id)`) fetching the latest visible message
+   * across a list of conversations in a single SQL query:
+   * - Enforces per-conversation `m.seq > cp.cleared_before_seq` (prevents resurfacing messages prior to clearing chat).
+   * - Enforces `NOT EXISTS message_user_deletions` (hides one-sided deleted messages).
    */
   async findLatestVisibleMessagesForConversations(
     params: {
@@ -1013,7 +1013,7 @@ export class ChatRepository {
           eq(conversationParticipants.userId, params.userId),
           eq(conversationParticipants.inboxState, params.tab),
           isNull(conversationParticipants.hiddenAt),
-          // Chỉ hiển thị trong danh sách hộp thư những cuộc trò chuyện có tin nhắn mới hơn mốc đã xóa của bản thân.
+          // Only show conversations in the inbox list that have messages newer than the user's own clear watermark.
           gt(conversations.lastSeq, conversationParticipants.clearedBeforeSeq),
         ),
       )
@@ -1068,7 +1068,7 @@ export class ChatRepository {
       peerUserIds.push(row.user.id);
     }
 
-    // Lọc bỏ các hội thoại mà đối phương đã bị chặn / chặn mình hoặc tài khoản không hoạt động.
+    // Exclude conversations where a block exists in either direction or the peer account is inactive.
     const blockedPeerIds = new Set<string>();
     if (peerUserIds.length > 0) {
       const blockRows = await executor
@@ -1372,7 +1372,7 @@ export class ChatRepository {
       conditions.push(lt(messages.seq, params.cursorSeq));
     }
 
-    // Nếu delta-sync qua `afterSeq`, trả theo thứ tự tăng dần; nếu tải lịch sử qua `cursorSeq`, lấy mới nhất trước rồi đảo lại.
+    // For delta-sync via `afterSeq`, return ascending order; for history pagination via `cursorSeq`, fetch newest first and reverse.
     const isForwardDelta = params.afterSeq !== undefined && params.cursorSeq === undefined;
 
     const rows = await executor
@@ -1539,8 +1539,8 @@ export class ChatRepository {
   }
 
   /**
-   * Đánh dấu và lấy tối đa `limit` bản ghi pending quá hạn (`message_id IS NULL`) của chính `uploaderId`
-   * để dọn tệp rác trên Storage theo cơ chế lazy cleanup không đua tranh.
+   * Marks and claims up to `limit` expired pending attachment rows (`message_id IS NULL`) owned by `uploaderId`
+   * for race-free lazy garbage collection of orphaned storage blobs.
    */
   async claimExpiredPendingAttachmentsForUser(
     params: {
@@ -1897,10 +1897,10 @@ export class ChatRepository {
   }
 
   /**
-   * Kiểm tra điều kiện hợp lệ để Chuyển tiếp tin nhắn (M13):
-   * Chỉ cho phép nếu hai người dùng:
-   * (1) Cùng theo dõi nhau (`status = 'following'` ở cả 2 chiều), HOẶC
-   * (2) Đã từng có hội thoại trực tiếp ở trạng thái `primary` ở cả 2 phía.
+   * Checks message forwarding eligibility (M13):
+   * Allowed only if the two users:
+   * (1) Mutually follow each other (`status = 'following'` in both directions), OR
+   * (2) Already share a direct conversation in `primary` state on both sides.
    */
   async hasPriorPrimaryConversationBetweenUsers(
     userAId: string,
@@ -1934,10 +1934,10 @@ export class ChatRepository {
   }
 
   /**
-   * Liệt kê danh sách người nhận đủ điều kiện Chuyển tiếp (M13):
-   * Mutual Follow (`following` 2 chiều) ∪ Đã từng trò chuyện (`primary` 2 phía),
-   * loại bỏ chính mình, tài khoản không `active` và mọi quan hệ Block 2 chiều.
-   * Tìm kiếm chỉ trên `handle_normalized` / `full_name` (tuyệt đối KHÔNG tìm theo email).
+   * Lists eligible message-forwarding recipients (M13):
+   * Mutual follows (bidirectional `following`) union existing direct chats (bidirectional `primary`),
+   * excluding self, non-`active` accounts, and any bidirectional blocks.
+   * Searches strictly on `handle_normalized` / `full_name` (NEVER by email).
    */
   async listEligibleForwardTargets(
     params: {

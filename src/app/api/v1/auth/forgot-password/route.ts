@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  // Endpoint công khai chưa có cookie phiên nên kiểm tra lớp Origin + Sec-Fetch-Site.
+  // Public endpoint without a session cookie: verify Origin + Sec-Fetch-Site layers.
   const csrfBlocked = enforceCsrfAndOrigin(request, { requireDoubleSubmit: false });
   if (csrfBlocked) {
     return csrfBlocked;

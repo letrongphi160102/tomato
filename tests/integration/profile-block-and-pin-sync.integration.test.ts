@@ -332,7 +332,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     const alice = await seedAndLoginUser('share_a', 'Alice Share');
     const bob = await seedAndLoginUser('share_b', 'Bob Share');
 
-    // Trước khi chặn: Bob xem được trang cá nhân của Alice.
+    // Before blocking: Bob can view Alice's profile.
     const okRes = await userProfileByHandleGet(
       new Request(`${origin}/api/v1/users/${alice.handle}`, {
         headers: createHeaders(bob.jar, bob.ip),
@@ -341,7 +341,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     );
     expect(okRes.status).toBe(200);
 
-    // Alice chặn Bob.
+    // Alice blocks Bob.
     const blockRes = await blockUserPost(
       new Request(`${origin}/api/v1/social/blocks/${bob.publicId}`, {
         method: 'POST',
@@ -351,7 +351,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     );
     expect(blockRes.status).toBe(200);
 
-    // Bob mở trực tiếp liên kết `/u/[handle]` của Alice -> 404 sạch.
+    // Bob directly opens Alice's `/u/[handle]` link -> clean 404.
     const blockedRes1 = await userProfileByHandleGet(
       new Request(`${origin}/api/v1/users/${alice.handle}`, {
         headers: createHeaders(bob.jar, bob.ip),
@@ -361,7 +361,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     expect(blockedRes1.status).toBe(404);
     expect(await blockedRes1.text()).not.toContain('Alice Share');
 
-    // Chiều ngược lại: Alice mở liên kết của Bob cũng trả 404 sạch (chặn 2 chiều).
+    // Reverse direction: Alice opening Bob's link also returns a clean 404 (bidirectional block).
     const blockedRes2 = await userProfileByHandleGet(
       new Request(`${origin}/api/v1/users/${bob.handle}`, {
         headers: createHeaders(alice.jar, alice.ip),
@@ -376,7 +376,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     const alice = await seedAndLoginUser('pin_a', 'Alice PIN');
     const bob = await seedAndLoginUser('pin_b', 'Bob PIN');
 
-    // Hai người theo dõi nhau để nhắn tin vào hộp thư Chính.
+    // Mutual follow so messages land in the Primary inbox.
     const f1 = await followPost(
       new Request(`${origin}/api/v1/social/follow/${bob.publicId}`, {
         method: 'POST',
@@ -394,7 +394,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     );
     expect(f2.status).toBe(200);
 
-    // 1. Cả Alice và Bob tạo Mã PIN 6 số bắt buộc (atomically lưu backup + đăng ký khóa đồng bộ `is_sync_key = true`).
+    // 1. Both Alice and Bob set up the required 6-digit PIN (atomically saves backup and registers sync key `is_sync_key = true`).
     const aliceInitialPin = await createPinProtectedKeyBackup({
       userPublicId: alice.publicId,
       pin: '123456',
@@ -458,7 +458,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
       }),
     );
 
-    // 2. Đăng ký thêm 11 trình duyệt phụ cho Alice (> 10 thiết bị) để kiểm chứng Khóa Đồng bộ KHÔNG BAO GIỜ bị cắt hay thu hồi!
+    // 2. Register 11 additional browsers for Alice (> 10 devices) to verify the Sync Key is NEVER evicted or revoked.
     for (let i = 0; i < 11; i += 1) {
       clearMemoryKeystoreForTesting();
       const extraMat = await getOrCreatePrimaryDeviceKeyMaterial(`alice-extra-${i}`);
@@ -477,8 +477,8 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
       expect(regExtra.status).toBe(200);
     }
 
-    // Bob truy vấn khóa công khai của Alice -> Khóa Đồng bộ của Alice PHẢI đứng đầu tiên (`devices[0].isSyncKey === true`),
-    // và trình duyệt A1 cũ đã bị tự thu hồi nằm trong `historicalSigningKeys`!
+    // Bob fetches Alice's public keys -> Alice's Sync Key MUST appear first (`devices[0].isSyncKey === true`),
+    // and the auto-revoked browser A1 must be present in `historicalSigningKeys`.
     const aliceBundleForBobRes = await e2eeUserKeysGet(
       new Request(`${origin}/api/v1/e2ee/users/${alice.publicId}/keys`, {
         headers: createHeaders(bob.jar, bob.ip),
@@ -506,7 +506,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     const bobBundleForAlice = (await bobBundleForAliceRes.json()) as UserE2eeKeyBundleDto;
     expect(bobBundleForAlice.devices[0]?.isSyncKey).toBe(true);
 
-    // 3. Tạo cuộc hội thoại & gửi 2 tin nhắn (tin 1 chỉnh sửa M10, tin 2 xóa 1 phía M10).
+    // 3. Create a conversation and send 2 messages (msg 1 edited per M10, msg 2 deleted for self per M10).
     const convRes = await directConversationPost(
       new Request(`${origin}/api/v1/conversations/direct`, {
         method: 'POST',
@@ -518,7 +518,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     const { conversation } = (await convRes.json()) as { conversation: { public_id: string } };
     const convId = conversation.public_id;
 
-    // Gửi tin 1 từ trình duyệt A1 (đã bị tự thu hồi bởi 11 thiết bị phụ -> kiểm chứng historicalSigningKeys!).
+    // Send msg 1 from browser A1 (auto-revoked by the 11 extra devices -> verifies historicalSigningKeys).
     const envMsg1 = await encryptDirectMessage({
       conversationPublicId: convId,
       senderPublicId: alice.publicId,
@@ -544,7 +544,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     expect(send1Res.status).toBe(201);
     const sent1 = ((await send1Res.json()) as { message: ChatMessageDto }).message;
 
-    // Chỉnh sửa tin 1 (M10).
+    // Edit msg 1 (M10).
     const editedEnv1 = await reEncryptEditedDirectMessage({
       conversationPublicId: convId,
       senderPublicId: alice.publicId,
@@ -568,7 +568,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     );
     expect(patch1Res.status).toBe(200);
 
-    // Gửi tin 2 từ Bob rồi Alice "Xóa ở phía bạn" (M10).
+    // Send msg 2 from Bob, then Alice triggers "Delete for you" (M10).
     const envMsg2 = await encryptDirectMessage({
       conversationPublicId: convId,
       senderPublicId: bob.publicId,
@@ -603,7 +603,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     );
     expect(delForMeRes.status).toBe(200);
 
-    // 4. Mô phỏng Trình duyệt MỚI của Alice (IndexedDB rỗng):
+    // 4. Simulate a NEW browser for Alice (empty IndexedDB):
     clearMemoryKeystoreForTesting();
     const aliceNewBrowser = await getOrCreatePrimaryDeviceKeyMaterial(alice.publicId);
     await e2eeDevicesPost(
@@ -619,7 +619,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
       }),
     );
 
-    // Trước khi nhập PIN: gửi tin 3 trên trình duyệt mới vẫn thành công và bọc kèm Khóa Đồng bộ!
+    // Before entering the PIN: sending msg 3 from the new browser still succeeds and wraps for the Sync Key.
     const aliceOwnKeysRes = await e2eeUserKeysGet(
       new Request(`${origin}/api/v1/e2ee/users/${alice.publicId}/keys`, {
         headers: createHeaders(alice.jar, alice.ip),
@@ -654,8 +654,8 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     );
     expect(send3Res.status).toBe(201);
 
-    // Nhập đúng mã PIN `123456` trên trình duyệt mới -> giải mã 100% tin cũ + tin mới,
-    // đồng thời tin 2 đã xóa 1 phía ở M10 vẫn bị ẩn tuyệt đối!
+    // Enter the valid PIN `123456` on the new browser -> decrypts 100% of old and new messages,
+    // while msg 2 (deleted for self in M10) remains completely hidden.
     const backupGetRes = await e2eeBackupGet(
       new Request(`${origin}/api/v1/e2ee/backup`, {
         headers: createHeaders(alice.jar, alice.ip),
@@ -677,7 +677,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     );
     expect(msgsRes.status).toBe(200);
     const { items: aliceMsgs } = (await msgsRes.json()) as { items: ChatMessageDto[] };
-    // Chỉ gồm tin 1 (đã sửa) và tin 3; tin 2 đã xóa 1 phía hoàn toàn vắng mặt!
+    // Contains only msg 1 (edited) and msg 3; msg 2 (deleted for self) is completely absent.
     expect(aliceMsgs.map((m) => m.clientMsgId)).toEqual(['int_msg_1', 'int_msg_3']);
 
     const verificationDevices = [
@@ -709,7 +709,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     expect(dec1.text).toBe('Nội dung đã sửa tin 1');
     expect(dec3.text).toBe('Tin mới gửi trước khi nhập mã PIN');
 
-    // 5. Đổi mã PIN (không cần email: `123456` -> `777888`) -> version tăng lên 2, trình duyệt C nhập `777888` giải mã 100% tin cũ!
+    // 5. Change PIN (no email needed: `123456` -> `777888`) -> version bumps to 2, browser C restores with `777888` and decrypts 100% of old messages.
     const changed = await reEncryptPinProtectedKeyBackup({
       userPublicId: alice.publicId,
       currentPin: '123456',
@@ -732,7 +732,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     expect(backupV2.version).toBe(2);
     expect(backupV2.keyFingerprint).toBe(serverBackup.keyFingerprint);
 
-    // Mô phỏng trình duyệt C: khôi phục bằng PIN mới `777888` -> vẫn đọc được tin 1 từ trước khi đổi PIN!
+    // Simulate browser C: restore with new PIN `777888` -> still reads msg 1 sent before the PIN change.
     clearMemoryKeystoreForTesting();
     const restoredV2 = await restorePinProtectedKeyBackup({
       userPublicId: alice.publicId,
@@ -750,7 +750,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     });
     expect(dec1OnBrowserC.text).toBe('Nội dung đã sửa tin 1');
 
-    // 6. Quên mã PIN qua Email OTP trên Redis thật:
+    // 6. Forgot PIN flow via Email OTP backed by real Redis:
     const resetReq1 = await pinResetRequestPost(
       new Request(`${origin}/api/v1/e2ee/backup/reset/request`, {
         method: 'POST',
@@ -766,7 +766,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     expect(resetReqBody1.maskedEmail).toMatch(/^[a-z0-9]\*\*\*@tomato\.test$/);
     expect(resetReqBody1.resendAfterSeconds).toBe(60);
 
-    // Cooldown 60s chặn gửi lại ngay lập tức (429).
+    // 60s cooldown blocks immediate resend (429).
     const immediateResend = await pinResetRequestPost(
       new Request(`${origin}/api/v1/e2ee/backup/reset/request`, {
         method: 'POST',
@@ -783,7 +783,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
       persistLocally: false,
     });
 
-    // Nhập sai OTP 5 lần -> Redis tự hủy OTP.
+    // 5 wrong OTP attempts -> Redis automatically invalidates the OTP.
     const badOtp = otp1 === '000000' ? '111111' : '000000';
     for (let i = 0; i < 5; i += 1) {
       const failConfirm = await pinResetConfirmPost(
@@ -806,7 +806,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
       expect(failConfirm.status).toBe(400);
     }
 
-    // Xóa cooldown để xin OTP đợt 2 và xác nhận thành công.
+    // Clear cooldown to request a second OTP and verify successfully.
     await rateLimiter.reset(
       `chat:e2ee:pin-reset:request:cooldown:user:${alice.id}`,
       CHAT_RATE_LIMITS.pinResetRequestCooldown,
@@ -847,7 +847,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     expect(confirmBody.backup.keyFingerprint).toBe(resetKeypack.backup.keyFingerprint);
     expect(confirmBody.device.isSyncKey).toBe(true);
 
-    // Dùng lại OTP lần 2 -> 400.
+    // Reusing the same OTP a second time -> 400.
     const replayConfirm = await pinResetConfirmPost(
       new Request(`${origin}/api/v1/e2ee/backup/reset/confirm`, {
         method: 'POST',
@@ -867,7 +867,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     );
     expect(replayConfirm.status).toBe(400);
 
-    // Kiểm chứng DB: chỉ có ĐÚNG 1 Khóa Đồng bộ đang hoạt động cho Alice (unique partial index) & audit_logs không chứa OTP/PIN.
+    // Verify DB: Alice has EXACTLY 1 active Sync Key (unique partial index) and audit_logs contains no OTP/PIN.
     const activeSyncDevices = await getDb()
       .select()
       .from(userE2eeDevices)
@@ -884,8 +884,8 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     expect(JSON.stringify(aliceAuditRows)).not.toContain(otp2);
     expect(JSON.stringify(aliceAuditRows)).not.toContain('998877');
 
-    // Gửi tin 4 sau khi đặt lại PIN -> Trình duyệt D khôi phục bằng PIN mới `998877` giải mã mượt mà,
-    // và `resolvePinSyncState` === 'synced' (KHÔNG lặp đòi PIN đối với tin 1 trước lúc đặt lại).
+    // Send msg 4 after PIN reset -> browser D restores with new PIN `998877` and decrypts cleanly,
+    // with `resolvePinSyncState` === 'synced' (NO repeated PIN prompt for pre-reset msg 1).
     const aliceKeysAfterResetRes = await e2eeUserKeysGet(
       new Request(`${origin}/api/v1/e2ee/users/${alice.publicId}/keys`, {
         headers: createHeaders(alice.jar, alice.ip),
@@ -936,7 +936,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     });
     expect(dec4.text).toBe('Tin mới sau khi đặt lại mã PIN');
 
-    // Xóa đoạn chat (M10) -> xác minh `cleared_before_seq` ẩn sạch tin cũ kể cả khi đã có khóa đồng bộ mới!
+    // Clear chat (M10) -> verify `cleared_before_seq` hides all prior messages even with the new sync key.
     const delConvRes = await conversationDelete(
       new Request(`${origin}/api/v1/conversations/${convId}`, {
         method: 'DELETE',
@@ -958,7 +958,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
     };
     expect(afterClearItems).toHaveLength(0);
 
-    // Kiểm chứng PostgreSQL RLS với role không có BYPASSRLS: Bob tuyệt đối không đọc được `user_e2ee_key_backups` của Alice.
+    // Verify PostgreSQL RLS under a non-BYPASSRLS role: Bob cannot read Alice's `user_e2ee_key_backups`.
     await withRlsContext(bob.id, async (tx) => {
       await tx.execute(sql`DO $$
         BEGIN
@@ -977,7 +977,7 @@ describe('Integration: Chia sẻ liên kết trang cá nhân (Chặn 2 chiều 4
       );
       expect(leakedBackups.rows).toHaveLength(0);
 
-      // Bob vẫn đọc được khóa công khai `is_sync_key = true` của Alice qua `user_e2ee_devices`.
+      // Bob can still read Alice's public `is_sync_key = true` key via `user_e2ee_devices`.
       const visibleSyncKey = await tx.execute<{ key_fingerprint: string }>(
         sql`SELECT key_fingerprint FROM public.user_e2ee_devices WHERE user_id = ${alice.id}::uuid AND is_sync_key = true AND revoked_at IS NULL`,
       );

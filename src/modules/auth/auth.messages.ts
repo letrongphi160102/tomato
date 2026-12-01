@@ -1,9 +1,9 @@
 /**
- * Bộ từ điển thông báo Tiếng Việt tập trung cho phân hệ Auth (Mục 2.2 — chuẩn bị nền tảng i18n P1).
- * Đảm bảo đồng nhất chuỗi thông báo lỗi đăng nhập chống lộ tài khoản qua `/login`.
+ * Centralized Vietnamese message catalog for the Auth module (Section 2.2 - P1 i18n foundation).
+ * Ensures uniform sign-in error messages to prevent account enumeration via `/login`.
  */
 export const AUTH_MESSAGES = Object.freeze({
-  // Đăng ký & Xác minh Email
+  // Registration & Email Verification
   registerAccepted: 'Đăng ký thành công! Mã xác minh gồm 6 chữ số đã được gửi tới hộp thư của bạn.',
   emailAlreadyExists: 'Địa chỉ email này đã được đăng ký tài khoản TOMATO. Vui lòng đăng nhập.',
   usernameAlreadyExists: 'ID tài khoản này đã được sử dụng. Vui lòng chọn ID khác.',
@@ -11,10 +11,10 @@ export const AUTH_MESSAGES = Object.freeze({
     'Nếu tài khoản đang chờ xác minh, mã xác minh mới đã được gửi tới hộp thư của bạn.',
   emailVerified: 'Xác minh email thành công! Tài khoản TOMATO của bạn đã được kích hoạt.',
 
-  // Đăng nhập, Trạng thái tài khoản & Quản lý Phiên (M3)
+  // Sign-In, Account Status & Session Management (M3)
   loginSuccess: 'Đăng nhập thành công.',
   logoutSuccess: 'Bạn đã đăng xuất khỏi thiết bị này.',
-  // Thông báo duy nhất dùng chung cho cả sai email, sai mật khẩu và tài khoản đã xóa (Mục 4.2).
+  // Single uniform message shared across wrong email, wrong password, and deleted accounts (Section 4.2).
   invalidCredentials: 'Email hoặc mật khẩu không chính xác.',
   emailNotVerified:
     'Tài khoản của bạn chưa được xác minh email. Vui lòng nhập mã OTP hoặc yêu cầu gửi lại mã mới.',
@@ -29,7 +29,7 @@ export const AUTH_MESSAGES = Object.freeze({
   allOtherSessionsRevoked: 'Đã đăng xuất khỏi tất cả các thiết bị khác.',
   allSessionsRevoked: 'Đã đăng xuất khỏi tất cả các thiết bị.',
 
-  // Quên mật khẩu, Đặt lại mật khẩu & Đổi mật khẩu 2 bước
+  // Forgot Password, Password Reset & Two-Step Password Change
   forgotPasswordSent:
     'Liên kết đặt lại mật khẩu đã được gửi tới email của bạn. Vui lòng kiểm tra hộp thư trong vòng 15 phút.',
   forgotPasswordEmailNotFound: 'Không tìm thấy tài khoản TOMATO nào gắn với địa chỉ email này.',
@@ -56,7 +56,7 @@ export const AUTH_MESSAGES = Object.freeze({
   passwordChangedSuccess: 'Đổi mật khẩu thành công! Các thiết bị khác đã tự động được đăng xuất.',
   passwordChangeConcurrentConflict: 'Mật khẩu tài khoản vừa được thay đổi. Vui lòng thử lại.',
 
-  // Validation lỗi đầu vào
+  // Input Validation Errors
   invalidJsonBody: 'Dữ liệu gửi lên không phải định dạng JSON hợp lệ.',
   payloadTooLarge: 'Kích thước yêu cầu vượt quá giới hạn cho phép.',
   validationFailed: 'Thông tin nhập vào chưa hợp lệ. Vui lòng kiểm tra lại các trường bên dưới.',
@@ -95,7 +95,7 @@ export const AUTH_MESSAGES = Object.freeze({
   captchaInvalid: 'Bước xác nhận bảo mật không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.',
   otpFormatInvalid: 'Mã xác minh phải gồm đúng 6 chữ số.',
 
-  // Lỗi xác minh OTP
+  // OTP Verification Errors
   otpInvalidOrExpired: 'Mã xác minh không hợp lệ hoặc đã hết hạn.',
   otpExpired: 'Mã xác minh đã hết hạn. Vui lòng yêu cầu gửi lại mã mới.',
   otpRevokedMaxAttempts:
@@ -103,7 +103,7 @@ export const AUTH_MESSAGES = Object.freeze({
   otpIncorrectWithRemaining: (remaining: number) =>
     `Mã xác minh không chính xác. Bạn còn ${remaining} lần thử trước khi mã bị hủy.`,
 
-  // Rate limit & Hệ thống
+  // Rate Limiting & System Errors
   rateLimited: (retryAfterSeconds: number) =>
     `Bạn thao tác quá nhanh. Vui lòng thử lại sau ${retryAfterSeconds} giây.`,
   resendCooldown: (retryAfterSeconds: number) =>

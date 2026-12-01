@@ -15,52 +15,31 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { authFetch } from '@/lib/auth-client';
+import { formatLocalizedRelativeTime, translateApiError, type I18nMessages } from '@/lib/i18n';
+import { useI18n } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 import type { NotificationItemDto } from '@/modules/notifications/notification.service';
 
-function formatRelativeTimeVi(isoTimestamp: string): string {
-  const parsed = Date.parse(isoTimestamp);
-  if (Number.isNaN(parsed)) {
-    return '';
-  }
-  const diffSeconds = Math.max(0, Math.floor((Date.now() - parsed) / 1000));
-  if (diffSeconds < 60) {
-    return 'Vừa xong';
-  }
-  const diffMinutes = Math.floor(diffSeconds / 60);
-  if (diffMinutes < 60) {
-    return `${diffMinutes} phút trước`;
-  }
-  const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) {
-    return `${diffHours} giờ trước`;
-  }
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 30) {
-    return `${diffDays} ngày trước`;
-  }
-  const diffMonths = Math.floor(diffDays / 30);
-  if (diffMonths < 12) {
-    return `${diffMonths} tháng trước`;
-  }
-  return `${Math.floor(diffMonths / 12)} năm trước`;
-}
-
-function getNotificationActionText(type: NotificationItemDto['type']): string {
+function getNotificationActionText(
+  type: NotificationItemDto['type'],
+  messages: I18nMessages,
+): string {
+  const { notifications } = messages.navigation;
   switch (type) {
     case 'follow_request':
-      return 'đã yêu cầu theo dõi bạn';
+      return notifications.actionFollowRequest;
     case 'follow_accepted':
-      return 'đã chấp nhận yêu cầu theo dõi của bạn';
+      return notifications.actionFollowAccepted;
     case 'new_follower':
-      return 'đã bắt đầu theo dõi bạn';
+      return notifications.actionNewFollower;
     case 'message_request':
-      return 'muốn gửi tin nhắn cho bạn';
+      return notifications.actionMessageRequest;
   }
 }
 
 export function NotificationBell() {
   const router = useRouter();
+  const { locale, messages, t, tCount } = useI18n();
   const realtime = useRealtimePresence();
 
   const [open, setOpen] = React.useState(false);
@@ -174,16 +153,25 @@ export function NotificationBell() {
           return;
         }
         const body = (await response.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
+          readonly error?: { readonly code?: string; readonly message?: string };
         } | null;
-        setActionError(body?.error?.message ?? 'Không thể xử lý yêu cầu lúc này.');
+        setActionError(
+          translateApiError(
+            {
+              code: body?.error?.code,
+              message: body?.error?.message,
+              fallbackKey: 'navigation.notifications.errorDecision',
+            },
+            messages,
+          ),
+        );
         return;
       }
 
       removeNotificationLocally(notification.public_id);
       router.refresh();
     } catch {
-      setActionError('Không thể kết nối. Vui lòng thử lại.');
+      setActionError(t('navigation.notifications.errorNetwork'));
     } finally {
       setBusyActorIds((prev) => {
         const next = new Set(prev);
@@ -208,7 +196,15 @@ export function NotificationBell() {
         size="icon"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={unreadCount > 0 ? `Thông báo (${unreadCount} chưa đọc)` : 'Thông báo'}
+        aria-label={
+          unreadCount > 0
+            ? tCount(
+                'navigation.notifications.buttonUnreadOne',
+                'navigation.notifications.buttonUnreadOther',
+                unreadCount,
+              )
+            : t('navigation.notifications.buttonAria')
+        }
         onClick={handleToggleDropdown}
         className="relative size-9 rounded-full"
       >
@@ -226,12 +222,14 @@ export function NotificationBell() {
       {open ? (
         <div
           role="dialog"
-          aria-label="Danh sách thông báo"
+          aria-label={t('navigation.notifications.dialogAria')}
           className="fixed inset-x-3 top-16 z-50 flex max-h-[75vh] flex-col overflow-hidden rounded-2xl border bg-background shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[390px]"
         >
           <div className="flex items-center justify-between border-b px-4 py-3">
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold text-foreground">Thông báo</h2>
+              <h2 className="text-sm font-semibold text-foreground">
+                {t('navigation.notifications.heading')}
+              </h2>
               {unreadCount > 0 ? (
                 <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
                   {badgeText}
@@ -246,7 +244,7 @@ export function NotificationBell() {
                 className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
               >
                 <Check className="size-3.5" aria-hidden="true" />
-                <span>Đánh dấu tất cả là đã đọc</span>
+                <span>{t('navigation.notifications.markAllRead')}</span>
               </button>
             ) : null}
           </div>
@@ -264,16 +262,18 @@ export function NotificationBell() {
             {loadingInitial ? (
               <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
                 <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
-                <span>Đang tải thông báo...</span>
+                <span>{t('navigation.notifications.loading')}</span>
               </div>
             ) : notifications.length === 0 ? (
               <div className="px-6 py-12 text-center">
                 <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
                   <Bell className="size-5" aria-hidden="true" />
                 </div>
-                <p className="mt-3 text-sm font-medium text-foreground">Chưa có thông báo nào.</p>
+                <p className="mt-3 text-sm font-medium text-foreground">
+                  {t('navigation.notifications.emptyTitle')}
+                </p>
                 <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Khi có người theo dõi hoặc tương tác với bạn, thông báo sẽ hiển thị tại đây.
+                  {t('navigation.notifications.emptyDescription')}
                 </p>
               </div>
             ) : (
@@ -323,14 +323,16 @@ export function NotificationBell() {
                           >
                             <span className="font-semibold">{item.actor.fullName}</span>{' '}
                             <span className="text-foreground/85">
-                              {getNotificationActionText(item.type)}
+                              {getNotificationActionText(item.type, messages)}
                             </span>
                           </Link>
 
                           <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
                             <span>@{item.actor.handle}</span>
                             <span aria-hidden="true">·</span>
-                            <span>{formatRelativeTimeVi(item.createdAt)}</span>
+                            <span>
+                              {formatLocalizedRelativeTime(item.createdAt, locale, messages)}
+                            </span>
                           </div>
 
                           {isFollowRequest ? (
@@ -348,7 +350,7 @@ export function NotificationBell() {
                                 {isBusy ? (
                                   <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                                 ) : (
-                                  <span>Chấp nhận</span>
+                                  <span>{t('common.actions.accept')}</span>
                                 )}
                               </Button>
                               <Button
@@ -362,7 +364,7 @@ export function NotificationBell() {
                                 }}
                                 className="h-7 rounded-lg px-3 text-xs"
                               >
-                                Từ chối
+                                {t('common.actions.decline')}
                               </Button>
                             </div>
                           ) : null}
@@ -371,7 +373,7 @@ export function NotificationBell() {
                         <div className="flex shrink-0 items-center gap-1">
                           {isUnread ? (
                             <span
-                              aria-label="Chưa đọc"
+                              aria-label={t('navigation.notifications.unreadDotAria')}
                               className="size-2 shrink-0 rounded-full bg-primary"
                             />
                           ) : null}
@@ -389,7 +391,9 @@ export function NotificationBell() {
                                 variant="ghost"
                                 size="icon"
                                 disabled={isDeleting}
-                                aria-label={`Tùy chọn thông báo từ ${item.actor.fullName}`}
+                                aria-label={t('navigation.notifications.optionsAria', {
+                                  name: item.actor.fullName,
+                                })}
                                 onClick={(event) => event.stopPropagation()}
                                 onPointerDown={(event) => event.stopPropagation()}
                                 className={cn(
@@ -419,11 +423,11 @@ export function NotificationBell() {
                                 <Trash2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                                 <div className="flex flex-col">
                                   <span className="font-medium leading-tight">
-                                    Xóa thông báo này
+                                    {t('navigation.notifications.deleteItem')}
                                   </span>
                                   {isFollowRequest ? (
                                     <span className="mt-0.5 text-[11px] font-normal text-muted-foreground">
-                                      Không từ chối yêu cầu theo dõi
+                                      {t('navigation.notifications.deleteItemKeepRequestNote')}
                                     </span>
                                   ) : null}
                                 </div>
@@ -450,10 +454,10 @@ export function NotificationBell() {
                   {loadingMore ? (
                     <>
                       <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                      <span>Đang tải thêm...</span>
+                      <span>{t('common.actions.loadingMore')}</span>
                     </>
                   ) : (
-                    <span>Xem thêm</span>
+                    <span>{t('common.actions.seeMore')}</span>
                   )}
                 </Button>
               </div>

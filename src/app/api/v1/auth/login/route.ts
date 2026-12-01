@@ -7,12 +7,12 @@ import {
 } from '@/core/security';
 import { getAuthService } from '@/modules/auth';
 
-// Bắt buộc dùng Node.js Runtime vì sử dụng @node-rs/argon2 (native binary), pg và ioredis.
+// Requires Node.js runtime for @node-rs/argon2 (native binary), pg, and ioredis.
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  // Endpoint công khai chưa có cookie phiên nên kiểm tra lớp Origin + Sec-Fetch-Site.
+  // Public endpoint without a session cookie: verify Origin + Sec-Fetch-Site layers.
   const csrfBlocked = enforceCsrfAndOrigin(request, { requireDoubleSubmit: false });
   if (csrfBlocked) {
     return csrfBlocked;
@@ -31,8 +31,8 @@ export async function POST(request: Request) {
       { status: 200 },
     );
 
-    // Gắn bộ 3 cookie thông minh (AT + RT HttpOnly và CSRF cookie Double-Submit);
-    // tuyệt đối không trả token thô trong JSON body ở chế độ Web Client.
+    // Set the 3 session cookies (HttpOnly AT + RT and Double-Submit CSRF cookie);
+    // never return raw tokens in the JSON body for Web Client requests.
     setAuthCookies(response, result.tokens);
     return response;
   } catch (error) {

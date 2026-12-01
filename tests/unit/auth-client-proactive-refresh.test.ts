@@ -67,11 +67,11 @@ describe('Unit: Proactive Silent Refresh (Cross-Tab Safe) & Non-Modal DropdownMe
     const parsedStored = JSON.parse(rawStored ?? '{}') as Record<string, unknown>;
     expect(Object.keys(parsedStored).sort()).toEqual(['freshUntilMs', 'refreshedAtMs']);
 
-    // Còn 10 phút -> chưa cần làm mới chủ động.
+    // 10 minutes remaining -> proactive refresh not needed yet.
     expect(isAccessTokenExpiringSoon(PROACTIVE_REFRESH_LEAD_MS, baseNow + 5 * 60 * 1000)).toBe(
       false,
     );
-    // Mốc 13p30s (còn đúng 90 giây) -> kích hoạt làm mới chủ động.
+    // At 13m30s (exactly 90s remaining) -> trigger proactive refresh.
     expect(
       isAccessTokenExpiringSoon(
         PROACTIVE_REFRESH_LEAD_MS,
@@ -79,13 +79,13 @@ describe('Unit: Proactive Silent Refresh (Cross-Tab Safe) & Non-Modal DropdownMe
       ),
     ).toBe(true);
 
-    // Nếu tab khác vừa refresh 2 giây trước, seed SSR cũ (còn 2 phút) không được ghi đè ngược mốc tươi mới hơn.
+    // If another tab refreshed 2s ago, a stale SSR seed (2m remaining) must not overwrite the fresher timestamp.
     seedAccessTokenFreshness(2 * 60 * 1000, baseNow + 2_000);
     expect(isAccessTokenExpiringSoon(PROACTIVE_REFRESH_LEAD_MS, baseNow + 5 * 60 * 1000)).toBe(
       false,
     );
 
-    // Khi đăng xuất -> xóa sạch dấu mốc.
+    // On logout -> clear the timestamp completely.
     clearAccessTokenFreshness();
     expect(storage.getItem('tomato_auth_at_freshness_v1')).toBeNull();
     expect(isAccessTokenExpiringSoon(PROACTIVE_REFRESH_LEAD_MS, baseNow + 20 * 60 * 1000)).toBe(
@@ -108,7 +108,7 @@ describe('Unit: Proactive Silent Refresh (Cross-Tab Safe) & Non-Modal DropdownMe
     });
     globalThis.fetch = fetchMock as typeof fetch;
 
-    // Giả lập Access Token chỉ còn 30 giây (đã bước vào cửa sổ làm mới chủ động 90 giây).
+    // Simulate an Access Token with only 30s left (inside the 90s proactive refresh window).
     seedAccessTokenFreshness(30_000);
 
     const [heartbeatRes, notificationsRes] = await Promise.all([
@@ -132,14 +132,14 @@ describe('Unit: Proactive Silent Refresh (Cross-Tab Safe) & Non-Modal DropdownMe
 
     const lockRequestMock = vi.fn(
       async (_name: string, callback: () => Promise<boolean>): Promise<boolean> => {
-        // Giả lập Tab A vừa hoàn tất refresh và cập nhật localStorage ngay trước khi Tab B vào lock.
+        // Simulate Tab A finishing refresh and updating localStorage right before Tab B acquires the lock.
         markAccessTokenFresh();
         return callback();
       },
     );
     vi.stubGlobal('navigator', { locks: { request: lockRequestMock } });
 
-    // Trước khi vào lock, Tab B thấy Access Token đã quá hạn.
+    // Before acquiring the lock, Tab B sees the Access Token as expired.
     seedAccessTokenFreshness(0);
     expect(isAccessTokenExpiringSoon()).toBe(true);
 
@@ -165,7 +165,7 @@ describe('Unit: Proactive Silent Refresh (Cross-Tab Safe) & Non-Modal DropdownMe
 
     const lockRequestMock = vi.fn(
       async (_name: string, callback: () => Promise<boolean>): Promise<boolean> => {
-        // Tab A vừa refresh thành công sau khi request của Tab B bắt đầu.
+        // Tab A completed refresh right after Tab B's request started.
         markAccessTokenFresh();
         return callback();
       },

@@ -341,7 +341,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     });
     createdUserIds.push(seeded.userId);
 
-    // Email không tồn tại -> 404 NOT_FOUND rõ ràng theo Phương án B (docs/01 Mục 4.4).
+    // Non-existent email -> explicit 404 NOT_FOUND per Option B (docs/01 Section 4.4).
     const notFoundRes = await forgotPasswordPost(
       makePostRequest('/api/v1/auth/forgot-password', {
         body: { email: makeUniqueEmail('missing') },
@@ -354,7 +354,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     expect(notFoundJson.error.code).toBe('NOT_FOUND');
     expect(notFoundJson.error.message).toBe(AUTH_MESSAGES.forgotPasswordEmailNotFound);
 
-    // Tài khoản `deleted` -> 404, `pending_verification` -> 403 EMAIL_NOT_VERIFIED, `suspended` -> 403 ACCOUNT_SUSPENDED.
+    // `deleted` -> 404, `pending_verification` -> 403 EMAIL_NOT_VERIFIED, `suspended` -> 403 ACCOUNT_SUSPENDED.
     const deletedEmail = makeUniqueEmail('deleted');
     const pendingEmail = makeUniqueEmail('pending');
     const suspendedEmail = makeUniqueEmail('suspended');
@@ -405,7 +405,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
       'ACCOUNT_SUSPENDED',
     );
 
-    // Đăng nhập 2 thiết bị trước khi quên mật khẩu để xác nhận sau reset cả 2 đều bị thu hồi.
+    // Log in on 2 devices before triggering password recovery to verify both sessions are revoked after reset.
     const deviceA = await loginAsDevice(
       email,
       oldPassword,
@@ -419,7 +419,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
       'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Safari/604.1',
     );
 
-    // 1. Yêu cầu token đặt lại lần 1.
+    // 1. Request reset token #1.
     const forgot1Res = await forgotPasswordPost(
       makePostRequest('/api/v1/auth/forgot-password', {
         body: { email: `  ${email.toUpperCase()}  ` },
@@ -434,7 +434,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     // Token >= 256-bit (32 bytes base64url = 43 chars).
     expect(token1.length).toBeGreaterThanOrEqual(43);
 
-    // Xác minh DB chỉ lưu SHA-256 hex, không lưu raw token.
+    // Verify DB stores only the SHA-256 hex digest, never the raw token.
     const db = getDb();
     const storedTokensAfter1 = await db
       .select()
@@ -449,7 +449,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     expect(storedTokensAfter1[0]?.tokenHash).toBe(hashTokenSha256(token1));
     expect(storedTokensAfter1[0]?.consumedAt).toBeNull();
 
-    // 2. Yêu cầu token đặt lại lần 2 -> phải vô hiệu hóa token #1 ngay lập tức.
+    // 2. Request reset token #2 -> must invalidate token #1 immediately.
     const forgot2Res = await forgotPasswordPost(
       makePostRequest('/api/v1/auth/forgot-password', {
         body: { email },
@@ -461,7 +461,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     const token2 = extractResetTokenFromEmail(email2!.text);
     expect(token2).not.toBe(token1);
 
-    // Thử dùng token #1 đã bị vô hiệu hóa -> phải thất bại 400 TOKEN_INVALID.
+    // Attempt to use invalidated token #1 -> must fail with 400 TOKEN_INVALID.
     const useOldTokenRes = await resetPasswordPost(
       makePostRequest('/api/v1/auth/reset-password', {
         body: { token: token1, newPassword },
@@ -473,7 +473,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
       'TOKEN_INVALID',
     );
 
-    // Thử đặt mật khẩu trùng email bằng token #2 -> bị chặn 400 VALIDATION_ERROR nhưng KHÔNG hủy token #2.
+    // Attempt to set a password matching the email using token #2 -> fails with 400 VALIDATION_ERROR without consuming token #2.
     const weakContextRes = await resetPasswordPost(
       makePostRequest('/api/v1/auth/reset-password', {
         body: { token: token2, newPassword: `prefix-${email}-suffix` },
@@ -485,7 +485,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
       'VALIDATION_ERROR',
     );
 
-    // 3. Đặt lại mật khẩu thành công bằng token #2.
+    // 3. Successfully reset password using token #2.
     const resetIp = nextTestIp();
     const resetRes = await resetPasswordPost(
       makePostRequest('/api/v1/auth/reset-password', {
@@ -498,10 +498,10 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     expect(resetRes.headers.get('Cache-Control')).toBe(AUTH_CACHE_CONTROL_HEADER);
     const resetJson = (await resetRes.json()) as { reset: boolean; message: string };
     expect(resetJson.reset).toBe(true);
-    // Response xóa cookie phiên cũ trên trình duyệt.
+    // Response clears existing session cookies in the browser.
     expect(resetRes.headers.getSetCookie().some((c) => /Max-Age=0/i.test(c))).toBe(true);
 
-    // 4. Tái sử dụng token #2 sau khi đã reset -> thất bại 400 TOKEN_INVALID.
+    // 4. Replaying token #2 after reset -> fails with 400 TOKEN_INVALID.
     const replayToken2Res = await resetPasswordPost(
       makePostRequest('/api/v1/auth/reset-password', {
         body: { token: token2, newPassword: 'another safe passphrase 2028!' },
@@ -513,7 +513,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
       'TOKEN_INVALID',
     );
 
-    // 5. Mọi phiên cũ trên Device A và Device B đều không thể gọi /me hoặc /refresh được nữa.
+    // 5. All prior sessions on Device A and Device B can no longer call /me or /refresh.
     for (const oldJar of [deviceA, deviceB]) {
       const meRes = await meGet(makeGetRequest('/api/v1/auth/me', oldJar, nextTestIp()));
       expect(meRes.status).toBe(401);
@@ -527,7 +527,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
       expect(refreshRes.status).toBe(401);
     }
 
-    // Kiểm tra DB: password_hash + pepper_version đã cập nhật, failed_login_attempts = 0, mọi session bị revoke.
+    // Verify DB: password_hash and pepper_version updated, failed_login_attempts = 0, and all sessions revoked.
     const [updatedIdentity] = await db
       .select()
       .from(authIdentities)
@@ -547,7 +547,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
       userSessions.every((s) => s.revokedAt !== null && s.revokeReason === 'password_reset'),
     ).toBe(true);
 
-    // Kiểm tra Audit Log `PASSWORD_RESET` và email cảnh báo bảo mật (kèm IP + thiết bị).
+    // Verify `PASSWORD_RESET` Audit Log entry and security alert email (including IP and device).
     const [resetAudit] = await db
       .select()
       .from(auditLogs)
@@ -563,7 +563,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     expect(alertEmail?.text).toContain(resetIp);
     expect(alertEmail?.text).toContain('Firefox 132 / Linux');
 
-    // Mật khẩu cũ không đăng nhập được nữa, mật khẩu mới đăng nhập thành công.
+    // Old password no longer works; new password logs in successfully.
     const oldLoginRes = await loginPost(
       makePostRequest('/api/v1/auth/login', {
         body: { email, password: oldPassword },
@@ -595,7 +595,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     });
     createdUserIds.push(seeded.userId);
 
-    // Trước khi reset: tài khoản `locked` đăng nhập đúng mật khẩu cũ vẫn bị 403 ACCOUNT_LOCKED.
+    // Before reset: logging into a `locked` account with the correct old password still returns 403 ACCOUNT_LOCKED.
     const lockedLoginRes = await loginPost(
       makePostRequest('/api/v1/auth/login', {
         body: { email, password: oldPassword },
@@ -608,7 +608,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
       'ACCOUNT_LOCKED',
     );
 
-    // Yêu cầu token #1 rồi tua đồng hồ vượt 15 phút -> kiểm tra TOKEN_EXPIRED.
+    // Request token #1, then advance the clock past 15 minutes -> verify TOKEN_EXPIRED.
     const forgotExpiredRes = await forgotPasswordPost(
       makePostRequest('/api/v1/auth/forgot-password', {
         body: { email },
@@ -630,7 +630,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
       'TOKEN_EXPIRED',
     );
 
-    // Yêu cầu token #2 mới và reset trong hạn 15 phút -> mở khóa `locked -> active`, `failed_login_attempts = 0`.
+    // Request fresh token #2 and reset within 15 minutes -> unlocks `locked -> active` and resets `failed_login_attempts = 0`.
     const forgotFreshRes = await forgotPasswordPost(
       makePostRequest('/api/v1/auth/forgot-password', {
         body: { email },
@@ -657,7 +657,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     expect(updatedUser?.status).toBe('active');
     expect(updatedIdentity?.failedLoginAttempts).toBe(0);
 
-    // Đăng nhập được bình thường với mật khẩu mới.
+    // Login succeeds normally with the new password.
     const unlockedLoginRes = await loginPost(
       makePostRequest('/api/v1/auth/login', {
         body: { email, password: newPassword },
@@ -676,7 +676,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     });
     createdUserIds.push(seeded.userId);
 
-    // 3 lần hợp lệ từ 3 IP khác nhau cho cùng 1 email -> lần 4 bị chặn bởi hạn mức Email (3/15p).
+    // 3 valid requests from 3 different IPs for the same email -> the 4th is blocked by the per-email limit (3/15m).
     for (let i = 0; i < 3; i += 1) {
       const okRes = await forgotPasswordPost(
         makePostRequest('/api/v1/auth/forgot-password', {
@@ -696,7 +696,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     expect(fourthByEmailRes.status).toBe(429);
     expect(Number(fourthByEmailRes.headers.get('Retry-After'))).toBeGreaterThan(0);
 
-    // Kiểm tra thêm giới hạn 3 lần / 15 phút theo IP với các email khác nhau.
+    // Also verify the per-IP limit (3/15m) across distinct emails.
     const sharedIp = nextTestIp();
     for (let i = 0; i < 3; i += 1) {
       const res = await forgotPasswordPost(
@@ -728,7 +728,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     });
     createdUserIds.push(seeded.userId);
 
-    // Đăng nhập trên 2 thiết bị: Device A (sẽ thực hiện đổi mật khẩu) và Device B (thiết bị khác).
+    // Log in on 2 devices: Device A (performs the password change) and Device B (other device).
     const deviceAIp = nextTestIp();
     const deviceAOldJar = await loginAsDevice(
       email,
@@ -743,7 +743,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/18.1 Safari/605.1.15',
     );
 
-    // 1. Yêu cầu OTP đổi mật khẩu -> 200 và áp dụng cooldown 60 giây.
+    // 1. Request password-change OTP -> 200 and starts the 60-second cooldown.
     const otp1Res = await changePasswordOtpPost(
       makePostRequest('/api/v1/auth/change-password/request-otp', {
         jar: deviceAOldJar,
@@ -764,7 +764,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     expect(otpEmail1!.subject).not.toMatch(/\d{6}/);
     const otpCode1 = extractSixDigitOtp(otpEmail1!.text);
 
-    // Gọi lại request-otp ngay trong vòng 60s -> bị chặn 429 cooldown.
+    // Calling request-otp again within 60s -> blocked with 429 cooldown.
     const cooldownBlockedRes = await changePasswordOtpPost(
       makePostRequest('/api/v1/auth/change-password/request-otp', {
         jar: deviceAOldJar,
@@ -774,7 +774,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     expect(cooldownBlockedRes.status).toBe(429);
     expect(Number(cooldownBlockedRes.headers.get('Retry-After'))).toBeGreaterThan(0);
 
-    // 2. Cố nhảy thẳng sang Bước 2 khi chưa xác minh OTP Bước 1 -> bị chặn 403 TOKEN_INVALID.
+    // 2. Attempt to jump straight to Step 2 without verifying Step 1 OTP -> blocked with 403 TOKEN_INVALID.
     const bypassStep1Res = await changePasswordPost(
       makePostRequest('/api/v1/auth/change-password', {
         body: {
@@ -790,7 +790,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
       'TOKEN_INVALID',
     );
 
-    // 3. Nhập sai OTP 5 lần liên tiếp ở Bước 1b -> mã OTP #1 bị hủy ngay, kể cả nhập đúng otpCode1 sau đó cũng thất bại.
+    // 3. Submit 5 consecutive wrong OTPs in Step 1b -> OTP #1 is invalidated immediately, so even submitting the valid otpCode1 afterward fails.
     const wrongOtp = otpCode1 === '000000' ? '111111' : '000000';
     for (let attempt = 1; attempt <= PASSWORD_CHANGE_OTP_MAX_ATTEMPTS; attempt += 1) {
       const wrongOtpRes = await verifyChangePasswordOtpPost(
@@ -806,7 +806,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
       );
     }
 
-    // Nhập đúng otpCode1 sau khi đã quá 5 lần sai -> vẫn bị từ chối vì OTP đã bị hủy.
+    // Submitting the valid otpCode1 after 5 failures -> still rejected because the OTP was invalidated.
     const exhaustedOtpRes = await verifyChangePasswordOtpPost(
       makePostRequest('/api/v1/auth/change-password/verify-otp', {
         body: { otpCode: otpCode1 },
@@ -819,7 +819,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
       'TOKEN_INVALID',
     );
 
-    // 4. Mô phỏng hết cửa sổ cooldown 60 giây trên Redis thật, xin OTP #2 mới và xác minh Bước 1b nhận HttpOnly ticket.
+    // 4. Clear the 60-second cooldown window in real Redis, request OTP #2, and verify Step 1b to obtain the HttpOnly ticket.
     await testRateLimiter.reset(
       `change-password-otp:cooldown:${seeded.userId}`,
       AUTH_RATE_LIMITS.changePasswordOtpCooldown,
@@ -849,13 +849,13 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     };
     expect(verifyOtp2Json.verified).toBe(true);
     expect(verifyOtp2Json.expiresInMinutes).toBe(10);
-    // Tuyệt đối không trả raw ticket trong JSON body; chỉ gửi qua HttpOnly cookie.
+    // Never return the raw ticket in the JSON body; deliver it only via an HttpOnly cookie.
     expect(JSON.stringify(verifyOtp2Json)).not.toContain('ticket');
 
     const deviceAWithTicketJar = extractCookiesFromResponse(verifyOtp2Res, deviceAOldJar);
     expect(deviceAWithTicketJar.pwdTicket).toBeDefined();
 
-    // 5. Bước 2: nhập mật khẩu mới trùng mật khẩu cũ -> bị chặn 400 VALIDATION_ERROR.
+    // 5. Step 2: new password matches current password -> blocked with 400 VALIDATION_ERROR.
     const samePassRes = await changePasswordPost(
       makePostRequest('/api/v1/auth/change-password', {
         body: {
@@ -871,7 +871,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
       'VALIDATION_ERROR',
     );
 
-    // 6. Bước 2: nhập sai mật khẩu hiện tại -> bị chặn 400 INVALID_CREDENTIALS (vẫn còn lượt thử trên ticket).
+    // 6. Step 2: wrong current password -> blocked with 400 INVALID_CREDENTIALS (ticket retains remaining attempts).
     const wrongCurrentRes = await changePasswordPost(
       makePostRequest('/api/v1/auth/change-password', {
         body: {
@@ -887,7 +887,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
       'INVALID_CREDENTIALS',
     );
 
-    // 7. Bước 2: nhập đúng mật khẩu hiện tại và mật khẩu mới -> đổi mật khẩu thành công, xóa cookie ticket, xoay vòng phiên.
+    // 7. Step 2: valid current and new passwords -> password updated, ticket cookie cleared, and session rotated.
     const changeIp = nextTestIp();
     const changeRes = await changePasswordPost(
       makePostRequest('/api/v1/auth/change-password', {
@@ -909,7 +909,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     };
     expect(changeJson.changed).toBe(true);
     expect(changeJson.revokedOtherSessionsCount).toBe(1);
-    // Tuyệt đối không rò token thô trong JSON body.
+    // Never leak raw tokens in the JSON body.
     expect(JSON.stringify(changeJson)).not.toContain('accessToken');
     expect(JSON.stringify(changeJson)).not.toContain('refreshToken');
 
@@ -918,12 +918,12 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     expect(deviceANewJar.at).toBeDefined();
     expect(deviceANewJar.rt).toBeDefined();
     expect(deviceANewJar.csrf).toBeDefined();
-    // Xoay vòng phiên chống Session Fixation: toàn bộ AT, RT, CSRF phải là giá trị mới hoàn toàn.
+    // Session rotation against Session Fixation: AT, RT, and CSRF must all be freshly issued values.
     expect(deviceANewJar.at).not.toBe(deviceAOldJar.at);
     expect(deviceANewJar.rt).not.toBe(deviceAOldJar.rt);
     expect(deviceANewJar.csrf).not.toBe(deviceAOldJar.csrf);
 
-    // 6. Thiết bị khác (Device B) bị đá ra hoàn toàn (cả /me lẫn /refresh trả 401).
+    // 6. Other device (Device B) is completely signed out (both /me and /refresh return 401).
     const deviceBMe = await meGet(makeGetRequest('/api/v1/auth/me', deviceBJar, nextTestIp()));
     expect(deviceBMe.status).toBe(401);
     const deviceBRefresh = await refreshPost(
@@ -934,7 +934,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     );
     expect(deviceBRefresh.status).toBe(401);
 
-    // 7. Cookie CŨ của chính Device A cũng đã bị thu hồi (chống session fixation).
+    // 7. Device A's OLD cookies are also revoked (session fixation protection).
     const deviceAOldMe = await meGet(
       makeGetRequest('/api/v1/auth/me', deviceAOldJar, nextTestIp()),
     );
@@ -947,7 +947,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     );
     expect(deviceAOldRefresh.status).toBe(401);
 
-    // 8. Phiên MỚI của Device A tiếp tục sử dụng bình thường trên /me, /sessions (chỉ còn 1 phiên) và /refresh!
+    // 8. Device A's NEW session continues to work normally on /me, /sessions (only 1 active session), and /refresh.
     const deviceANewMe = await meGet(
       makeGetRequest('/api/v1/auth/me', deviceANewJar, nextTestIp()),
     );
@@ -971,7 +971,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     );
     expect(deviceANewRefresh.status).toBe(200);
 
-    // 9. Kiểm tra Audit Log `PASSWORD_CHANGED` và email thông báo bảo mật.
+    // 9. Verify `PASSWORD_CHANGED` Audit Log entry and security notification email.
     const db = getDb();
     const [changedAudit] = await db
       .select()
@@ -989,7 +989,7 @@ describe('Integration & Security M4: Quên mật khẩu, Đặt lại mật kh�
     expect(alertEmail?.text).toContain(changeIp);
     expect(alertEmail?.text).toContain('Edge 131 / Windows 10/11');
 
-    // 10. Đăng nhập lại: mật khẩu cũ thất bại, mật khẩu mới thành công.
+    // 10. Re-login check: old password fails, new password succeeds.
     const oldLoginRes = await loginPost(
       makePostRequest('/api/v1/auth/login', {
         body: { email, password: currentPassword },

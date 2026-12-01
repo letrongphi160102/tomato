@@ -52,14 +52,14 @@ function readRegisteredFingerprintFromSession(userPublicId: string): string | nu
       return normalizedFp;
     }
   } catch {
-    // Bỏ qua nếu trình duyệt chặn sessionStorage.
+    // Ignore if sessionStorage is blocked by the browser.
   }
   return null;
 }
 
 /**
- * Ghi nhận cặp `(userPublicId, keyFingerprint)` đã được đăng ký thành công với Server trong phiên hiện tại.
- * Lưu ý bảo mật: `keyFingerprint` chỉ là mã băm công khai SHA-256 (64 ký tự hex), tuyệt đối không chứa khóa riêng.
+ * Record that `(userPublicId, keyFingerprint)` has been registered with the server in the current session.
+ * Security note: `keyFingerprint` is only a public SHA-256 hash (64 hex chars) and never contains private key material.
  */
 export function markE2eeDeviceFingerprintRegistered(
   userPublicId: string,
@@ -75,7 +75,7 @@ export function markE2eeDeviceFingerprintRegistered(
     try {
       globalThis.sessionStorage.setItem(getSessionStorageKey(normUser), normFp);
     } catch {
-      // Bỏ qua nếu sessionStorage không khả dụng.
+      // Ignore if sessionStorage is unavailable.
     }
   }
 }
@@ -105,7 +105,7 @@ async function parseCooldownMsFromErrorResponse(response: Response): Promise<num
       return Math.min(15 * 60 * 1000, Math.ceil(retrySec * 1000));
     }
   } catch {
-    // Bỏ qua nếu body không phải JSON.
+    // Ignore if the response body is not JSON.
   }
   return DEFAULT_RATE_LIMIT_COOLDOWN_MS;
 }
@@ -116,10 +116,10 @@ export interface EnsureE2eeDeviceRegisteredOptions {
 }
 
 /**
- * Singleton Promise khởi tạo & đăng ký khóa thiết bị E2EE:
- * 1. Khử trùng lặp hoàn toàn các lời gọi đang bay (in-flight deduplication) — miễn nhiễm với React StrictMode và chuyển trang.
- * 2. Ghi nhớ trạng thái đã đăng ký theo `(userPublicId, keyFingerprint)` trong phiên để chỉ gọi `POST /api/v1/e2ee/devices` đúng 1 lần duy nhất.
- * 3. Tôn trọng `Retry-After` khi gặp `429` hoặc `4xx`, không bao giờ gây vòng lặp retry.
+ * Singleton promise initializing and registering the E2EE device key pair:
+ * 1. Deduplicates concurrent in-flight calls -- immune to React StrictMode double-invocations and route transitions.
+ * 2. Remembers registration state per `(userPublicId, keyFingerprint)` for the session so `POST /api/v1/e2ee/devices` runs only once.
+ * 3. Honors `Retry-After` on `429` or `4xx` responses and never triggers retry loops.
  */
 export async function ensureE2eeDeviceRegisteredSingleton(
   userPublicId: string,
@@ -147,8 +147,8 @@ export async function ensureE2eeDeviceRegisteredSingleton(
     try {
       const material = await getOrCreatePrimaryDeviceKeyMaterial(userPublicId);
 
-      // Nếu thiết bị với đúng `keyFingerprint` này đã được đăng ký thành công trong phiên hiện tại,
-      // trả về ngay lập tức mà KHÔNG gọi lại POST /api/v1/e2ee/devices.
+      // If a device with this exact `keyFingerprint` was already registered in the current session,
+      // return immediately WITHOUT calling POST /api/v1/e2ee/devices again.
       if (registeredFingerprintByUser.get(normUser) === material.keyFingerprint.toLowerCase()) {
         return true;
       }
@@ -237,10 +237,10 @@ export interface LazyFetchKeyBackupOptions {
 }
 
 /**
- * Tải lười (Lazy & Deduplicated) bản sao lưu khóa mã PIN `GET /api/v1/e2ee/backup`:
- * - KHÔNG gọi API nếu `hasKeyBackupOnServer === false`.
- * - KHÔNG gọi API nếu thiết bị cục bộ trong IndexedDB đã có sẵn khóa `backup` trùng khớp `expectedBackupFingerprint` (trừ khi `forceRefresh === true`).
- * - Chỉ gọi tối đa 1 lần trong phiên và lưu cache RAM, tôn trọng `Retry-After` nếu gặp `429`.
+ * Lazily fetch and deduplicate the PIN key backup via `GET /api/v1/e2ee/backup`:
+ * - Skips the API call when `hasKeyBackupOnServer === false`.
+ * - Skips the API call if local IndexedDB already holds a `backup` key matching `expectedBackupFingerprint` (unless `forceRefresh === true`).
+ * - Fetches at most once per session into an in-memory cache and honors `Retry-After` on `429`.
  */
 export async function fetchServerKeyBackupLazySingleton(
   userPublicId: string,
@@ -269,7 +269,7 @@ export async function fetchServerKeyBackupLazySingleton(
         localBackup.keyFingerprint.toLowerCase() ===
           options.expectedBackupFingerprint.trim().toLowerCase()
       ) {
-        // Thiết bị đã có sẵn khóa đồng bộ hợp lệ trong IndexedDB -> không cần tải lại blob từ Server.
+        // Local IndexedDB already holds a valid sync key -> no need to re-download the backup blob from the server.
         return null;
       }
     }
@@ -329,8 +329,8 @@ export function setCachedServerKeyBackupInSession(
 }
 
 /**
- * Xóa sạch toàn bộ trạng thái Singleton E2EE Bootstrap, bộ đệm backup, cooldown
- * và các khóa `tomato_e2ee_reg:*` trong `sessionStorage` khi người dùng đăng xuất.
+ * Reset all E2EE bootstrap singletons, backup caches, cooldown timers,
+ * and `tomato_e2ee_reg:*` entries in `sessionStorage` on user logout.
  */
 export function clearE2eeClientBootstrapState(): void {
   clearInMemoryKeystore();
@@ -355,7 +355,7 @@ export function clearE2eeClientBootstrapState(): void {
         globalThis.sessionStorage.removeItem(key);
       }
     } catch {
-      // Bỏ qua nếu trình duyệt chặn truy cập sessionStorage.
+      // Ignore if browser blocks sessionStorage access.
     }
   }
 }

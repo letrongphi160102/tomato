@@ -45,7 +45,7 @@ describe('RealtimePresence RAM Cache — chống nhấp nháy huy hiệu thông 
     cache.e2eeReady = true;
     cache.lastHeartbeatAtMs = 1_760_000_000_000;
 
-    // Mô phỏng RealtimePresenceProvider mount mới khi người dùng đi từ "/" sang "/messages" hoặc "/settings".
+    // Simulate a fresh RealtimePresenceProvider mount when navigating from "/" to "/messages" or "/settings".
     const rehydrated = getOrInitUserRealtimeNotificationRamCache(`  ${userId.toUpperCase()}  `);
     expect(rehydrated).toBe(cache);
     expect(rehydrated.unreadCount).toBe(1);
@@ -65,14 +65,14 @@ describe('RealtimePresence RAM Cache — chống nhấp nháy huy hiệu thông 
     cacheA.unreadCount = 3;
     cacheA.hasLoadedInitial = true;
 
-    // Chuyển sang tài khoản B không bao giờ kế thừa dữ liệu của A.
+    // Switching to account B must never inherit account A's cached data.
     const cacheB = getOrInitUserRealtimeNotificationRamCache(userB);
     expect(cacheB).not.toBe(cacheA);
     expect(cacheB.unreadCount).toBe(0);
     expect(cacheB.notifications).toEqual([]);
     expect(cacheB.hasLoadedInitial).toBe(false);
 
-    // Gọi clearRealtimeNotificationRamCache() khi đăng xuất phải dọn sạch hoàn toàn.
+    // Calling clearRealtimeNotificationRamCache() on logout must clear the cache completely.
     cacheB.unreadCount = 5;
     clearRealtimeNotificationRamCache();
 

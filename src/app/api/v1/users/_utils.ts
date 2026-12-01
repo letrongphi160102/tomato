@@ -16,8 +16,8 @@ import { AuthDomainError } from '@/modules/auth/auth.errors';
 import { AUTH_MESSAGES } from '@/modules/auth/auth.messages';
 import { PROFILE_MESSAGES, ProfileDomainError } from '@/modules/profile';
 
-const MAX_PROFILE_JSON_BODY_BYTES = 16 * 1024; // 16 KiB đủ cho biểu mẫu cập nhật hồ sơ.
-// Cho phép overhead nhỏ của multipart boundary (~256 KiB) bên trên giới hạn ảnh 10 MB.
+const MAX_PROFILE_JSON_BODY_BYTES = 16 * 1024; // 16 KiB is sufficient for profile update payloads.
+// Allow a small multipart boundary overhead (~256 KiB) above the 10 MB image limit.
 const MAX_AVATAR_MULTIPART_BYTES = AVATAR_MAX_UPLOAD_BYTES + 256 * 1024;
 
 export async function parseProfileJsonBody(request: Request): Promise<unknown> {

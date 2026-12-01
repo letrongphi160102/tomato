@@ -1,6 +1,6 @@
 /**
- * Bộ từ điển thông báo Tiếng Việt thân thiện cho phân hệ Hồ sơ, Tìm kiếm & Ảnh đại diện.
- * Tuyệt đối không chứa thuật ngữ kỹ thuật hay nhãn nội bộ.
+ * Friendly Vietnamese user-facing message dictionary for the Profile, Search & Avatar module.
+ * Must never contain technical jargon or internal labels.
  */
 export const PROFILE_MESSAGES = Object.freeze({
   profileNotFound: 'Không tìm thấy người dùng được yêu cầu.',

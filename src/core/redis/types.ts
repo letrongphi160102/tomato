@@ -1,17 +1,17 @@
 export interface RedisSetOptions {
-  /** Thời gian hết hạn tính bằng giây (EX) */
+  /** Expiration time in seconds (EX). */
   ex?: number;
-  /** Thời gian hết hạn tính bằng mili-giây (PX) */
+  /** Expiration time in milliseconds (PX). */
   px?: number;
-  /** Chỉ ghi khi key chưa tồn tại (NX) */
+  /** Set only if the key does not already exist (NX). */
   nx?: boolean;
 }
 
 export type RedisProviderType = 'local' | 'upstash';
 
 /**
- * Port trừu tượng dùng chung giữa Local Redis (TCP qua ioredis)
- * và Production Upstash Redis (HTTP REST qua @upstash/redis).
+ * Shared abstract port across Local Redis (TCP via ioredis)
+ * and Production Upstash Redis (HTTP REST via @upstash/redis).
  */
 export interface RedisClient {
   readonly provider: RedisProviderType;

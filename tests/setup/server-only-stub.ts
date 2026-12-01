@@ -1,2 +1,2 @@
-// Stub cho gói `server-only` khi chạy Vitest ở môi trường Node.
+// Stub for the `server-only` package when running Vitest in Node.
 export {};

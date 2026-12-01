@@ -1,6 +1,6 @@
 /**
- * Danh sách mật khẩu cực kỳ phổ biến cơ bản (đã viết thường) bổ sung cho quy tắc tối thiểu 12 ký tự.
- * Giai đoạn P1 sẽ mở rộng thêm kiểm tra HIBP k-anonymity theo Mục 2.2.
+ * Baseline blocklist of extremely common passwords (lowercased) supplementing the 12-character minimum rule.
+ * Phase P1 will expand this with HIBP k-anonymity checks per Section 2.2.
  */
 export const COMMON_PASSWORDS: ReadonlySet<string> = new Set([
   '123456789012',
@@ -73,8 +73,8 @@ const ASCENDING_DIGITS = '012345678901234567890123456789';
 const DESCENDING_DIGITS = '987654321098765432109876543210';
 
 /**
- * Kiểm tra mật khẩu đã chuẩn hóa NFKC có rơi vào danh sách cực kỳ phổ biến,
- * toàn ký tự lặp đơn lẻ (ví dụ `aaaaaaaaaaaa`) hoặc dãy số liên tiếp thuần túy hay không.
+ * Check whether an NFKC-normalized password matches the common-password blocklist,
+ * consists solely of a single repeated character (e.g. `aaaaaaaaaaaa`), or is a purely sequential digit run.
  */
 export function isCommonOrWeakPassword(normalizedPassword: string): boolean {
   const lowered = normalizedPassword.trim().toLowerCase();

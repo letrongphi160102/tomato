@@ -15,8 +15,8 @@ export interface ParsedEmailSender {
 }
 
 /**
- * Tách chuỗi `EMAIL_FROM` dạng `Tomato <no-reply@example.com>` hoặc `no-reply@example.com`
- * sang đối tượng `{ name?, email }` theo đặc tả Brevo REST API v3.
+ * Parses an `EMAIL_FROM` string such as `Tomato <no-reply@example.com>` or `no-reply@example.com`
+ * into `{ name?, email }` per the Brevo REST API v3 specification.
  */
 export function parseEmailSenderHeader(rawFrom: string): ParsedEmailSender {
   const trimmed = rawFrom.trim();
@@ -49,13 +49,13 @@ export interface BrevoEmailAdapterOptions {
   readonly from: string;
   readonly endpoint?: string;
   readonly timeoutMs?: number;
-  /** Cho phép inject `fetch` trong unit test để kiểm thử đầy đủ HTTP error/timeout. */
+  /** Optional custom `fetch` implementation for unit-testing HTTP errors and timeouts. */
   readonly fetchImpl?: typeof fetch;
 }
 
 /**
- * Adapter gửi email Production 0đ qua Brevo Transactional Email REST API v3
- * (`POST https://api.brevo.com/v3/smtp/email`) bằng `fetch` chuẩn Node.js (không cần SDK phụ thuộc ngoài).
+ * Zero-cost production email adapter backed by the Brevo Transactional Email REST API v3
+ * (`POST https://api.brevo.com/v3/smtp/email`) using built-in Node.js `fetch` with zero external SDK dependencies.
  */
 export class BrevoEmailAdapter implements EmailProvider {
   public readonly provider = 'brevo' as const;
@@ -101,7 +101,7 @@ export class BrevoEmailAdapter implements EmailProvider {
       });
 
       if (!response.ok) {
-        // Tuyệt đối không log `api-key`, nội dung email hay response body có thể chứa dữ liệu người nhận.
+        // Never log `api-key`, email content, or response bodies that may contain recipient PII.
         logger.error(
           {
             component: 'email',

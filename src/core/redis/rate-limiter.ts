@@ -14,9 +14,9 @@ export interface RateLimitResult {
   readonly allowed: boolean;
   readonly limit: number;
   readonly remaining: number;
-  /** Mốc thời gian Unix (milliseconds) dự kiến có thể thử lại hoặc reset cửa sổ. */
+  /** Unix timestamp (in milliseconds) when the caller may retry or the window resets. */
   readonly resetAt: number;
-  /** Số giây tối thiểu client cần chờ trước khi thử lại (0 nếu được phép). */
+  /** Minimum seconds the client must wait before retrying (0 if allowed). */
   readonly retryAfterSeconds: number;
 }
 
@@ -26,7 +26,7 @@ export interface RateLimiterOptions {
 }
 
 /**
- * Các ngưỡng Rate Limit chuẩn hóa theo Mục 6.4 (chạy TRƯỚC khi truy vấn DB nặng hoặc Argon2id).
+ * Standardized rate-limit thresholds per Section 6.4 (enforced BEFORE heavy DB queries or Argon2id hashing).
  */
 export const AUTH_RATE_LIMITS = Object.freeze({
   registerByIp: Object.freeze({ limit: 5, windowSeconds: 15 * 60, strategy: 'sliding_window' }),
@@ -115,7 +115,7 @@ export const AUTH_RATE_LIMITS = Object.freeze({
 } satisfies Record<string, RateLimitRule>);
 
 /**
- * Các ngưỡng Rate Limit chuẩn hóa cho phân hệ Hồ sơ, Tìm kiếm & Ảnh đại diện (Giai đoạn 2 — M6).
+ * Standardized rate-limit thresholds for Profile, Search & Avatar endpoints (Phase 2 -- M6).
  */
 export const PROFILE_RATE_LIMITS = Object.freeze({
   searchByUser: Object.freeze({
@@ -146,7 +146,7 @@ export const PROFILE_RATE_LIMITS = Object.freeze({
 } satisfies Record<string, RateLimitRule>);
 
 /**
- * Các ngưỡng Rate Limit chuẩn hóa cho phân hệ Mạng lưới Kết nối, Riêng tư & Chặn (Giai đoạn 2 — M7).
+ * Standardized rate-limit thresholds for Social Graph, Privacy & Blocking endpoints (Phase 2 -- M7).
  */
 export const SOCIAL_RATE_LIMITS = Object.freeze({
   followActionByUser: Object.freeze({
@@ -177,7 +177,7 @@ export const SOCIAL_RATE_LIMITS = Object.freeze({
 } satisfies Record<string, RateLimitRule>);
 
 /**
- * Các ngưỡng Rate Limit chuẩn hóa cho phân hệ Realtime, Thông báo & Trạng thái Hoạt động (Giai đoạn 2 — M8).
+ * Standardized rate-limit thresholds for Realtime, Notifications & Presence endpoints (Phase 2 -- M8).
  */
 export const REALTIME_RATE_LIMITS = Object.freeze({
   issueTokenByUser: Object.freeze({
@@ -224,7 +224,7 @@ export const PRESENCE_RATE_LIMITS = Object.freeze({
 } satisfies Record<string, RateLimitRule>);
 
 /**
- * Các ngưỡng Rate Limit chuẩn hóa cho phân hệ Nhắn tin 1-1 E2EE & Tin nhắn đang chờ (Giai đoạn 2 — M9).
+ * Standardized rate-limit thresholds for 1-on-1 E2EE Chat & Message Requests (Phase 2 -- M9).
  */
 export const CHAT_RATE_LIMITS = Object.freeze({
   registerDeviceByUser: Object.freeze({
@@ -282,7 +282,7 @@ export const CHAT_RATE_LIMITS = Object.freeze({
     windowSeconds: 60 * 60,
     strategy: 'sliding_window',
   }),
-  /** Giới hạn tối đa 5 người lạ mới/ngày/user khi khởi tạo hội thoại chờ (Pending Message Request). */
+  /** Caps newly initiated pending message requests at 5 distinct non-contacts per user per day. */
   newPendingConversationDailyByUser: Object.freeze({
     limit: 5,
     windowSeconds: 24 * 60 * 60,
@@ -376,7 +376,7 @@ export const CHAT_RATE_LIMITS = Object.freeze({
 } satisfies Record<string, RateLimitRule>);
 
 /**
- * Các ngưỡng Rate Limit chuẩn hóa cho phân hệ Gọi Thoại / Video 1-1 (Giai đoạn 2 — M12).
+ * Standardized rate-limit thresholds for 1-on-1 Voice / Video Calls (Phase 2 -- M12).
  */
 export const CALL_RATE_LIMITS = Object.freeze({
   iceServersByUser: Object.freeze({
@@ -407,7 +407,7 @@ export const CALL_RATE_LIMITS = Object.freeze({
 } satisfies Record<string, RateLimitRule>);
 
 /**
- * Các ngưỡng Rate Limit chuẩn hóa cho phân hệ Trò chơi & Bảng xếp hạng Sudoku.
+ * Standardized rate-limit thresholds for Sudoku Games & Leaderboards.
  */
 export const GAME_RATE_LIMITS = Object.freeze({
   startSudokuByUser: Object.freeze({
@@ -427,8 +427,8 @@ export const GAME_RATE_LIMITS = Object.freeze({
   }),
 } satisfies Record<string, RateLimitRule>);
 
-// Lua script nguyên tử cho Fixed Window: kiểm tra giới hạn, chỉ tăng bộ đếm khi còn hạn mức
-// và gán PEXPIRE ngay trong cùng 1 thao tác để tránh race condition hoặc key không có TTL.
+// Atomic Fixed Window Lua script: checks the quota, increments the counter only when capacity remains,
+// and sets PEXPIRE in the same operation to prevent race conditions or orphaned keys without a TTL.
 const FIXED_WINDOW_LUA = `
 local key = KEYS[1]
 local limit = tonumber(ARGV[1])
@@ -459,8 +459,8 @@ end
 return { 1, remaining, pttl }
 `;
 
-// Lua script nguyên tử cho Sliding Window Counter (O(1) bộ nhớ, tương thích cả ioredis và Upstash REST):
-// kết hợp trọng số cửa sổ trước + số lượng cửa sổ hiện tại để ngăn tấn công burst gấp đôi ở ranh giới cửa sổ.
+// Atomic Sliding Window Counter Lua script (O(1) memory, compatible with both ioredis and Upstash REST):
+// blends the weighted previous window with the current window count to prevent double-burst attacks at window boundaries.
 const SLIDING_WINDOW_LUA = `
 local currKey = KEYS[1]
 local prevKey = KEYS[2]
@@ -544,7 +544,7 @@ export class RateLimiter {
   }
 
   /**
-   * Tiêu thụ 1 lượt trên `key` bất kỳ theo chiến lược Sliding Window (mặc định) hoặc Fixed Window.
+   * Consumes 1 token against `key` using the Sliding Window (default) or Fixed Window strategy.
    */
   async consume(key: string, rule: RateLimitRule): Promise<RateLimitResult> {
     validateRule(key, rule);
@@ -597,7 +597,7 @@ export class RateLimiter {
   }
 
   /**
-   * Xóa bộ đếm Rate Limit hiện tại cho 1 key (dùng khi reset trạng thái hoặc dọn dẹp sau test).
+   * Clears the active rate-limit counters for a key (used for state resets or test cleanup).
    */
   async reset(key: string, rule: Pick<RateLimitRule, 'windowSeconds' | 'strategy'>): Promise<void> {
     const strategy: RateLimitStrategy = rule.strategy ?? 'sliding_window';

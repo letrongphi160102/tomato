@@ -45,7 +45,7 @@ describe('Integration M1: Drizzle Schema (5 bảng), AuditLogService & Redis Rat
         pepperVersion: 1,
       });
 
-      // Ràng buộc UNIQUE (provider, identifier_normalized) phải chặn trùng email.
+      // UNIQUE (provider, identifier_normalized) constraint must reject duplicate emails.
       await expect(
         db.insert(authIdentities).values({
           id: generateUuidV7(),
@@ -95,8 +95,8 @@ describe('Integration M1: Drizzle Schema (5 bảng), AuditLogService & Redis Rat
       expect(storedLogs[0]?.userId).toBe(userId);
       expect(storedLogs[0]?.metadata).toEqual({ channel: 'web' });
 
-      // Xóa user phải ON DELETE CASCADE cho auth_identities/sessions/verification_tokens
-      // và ON DELETE SET NULL cho audit_logs (bảo toàn bằng chứng kiểm toán).
+      // Deleting a user must ON DELETE CASCADE auth_identities/sessions/verification_tokens
+      // and ON DELETE SET NULL on audit_logs (preserving the audit trail).
       await db.delete(users).where(eq(users.id, userId));
 
       const remainingIdentities = await db

@@ -15,7 +15,7 @@ import { AuthDomainError } from '@/modules/auth/auth.errors';
 import { AUTH_MESSAGES } from '@/modules/auth/auth.messages';
 import { CALL_MESSAGES, CallDomainError } from '@/modules/calls';
 
-// Cho phép JSON body tối đa 48 KiB để chứa SDP 32 KB (đa codec Chrome/Safari mới) + khung JSON.
+// Allow up to 48 KiB JSON bodies to accommodate 32 KB SDP payloads (modern multi-codec Chrome/Safari) plus JSON framing.
 const MAX_CALL_JSON_BODY_BYTES = 48 * 1024;
 
 export async function parseCallJsonBody(

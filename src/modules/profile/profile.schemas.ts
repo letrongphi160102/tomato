@@ -63,7 +63,7 @@ export const profileBioSchema = z
   });
 
 /**
- * Schema cập nhật hồ sơ cá nhân: bắt buộc `.strict()` để từ chối mọi trường lạ (chống Mass Assignment / BOPLA).
+ * Profile update schema: requires `.strict()` to reject unknown fields (prevents Mass Assignment / BOPLA).
  */
 export const updateOwnProfileInputSchema = z
   .object({
@@ -82,7 +82,7 @@ export const updateOwnProfileInputSchema = z
 export type UpdateOwnProfileInput = z.infer<typeof updateOwnProfileInputSchema>;
 
 /**
- * Schema tra cứu đường dẫn `/api/v1/users/:handle`: kiểm tra sơ bộ ký tự hợp lệ trước khi truy DB.
+ * Path param schema for `/api/v1/users/:handle`: pre-validates allowed characters before hitting the DB.
  */
 export const handleRouteParamSchema = z
   .string()
@@ -98,7 +98,7 @@ export const handleRouteParamSchema = z
   });
 
 /**
- * Schema truy vấn tìm kiếm `GET /api/v1/users/search?q=...&limit=...` (`.strict()` từ chối query lạ).
+ * Query schema for `GET /api/v1/users/search?q=...&limit=...` (`.strict()` rejects unknown parameters).
  */
 export const searchUsersQuerySchema = z
   .object({

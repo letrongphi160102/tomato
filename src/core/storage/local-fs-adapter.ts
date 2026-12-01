@@ -80,7 +80,7 @@ export class LocalFsStorageAdapter implements MediaStorageProvider {
     const parentDir = path.dirname(targetPath);
     await mkdir(parentDir, { recursive: true });
 
-    // Ghi file tạm rồi rename nguyên tử để không bao giờ phục vụ tệp bị ghi dở.
+    // Write to a temporary file and atomically rename so partially written files are never served.
     const tmpPath = `${targetPath}.tmp-${randomBytes(8).toString('hex')}`;
     try {
       await writeFile(tmpPath, input.body);

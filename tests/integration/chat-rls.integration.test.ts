@@ -314,7 +314,7 @@ describe('Integration M9: PostgreSQL RLS (Non-BYPASSRLS Role), Non-Recursive Pol
     const bob = await seedAndLoginUser('m9_rls_b', 'Bob RLS');
     const davidOutsider = await seedAndLoginUser('m9_rls_d', 'David Outsider RLS');
 
-    // Khởi tạo role kiểm thử RLS không có quyền superuser và không có BYPASSRLS (tuần tự hóa bằng advisory lock chống race catalog).
+    // Provision a non-superuser, non-BYPASSRLS test role for RLS verification (serialized with an advisory lock to prevent catalog races).
     await db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(727012)`);
       await tx.execute(sql`
@@ -335,7 +335,7 @@ describe('Integration M9: PostgreSQL RLS (Non-BYPASSRLS Role), Non-Recursive Pol
       );
     });
 
-    // 1. Alice và Bob đăng ký khóa E2EE + Alice lưu bản sao lưu PIN.
+    // 1. Alice and Bob register E2EE keys, and Alice stores a PIN key backup.
     const aliceMat = await getOrCreatePrimaryDeviceKeyMaterial(alice.publicId);
     const bobMat = await getOrCreatePrimaryDeviceKeyMaterial(bob.publicId);
 
@@ -381,7 +381,7 @@ describe('Integration M9: PostgreSQL RLS (Non-BYPASSRLS Role), Non-Recursive Pol
     );
     expect(putBackupRes.status).toBe(200);
 
-    // 2. Alice và Bob khởi tạo hội thoại đồng thời (kiểm tra direct_pair_key chống race condition).
+    // 2. Alice and Bob create the conversation concurrently (verify direct_pair_key prevents race conditions).
     const [convRes1, convRes2] = await Promise.all([
       directConversationPost(
         new Request(`${origin}/api/v1/conversations/direct`, {
@@ -406,7 +406,7 @@ describe('Integration M9: PostgreSQL RLS (Non-BYPASSRLS Role), Non-Recursive Pol
     expect(convBody1.conversation.public_id).toBe(convBody2.conversation.public_id);
     const convPublicId = convBody1.conversation.public_id;
 
-    // 3. Alice gửi tin nhắn E2EE cho Bob.
+    // 3. Alice sends an E2EE message to Bob.
     const envelope = await encryptDirectMessage({
       conversationPublicId: convPublicId,
       senderPublicId: alice.publicId,
@@ -438,8 +438,8 @@ describe('Integration M9: PostgreSQL RLS (Non-BYPASSRLS Role), Non-Recursive Pol
     );
     expect(sendRes.status).toBe(201);
 
-    // 4. Kiểm chứng RLS với SET LOCAL ROLE tomato_rls_verify_role:
-    //    - Với ngữ cảnh của Alice (thành viên): đọc được hội thoại, 2 thành viên (không đệ quy!), tin nhắn và backup của Alice.
+    // 4. Verify RLS under SET LOCAL ROLE tomato_rls_verify_role:
+    //    - As Alice (participant): can read the conversation, both participants (no recursion!), the message, and Alice's backup.
     await withRlsContext(alice.id, async (tx) => {
       await tx.execute(sql`SET LOCAL ROLE tomato_rls_verify_role`);
 
@@ -468,8 +468,8 @@ describe('Integration M9: PostgreSQL RLS (Non-BYPASSRLS Role), Non-Recursive Pol
       expect(visibleBackups).toHaveLength(1);
     });
 
-    //    - Với ngữ cảnh của David (User D - người ngoài cuộc) dưới role tomato_rls_verify_role:
-    //      Mọi truy vấn SELECT (kể cả không có mệnh đề WHERE lọc user) tới hội thoại A-B đều bị PostgreSQL RLS chặn trả về 0 dòng!
+    //    - As David (User D, an outsider) under tomato_rls_verify_role:
+    //      Every SELECT against the A-B conversation (even without a user WHERE filter) is blocked by PostgreSQL RLS and returns 0 rows.
     await withRlsContext(davidOutsider.id, async (tx) => {
       await tx.execute(sql`SET LOCAL ROLE tomato_rls_verify_role`);
 
@@ -504,7 +504,7 @@ describe('Integration M9: PostgreSQL RLS (Non-BYPASSRLS Role), Non-Recursive Pol
     const alice = await seedAndLoginUser('m9_pres_a', 'Alice Chat Presence');
     const bob = await seedAndLoginUser('m9_pres_b', 'Bob Chat Presence');
 
-    // Cả hai gửi heartbeat online nhưng CHƯA follow nhau.
+    // Both send online heartbeats while NOT following each other.
     await presenceHeartbeatPost(
       new Request(`${origin}/api/v1/presence/heartbeat`, {
         method: 'POST',
@@ -520,7 +520,7 @@ describe('Integration M9: PostgreSQL RLS (Non-BYPASSRLS Role), Non-Recursive Pol
       }),
     );
 
-    // Alice mở hội thoại với Bob -> Bob ở trạng thái `pending`.
+    // Alice opens a conversation with Bob -> Bob is in `pending` state.
     const createRes = await directConversationPost(
       new Request(`${origin}/api/v1/conversations/direct`, {
         method: 'POST',
@@ -532,8 +532,8 @@ describe('Integration M9: PostgreSQL RLS (Non-BYPASSRLS Role), Non-Recursive Pol
     const convPublicId = ((await createRes.json()) as { conversation: { public_id: string } })
       .conversation.public_id;
 
-    // 0. Khi mới bấm "Nhắn tin" nhưng CHƯA gửi bất kỳ tin nhắn nào (last_seq = 0):
-    //    Danh sách hộp thư Chính (`tab=primary`) của Alice KHÔNG được hiển thị đoạn chat trống.
+    // 0. Right after clicking "Message" before sending any message (last_seq = 0):
+    //    Alice's Primary inbox (`tab=primary`) must NOT display the empty conversation.
     const emptyPrimaryListRes = await conversationsListGet(
       new Request(`${origin}/api/v1/conversations?tab=primary`, {
         headers: createHeaders(alice.jar, alice.ip),
@@ -545,9 +545,9 @@ describe('Integration M9: PostgreSQL RLS (Non-BYPASSRLS Role), Non-Recursive Pol
     };
     expect(emptyPrimaryList.items.some((c) => c.public_id === convPublicId)).toBe(false);
 
-    // 0b. Ngay cả khi Bob CHƯA từng đăng nhập / đăng ký khóa thiết bị sau khi deploy M9,
-    //     Alice gọi GET /api/v1/e2ee/users/:bob/keys vẫn nhận được khóa P-256 hộp thư mặc định của Bob,
-    //     mã hóa & gửi tin nhắn được ngay, và khi Bob đăng nhập sau đó sẽ giải mã đọc được tin nhắn!
+    // 0b. Even when Bob has never signed in or registered a device key after M9 rollout,
+    //     GET /api/v1/e2ee/users/:bob/keys still returns Bob's default inbox P-256 key,
+    //     allowing Alice to encrypt and send immediately so Bob can decrypt and read it upon signing in later.
     const bobKeysBeforeLoginRes = await e2eeUserKeysGet(
       new Request(`${origin}/api/v1/e2ee/users/${bob.publicId}/keys`, {
         headers: createHeaders(alice.jar, alice.ip),
@@ -590,7 +590,7 @@ describe('Integration M9: PostgreSQL RLS (Non-BYPASSRLS Role), Non-Recursive Pol
     );
     expect(sendToOfflineBobRes.status).toBe(201);
 
-    // Sau khi đã gửi ít nhất 1 tin nhắn (last_seq = 1), hội thoại mới xuất hiện trong tab Chính của Alice.
+    // Once at least 1 message is sent (last_seq = 1), the conversation appears in Alice's Primary tab.
     const primaryListAfterSendRes = await conversationsListGet(
       new Request(`${origin}/api/v1/conversations?tab=primary`, {
         headers: createHeaders(alice.jar, alice.ip),
@@ -601,7 +601,7 @@ describe('Integration M9: PostgreSQL RLS (Non-BYPASSRLS Role), Non-Recursive Pol
     };
     expect(primaryListAfterSend.items.some((c) => c.public_id === convPublicId)).toBe(true);
 
-    // Khi Bob mở web đăng ký thiết bị mới -> nhận bootstrapKeyPair, nạp extractable: false và giải mã được tin nhắn cũ!
+    // When Bob opens the web app and registers a new device -> receives bootstrapKeyPair, imports with extractable: false, and decrypts the earlier message.
     const bobPrimaryDevice = await getOrCreatePrimaryDeviceKeyMaterial(bob.publicId);
     const bobRegRes = await e2eeDevicesPost(
       new Request(`${origin}/api/v1/e2ee/devices`, {
@@ -635,7 +635,7 @@ describe('Integration M9: PostgreSQL RLS (Non-BYPASSRLS Role), Non-Recursive Pol
     });
     expect(decryptedOfflineMsg.text).toBe('Tin nhắn gửi khi Bob chưa mở web lần nào');
 
-    // 1. Khi hội thoại còn ở `pending`: Alice hỏi trạng thái hoạt động của Bob -> nhận `null`.
+    // 1. While the conversation is still `pending`: Alice queries Bob's presence -> receives `null`.
     const presWhilePendingRes = await presenceQueryPost(
       new Request(`${origin}/api/v1/presence/query`, {
         method: 'POST',
@@ -645,7 +645,7 @@ describe('Integration M9: PostgreSQL RLS (Non-BYPASSRLS Role), Non-Recursive Pol
     );
     expect((await presWhilePendingRes.json()).presences[bob.publicId]).toBeNull();
 
-    // 2. Bob bấm Chấp nhận (`accept`) -> cả hai ở `primary` -> Alice thấy trạng thái hoạt động của Bob ngay cả khi chưa follow nhau!
+    // 2. Bob clicks Accept (`accept`) -> both are in `primary` -> Alice sees Bob's presence even without a mutual follow.
     const acceptRes = await acceptConversationPost(
       new Request(`${origin}/api/v1/conversations/${convPublicId}/accept`, {
         method: 'POST',
@@ -668,9 +668,9 @@ describe('Integration M9: PostgreSQL RLS (Non-BYPASSRLS Role), Non-Recursive Pol
       label: 'Đang hoạt động',
     });
 
-    // 2b. Kiểm tra unreadConversationsCount trên PostgreSQL thật & POST /api/v1/conversations/:id/read:
-    //     Trước khi Bob gọi /read, Bob có 1 hội thoại chính chưa đọc từ Alice (unreadConversationsCount = 1),
-    //     còn Alice là người gửi tin cuối nên unreadConversationsCount của Alice = 0.
+    // 2b. Verify unreadConversationsCount against real PostgreSQL and POST /api/v1/conversations/:id/read:
+    //     Before Bob calls /read, Bob has 1 unread primary conversation from Alice (unreadConversationsCount = 1),
+    //     while Alice sent the last message so Alice's unreadConversationsCount = 0.
     const [bobListBeforeReadRes, aliceListAfterOwnSendRes] = await Promise.all([
       conversationsListGet(
         new Request(`${origin}/api/v1/conversations?tab=primary`, {
@@ -692,8 +692,8 @@ describe('Integration M9: PostgreSQL RLS (Non-BYPASSRLS Role), Non-Recursive Pol
         .unreadConversationsCount,
     ).toBe(0);
 
-    // Bob gọi POST /api/v1/conversations/:id/read -> lastReadSeq tiến lên 1, unreadConversationsCount về 0,
-    // và Alice nhìn thấy peerLastReadSeq = 1.
+    // Bob calls POST /api/v1/conversations/:id/read -> lastReadSeq advances to 1, unreadConversationsCount drops to 0,
+    // and Alice sees peerLastReadSeq = 1.
     const bobMarkReadRes = await readConversationPost(
       new Request(`${origin}/api/v1/conversations/${convPublicId}/read`, {
         method: 'POST',
@@ -712,7 +712,7 @@ describe('Integration M9: PostgreSQL RLS (Non-BYPASSRLS Role), Non-Recursive Pol
     expect(bobMarkReadBody.peerLastReadSeq).toBe(1);
     expect(bobMarkReadBody.unreadConversationsCount).toBe(0);
 
-    // 3. Bob chặn Alice -> đọc tin nhắn trả 404 Not Found.
+    // 3. Bob blocks Alice -> reading messages returns 404 Not Found.
     const blockRes = await blockPost(
       new Request(`${origin}/api/v1/social/blocks/${alice.publicId}`, {
         method: 'POST',

@@ -7,6 +7,7 @@ import { Phone, PhoneOff, Video } from 'lucide-react';
 import type { IncomingCallSessionUi } from '@/components/calls/call-context';
 import { UserAvatar } from '@/components/profile/user-avatar';
 import { Button } from '@/components/ui/button';
+import { useT } from '@/lib/i18n/locale-context';
 
 export interface IncomingCallDialogProps {
   readonly incomingCall: IncomingCallSessionUi;
@@ -23,6 +24,7 @@ export function IncomingCallDialog({
   onAccept,
   onDecline,
 }: IncomingCallDialogProps) {
+  const t = useT();
   const mounted = React.useSyncExternalStore(
     EMPTY_SUBSCRIBE,
     () => true,
@@ -39,7 +41,7 @@ export function IncomingCallDialog({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={isVideo ? 'Cuộc gọi video đến' : 'Cuộc gọi thoại đến'}
+      aria-label={isVideo ? t('calls.incoming.videoAria') : t('calls.incoming.audioAria')}
       className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
     >
       <div className="w-full max-w-xs overflow-hidden rounded-3xl border bg-background p-6 text-center shadow-2xl">
@@ -67,7 +69,9 @@ export function IncomingCallDialog({
           ) : (
             <Phone className="size-3.5 text-primary" aria-hidden="true" />
           )}
-          <span>{isVideo ? 'Cuộc gọi video đến...' : 'Cuộc gọi thoại đến...'}</span>
+          <span>
+            {isVideo ? t('calls.incoming.videoSubtitle') : t('calls.incoming.audioSubtitle')}
+          </span>
         </div>
 
         <div className="mt-7 flex items-center justify-center gap-8">
@@ -76,13 +80,15 @@ export function IncomingCallDialog({
               type="button"
               size="icon"
               disabled={busy}
-              aria-label="Từ chối cuộc gọi"
+              aria-label={t('calls.incoming.declineAria')}
               onClick={onDecline}
               className="size-14 rounded-full bg-destructive text-destructive-foreground shadow-lg hover:bg-destructive/90"
             >
               <PhoneOff className="size-6" aria-hidden="true" />
             </Button>
-            <span className="text-xs font-medium text-muted-foreground">Từ chối</span>
+            <span className="text-xs font-medium text-muted-foreground">
+              {t('calls.incoming.declineLabel')}
+            </span>
           </div>
 
           <div className="flex flex-col items-center gap-1.5">
@@ -90,7 +96,7 @@ export function IncomingCallDialog({
               type="button"
               size="icon"
               disabled={busy}
-              aria-label="Trả lời cuộc gọi"
+              aria-label={t('calls.incoming.acceptAria')}
               onClick={onAccept}
               className="size-14 rounded-full bg-emerald-600 text-white shadow-lg hover:bg-emerald-500"
             >
@@ -100,7 +106,9 @@ export function IncomingCallDialog({
                 <Phone className="size-6" aria-hidden="true" />
               )}
             </Button>
-            <span className="text-xs font-medium text-foreground">Trả lời</span>
+            <span className="text-xs font-medium text-foreground">
+              {t('calls.incoming.acceptLabel')}
+            </span>
           </div>
         </div>
       </div>

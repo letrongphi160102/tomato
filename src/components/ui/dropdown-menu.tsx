@@ -6,8 +6,8 @@ import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { cn } from '@/lib/utils';
 
 /**
- * Mặc định đặt `modal={false}` để Radix Menu không gắn `react-remove-scroll`
- * (tránh tiêm thẻ `<style>` nội tuyến vi phạm CSP `style-src-elem` chặt trên Production).
+ * Defaults to `modal={false}` so Radix Menu does not mount `react-remove-scroll`
+ * (avoids injecting inline `<style>` tags that violate strict production `style-src-elem` CSP).
  */
 function DropdownMenu({
   modal = false,

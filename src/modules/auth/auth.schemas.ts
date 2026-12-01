@@ -19,17 +19,17 @@ export const MAX_REGISTRATION_AGE_YEARS = 130;
 export const OTP_CODE_REGEX = /^\d{6}$/;
 
 const ISO_DATE_ONLY_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
-// Cấm ký tự điều khiển ASCII (CR, LF, NUL...) để tránh Email Header Injection và lỗi hiển thị.
+// Reject ASCII control characters (CR, LF, NUL, etc.) to prevent Email Header Injection and rendering bugs.
 const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F]/;
 const WHITESPACE_REGEX = /\s/;
 const USERNAME_ALLOWED_REGEX = /^[a-z0-9._]+$/;
-// Chặn ký tự có dấu tiếng Việt (dấu thanh/mũ/móc tổ hợp NFD U+0300–U+036F và chữ đ/Đ U+0110–U+0111).
+// Reject Vietnamese diacritics (NFD combining marks U+0300-U+036F and d-stroke U+0110-U+0111).
 const VIETNAMESE_DIACRITIC_NFD_REGEX = /[\u0300-\u036f\u0110\u0111\u1EA0-\u1EF9]/;
 
 const RESERVED_USERNAMES: ReadonlySet<string> = RESERVED_HANDLES;
 
 /**
- * Kiểm tra chuỗi có chứa dấu tiếng Việt hoặc chữ `đ`/`Đ` (hỗ trợ cả NFC dựng sẵn lẫn NFD tổ hợp).
+ * Checks whether a string contains Vietnamese diacritics or d-stroke characters (handles both precomposed NFC and decomposed NFD).
  */
 export function hasVietnameseDiacritics(value: string): boolean {
   return VIETNAMESE_DIACRITIC_NFD_REGEX.test(value.normalize('NFD'));
@@ -42,8 +42,8 @@ export interface ParsedCalendarDate {
 }
 
 /**
- * Phân tích ngày theo định dạng `YYYY-MM-DD` và xác minh tính tồn tại thực tế trên lịch
- * (chặn các ngày ảo như `2024-02-30` hoặc `2023-02-29` mà `new Date()` tự động cuộn sang tháng 3).
+ * Parses a `YYYY-MM-DD` date string and verifies that it represents a real calendar date
+ * (rejecting invalid dates such as `2024-02-30` or `2023-02-29` that `new Date()` silently rolls into March).
  */
 export function parseStrictIsoDate(raw: string): ParsedCalendarDate | null {
   const match = ISO_DATE_ONLY_REGEX.exec(raw.trim());
@@ -72,7 +72,7 @@ export function parseStrictIsoDate(raw: string): ParsedCalendarDate | null {
 }
 
 /**
- * Tính chính xác số tuổi theo ngày lịch UTC (xử lý đúng sinh nhật trùng ngày hiện tại và năm nhuận 29/02).
+ * Computes exact age in UTC calendar years (accurately handling birthdays on the current date and Feb 29 leap years).
  */
 export function calculateAgeYears(
   dob: ParsedCalendarDate,
@@ -145,8 +145,8 @@ export interface PasswordUserContext {
 }
 
 /**
- * Kiểm tra mật khẩu mới có trùng/chứa email, trùng họ tên, trùng username hoặc nằm trong danh sách
- * mật khẩu quá phổ biến hay không (áp dụng thống nhất cho Đăng ký, Đặt lại mật khẩu và Đổi mật khẩu).
+ * Checks whether a new password matches or contains the user's email, full name, or username,
+ * or appears on the common-password blocklist (enforced uniformly across Registration, Password Reset, and Password Change).
  */
 export function getWeakPasswordContextViolation(
   normalizedPassword: string,
@@ -175,8 +175,8 @@ export function getWeakPasswordContextViolation(
   return null;
 }
 
-// Áp dụng chuẩn hóa NFKC nhưng TUYỆT ĐỐI không `.trim()` và không cắt ngắn mật khẩu > 128 ký tự;
-// không ép kiểu ký tự (hoa/số/đặc biệt) nhưng chặn dấu tiếng Việt.
+// Normalize with NFKC, NEVER `.trim()`, and never truncate passwords > 128 characters;
+// do not enforce character-class composition rules (uppercase/digit/symbol), but reject Vietnamese diacritics and d-stroke.
 export const strongPasswordSchema = z
   .string({ error: AUTH_MESSAGES.passwordRequired })
   .transform((val) => normalizePassword(val))
@@ -217,7 +217,7 @@ export function createRegisterInputSchema(now: () => Date = () => new Date()) {
         .max(4096, AUTH_MESSAGES.captchaInvalid),
     })
     .superRefine((data, ctx) => {
-      // 1. Kiểm tra ngày sinh hợp lệ và đủ 13 tuổi tính đến ngày đăng ký.
+      // 1. Validate date of birth and require the user to be at least 13 years old on registration.
       const parsedDob = parseStrictIsoDate(data.dateOfBirth);
       if (!parsedDob) {
         ctx.addIssue({
@@ -243,7 +243,7 @@ export function createRegisterInputSchema(now: () => Date = () => new Date()) {
         }
       }
 
-      // 2. Cấm mật khẩu trùng email, trùng họ tên, trùng ID tài khoản hoặc nằm trong danh sách mật khẩu phổ biến.
+      // 2. Disallow passwords matching/containing the email, full name, or account handle, or listed in common passwords.
       const passwordViolation = getWeakPasswordContextViolation(data.password, {
         email: data.email,
         fullName: data.fullName,
@@ -279,8 +279,8 @@ export const resendVerificationInputSchema = z.object({
 
 export type ResendVerificationInput = z.infer<typeof resendVerificationInputSchema>;
 
-// Đăng nhập chấp nhận mọi mật khẩu không rỗng <= 128 ký tự (chuẩn hóa NFKC, không trim)
-// để mật khẩu sai ngắn hơn 12 ký tự vẫn đi qua nhánh xác minh đồng nhất và trả 401 INVALID_CREDENTIALS.
+// Login accepts any non-empty password <= 128 characters (NFKC-normalized, never trimmed)
+// so wrong passwords shorter than 12 characters still go through uniform verification and return 401 INVALID_CREDENTIALS.
 const loginPasswordSchema = z
   .string({ error: AUTH_MESSAGES.passwordRequired })
   .transform((val) => normalizePassword(val))
@@ -292,7 +292,7 @@ const loginPasswordSchema = z
 export const loginInputSchema = z.object({
   email: normalizedEmailSchema,
   password: loginPasswordSchema,
-  // Trường tùy chọn sẵn sàng cho ngưỡng Turnstile nâng cao tại Cột mốc M5.
+  // Optional field reserved for adaptive Turnstile thresholds introduced in M5.
   captchaToken: z.string().trim().max(4096).optional(),
 });
 
@@ -313,7 +313,7 @@ export type RevokeAllSessionsInput = z.infer<typeof revokeAllSessionsInputSchema
 
 export const forgotPasswordInputSchema = z.object({
   email: normalizedEmailSchema,
-  // Trường tùy chọn sẵn sàng cho ngưỡng Turnstile nâng cao tại Cột mốc M5 (giống `/login`).
+  // Optional field reserved for adaptive Turnstile thresholds introduced in M5 (same as `/login`).
   captchaToken: z.string().trim().max(4096).optional(),
 });
 

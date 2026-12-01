@@ -6,8 +6,8 @@ import { isActiveSocialActor } from '@/modules/social/social.policy';
 export type RealtimeAction = 'realtime:token' | 'realtime:subscribe';
 
 /**
- * Policy tập trung cho hạ tầng Realtime (Deny-by-default, fail-closed):
- * chỉ tài khoản đang hoạt động với phiên chưa thu hồi mới được cấp token hoặc mở kênh nghe cá nhân.
+ * Centralized Realtime authorization policy (deny-by-default, fail-closed):
+ * only active accounts with non-revoked sessions may obtain tokens or subscribe to their private channel.
  */
 export function authorizeRealtimeAction(
   actor: AuthenticatedPrincipal | null | undefined,

@@ -13,6 +13,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { authFetch } from '@/lib/auth-client';
+import { translateApiError } from '@/lib/i18n/error-translator';
+import { useI18n } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 import type { PrivacySettingsDto, SocialBlockedUserItemDto } from '@/modules/social/social.service';
 
@@ -27,6 +29,7 @@ export function PrivacySettingsPanel({
   initialBlockedItems,
   initialBlockedNextCursor,
 }: PrivacySettingsPanelProps) {
+  const { messages, t, tCount } = useI18n();
   const realtime = useRealtimePresence();
 
   const [isPrivate, setIsPrivate] = React.useState(initialPrivacy.isPrivate);
@@ -81,30 +84,44 @@ export function PrivacySettingsPanel({
 
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
+          readonly error?: { readonly code?: string; readonly message?: string };
         } | null;
-        setPrivacyError(body?.error?.message ?? 'Không thể cập nhật cài đặt quyền riêng tư.');
+        setPrivacyError(
+          translateApiError(
+            {
+              code: body?.error?.code,
+              message: body?.error?.message,
+              fallbackKey: 'settings.privacy.privacyUpdateError',
+            },
+            messages,
+          ),
+        );
         return;
       }
 
       const data = (await response.json()) as {
         readonly privacy: PrivacySettingsDto;
         readonly acceptedRequestsCount: number;
-        readonly message: string;
       };
 
       setIsPrivate(data.privacy.isPrivate);
       setPendingRequestsCount(data.privacy.pendingFollowRequestsCount);
       setConfirmPublicOpen(false);
-      if (!data.privacy.isPrivate && data.acceptedRequestsCount > 0) {
+      if (data.privacy.isPrivate) {
+        setPrivacyMessage(t('settings.privacy.switchedToPrivate'));
+      } else if (data.acceptedRequestsCount > 0) {
         setPrivacyMessage(
-          `Đã chuyển sang tài khoản công khai và chấp nhận ${data.acceptedRequestsCount} yêu cầu theo dõi.`,
+          tCount(
+            'settings.privacy.switchedToPublicWithAcceptedOne',
+            'settings.privacy.switchedToPublicWithAcceptedOther',
+            data.acceptedRequestsCount,
+          ),
         );
       } else {
-        setPrivacyMessage(data.message);
+        setPrivacyMessage(t('settings.privacy.switchedToPublic'));
       }
     } catch {
-      setPrivacyError('Không thể kết nối. Vui lòng thử lại.');
+      setPrivacyError(t('settings.privacy.networkError'));
     } finally {
       setSavingPrivacy(false);
     }
@@ -159,28 +176,36 @@ export function PrivacySettingsPanel({
         realtime?.setActiveStatusEnabled(prevActive);
         realtime?.setReadReceiptsEnabled(prevReadReceipts);
         const body = (await response.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
+          readonly error?: { readonly code?: string; readonly message?: string };
         } | null;
-        setActivityError(body?.error?.message ?? 'Không thể cập nhật cài đặt quyền riêng tư.');
+        setActivityError(
+          translateApiError(
+            {
+              code: body?.error?.code,
+              message: body?.error?.message,
+              fallbackKey: 'settings.privacy.privacyUpdateError',
+            },
+            messages,
+          ),
+        );
         return;
       }
 
       const data = (await response.json()) as {
         readonly privacy: PrivacySettingsDto;
-        readonly message: string;
       };
 
       setShowActiveStatus(data.privacy.showActiveStatus);
       setShowReadReceipts(data.privacy.showReadReceipts);
       realtime?.setActiveStatusEnabled(data.privacy.showActiveStatus);
       realtime?.setReadReceiptsEnabled(data.privacy.showReadReceipts);
-      setActivityMessage(data.message);
+      setActivityMessage(t('settings.privacy.privacyUpdated'));
     } catch {
       setShowActiveStatus(prevActive);
       setShowReadReceipts(prevReadReceipts);
       realtime?.setActiveStatusEnabled(prevActive);
       realtime?.setReadReceiptsEnabled(prevReadReceipts);
-      setActivityError('Không thể kết nối. Vui lòng thử lại.');
+      setActivityError(t('settings.privacy.networkError'));
     } finally {
       setSavingActivity(false);
     }
@@ -198,7 +223,7 @@ export function PrivacySettingsPanel({
         method: 'GET',
       });
       if (!response.ok) {
-        setBlocksError('Không thể tải thêm danh sách đã chặn.');
+        setBlocksError(t('settings.privacy.loadMoreBlocksError'));
         return;
       }
       const data = (await response.json()) as {
@@ -219,7 +244,7 @@ export function PrivacySettingsPanel({
       });
       setBlockedNextCursor(typeof data.nextCursor === 'string' ? data.nextCursor : null);
     } catch {
-      setBlocksError('Không thể kết nối. Vui lòng thử lại.');
+      setBlocksError(t('settings.privacy.networkError'));
     } finally {
       setLoadingMoreBlocks(false);
     }
@@ -241,9 +266,18 @@ export function PrivacySettingsPanel({
 
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
+          readonly error?: { readonly code?: string; readonly message?: string };
         } | null;
-        setUnblockError(body?.error?.message ?? 'Không thể bỏ chặn tài khoản này.');
+        setUnblockError(
+          translateApiError(
+            {
+              code: body?.error?.code,
+              message: body?.error?.message,
+              fallbackKey: 'settings.privacy.unblockError',
+            },
+            messages,
+          ),
+        );
         return;
       }
 
@@ -252,9 +286,9 @@ export function PrivacySettingsPanel({
         prev.filter((item) => item.public_id !== confirmUnblockTarget.public_id),
       );
       setConfirmUnblockTarget(null);
-      setBlocksMessage(`Đã bỏ chặn @${unblockedHandle}.`);
+      setBlocksMessage(t('settings.privacy.unblockedSuccess', { handle: unblockedHandle }));
     } catch {
-      setUnblockError('Không thể kết nối. Vui lòng thử lại.');
+      setUnblockError(t('settings.privacy.networkError'));
     } finally {
       setUnblocking(false);
     }
@@ -267,27 +301,22 @@ export function PrivacySettingsPanel({
           <CardHeader>
             <div className="flex items-center gap-2">
               <Lock className="size-5 text-primary" aria-hidden="true" />
-              <CardTitle className="text-lg">Quyền riêng tư tài khoản</CardTitle>
+              <CardTitle className="text-lg">{t('settings.privacy.accountTitle')}</CardTitle>
             </div>
-            <CardDescription>
-              Kiểm soát những ai có thể theo dõi và xem danh sách kết nối trên trang cá nhân của
-              bạn.
-            </CardDescription>
+            <CardDescription>{t('settings.privacy.accountDescription')}</CardDescription>
           </CardHeader>
 
           <CardContent className="space-y-4">
             <div className="flex items-start justify-between gap-4 rounded-xl border bg-muted/20 p-4">
               <div className="space-y-1">
                 <p id="private-account-label" className="text-sm font-semibold text-foreground">
-                  Tài khoản riêng tư
+                  {t('settings.privacy.privateAccountLabel')}
                 </p>
                 <p
                   id="private-account-description"
                   className="text-xs leading-relaxed text-muted-foreground"
                 >
-                  Khi bật chế độ này, những người muốn theo dõi bạn sẽ cần gửi yêu cầu để bạn phê
-                  duyệt. Chỉ những người theo dõi được chấp nhận mới có thể xem danh sách theo dõi
-                  và kết nối đầy đủ với bạn.
+                  {t('settings.privacy.privateAccountDescription')}
                 </p>
               </div>
 
@@ -322,10 +351,14 @@ export function PrivacySettingsPanel({
                   </div>
                   <div>
                     <p className="font-medium text-foreground">
-                      Bạn có {pendingRequestsCount} yêu cầu theo dõi đang chờ
+                      {tCount(
+                        'settings.privacy.pendingRequestsBannerOne',
+                        'settings.privacy.pendingRequestsBannerOther',
+                        pendingRequestsCount,
+                      )}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Xem và phê duyệt những người muốn theo dõi tài khoản của bạn.
+                      {t('settings.privacy.pendingRequestsBannerHint')}
                     </p>
                   </div>
                 </div>
@@ -335,7 +368,7 @@ export function PrivacySettingsPanel({
                   size="sm"
                   onClick={() => setRequestsModalOpen(true)}
                 >
-                  Xem yêu cầu
+                  {t('settings.privacy.viewRequests')}
                 </Button>
               </div>
             ) : null}
@@ -359,26 +392,22 @@ export function PrivacySettingsPanel({
           <CardHeader>
             <div className="flex items-center gap-2">
               <Activity className="size-5 text-primary" aria-hidden="true" />
-              <CardTitle className="text-lg">Hoạt động &amp; Tương tác</CardTitle>
+              <CardTitle className="text-lg">{t('settings.privacy.activityTitle')}</CardTitle>
             </div>
-            <CardDescription>
-              Kiểm soát việc hiển thị trạng thái trực tuyến và trạng thái đã đọc tin nhắn của bạn.
-            </CardDescription>
+            <CardDescription>{t('settings.privacy.activityDescription')}</CardDescription>
           </CardHeader>
 
           <CardContent className="space-y-4">
             <div className="flex items-start justify-between gap-4 rounded-xl border bg-muted/20 p-4">
               <div className="space-y-1">
                 <p id="active-status-label" className="text-sm font-semibold text-foreground">
-                  Hiển thị trạng thái hoạt động
+                  {t('settings.privacy.activeStatusLabel')}
                 </p>
                 <p
                   id="active-status-description"
                   className="text-xs leading-relaxed text-muted-foreground"
                 >
-                  Cho phép người theo dõi lẫn nhau và người từng nhắn tin biết khi bạn đang hoạt
-                  động hoặc hoạt động gần đây. Khi tắt, bạn cũng sẽ không nhìn thấy trạng thái hoạt
-                  động của người khác.
+                  {t('settings.privacy.activeStatusDescription')}
                 </p>
               </div>
 
@@ -410,14 +439,13 @@ export function PrivacySettingsPanel({
             <div className="flex items-start justify-between gap-4 rounded-xl border bg-muted/20 p-4">
               <div className="space-y-1">
                 <p id="read-receipts-label" className="text-sm font-semibold text-foreground">
-                  Hiển thị trạng thái đã xem
+                  {t('settings.privacy.readReceiptsLabel')}
                 </p>
                 <p
                   id="read-receipts-description"
                   className="text-xs leading-relaxed text-muted-foreground"
                 >
-                  Cho phép đối phương biết khi bạn đã đọc tin nhắn trong cuộc trò chuyện. Khi tắt,
-                  bạn cũng sẽ không nhìn thấy trạng thái đã xem của người khác.
+                  {t('settings.privacy.readReceiptsDescription')}
                 </p>
               </div>
 
@@ -465,12 +493,9 @@ export function PrivacySettingsPanel({
           <CardHeader>
             <div className="flex items-center gap-2">
               <Ban className="size-5 text-primary" aria-hidden="true" />
-              <CardTitle className="text-lg">Tài khoản đã chặn</CardTitle>
+              <CardTitle className="text-lg">{t('settings.privacy.blockedTitle')}</CardTitle>
             </div>
-            <CardDescription>
-              Những tài khoản bạn đã chặn sẽ không thể tìm thấy trang cá nhân hay tương tác với bạn
-              trên Tomato.
-            </CardDescription>
+            <CardDescription>{t('settings.privacy.blockedDescription')}</CardDescription>
           </CardHeader>
 
           <CardContent className="space-y-4">
@@ -489,9 +514,11 @@ export function PrivacySettingsPanel({
 
             {blockedItems.length === 0 ? (
               <div className="rounded-xl border border-dashed bg-muted/20 px-5 py-10 text-center">
-                <p className="text-sm font-medium text-foreground">Bạn chưa chặn tài khoản nào.</p>
+                <p className="text-sm font-medium text-foreground">
+                  {t('settings.privacy.blockedEmptyTitle')}
+                </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Khi bạn chặn ai đó từ trang cá nhân của họ, tài khoản đó sẽ xuất hiện tại đây.
+                  {t('settings.privacy.blockedEmptyDescription')}
                 </p>
               </div>
             ) : (
@@ -521,7 +548,7 @@ export function PrivacySettingsPanel({
                       }}
                       className="h-8 shrink-0 rounded-lg text-xs"
                     >
-                      Bỏ chặn
+                      {t('common.actions.unblock')}
                     </Button>
                   </li>
                 ))}
@@ -540,10 +567,10 @@ export function PrivacySettingsPanel({
                   {loadingMoreBlocks ? (
                     <>
                       <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                      <span>Đang tải thêm...</span>
+                      <span>{t('common.actions.loadingMore')}</span>
                     </>
                   ) : (
-                    <span>Tải thêm</span>
+                    <span>{t('common.actions.loadMore')}</span>
                   )}
                 </Button>
               </div>
@@ -554,9 +581,9 @@ export function PrivacySettingsPanel({
 
       <ConfirmDialog
         open={confirmPublicOpen}
-        title="Chuyển sang tài khoản công khai?"
-        description="Mọi người trên Tomato sẽ có thể theo dõi bạn ngay lập tức và xem danh sách người theo dõi của bạn."
-        confirmLabel="Chuyển sang công khai"
+        title={t('settings.privacy.confirmPublicTitle')}
+        description={t('settings.privacy.confirmPublicDescription')}
+        confirmLabel={t('settings.privacy.confirmPublicButton')}
         loading={savingPrivacy}
         errorMessage={privacyError}
         onClose={() => {
@@ -579,8 +606,11 @@ export function PrivacySettingsPanel({
               htmlFor="accept-pending-requests-checkbox"
               className="cursor-pointer text-xs font-normal leading-relaxed text-foreground"
             >
-              Tự động chấp nhận <strong>{pendingRequestsCount}</strong> yêu cầu theo dõi đang chờ
-              (nếu bỏ chọn, các yêu cầu đang chờ sẽ bị xóa).
+              {tCount(
+                'settings.privacy.confirmPublicAcceptCheckboxOne',
+                'settings.privacy.confirmPublicAcceptCheckboxOther',
+                pendingRequestsCount,
+              )}
             </Label>
           </div>
         ) : null}
@@ -588,9 +618,13 @@ export function PrivacySettingsPanel({
 
       <ConfirmDialog
         open={confirmUnblockTarget !== null}
-        title={confirmUnblockTarget ? `Bỏ chặn @${confirmUnblockTarget.handle}?` : 'Bỏ chặn?'}
-        description="Hai bạn sẽ có thể tìm thấy nhau trở lại trên Tomato. Việc bỏ chặn sẽ không tự động khôi phục trạng thái theo dõi trước đó."
-        confirmLabel="Bỏ chặn"
+        title={
+          confirmUnblockTarget
+            ? t('settings.privacy.confirmUnblockTitle', { handle: confirmUnblockTarget.handle })
+            : t('settings.privacy.confirmUnblockFallbackTitle')
+        }
+        description={t('settings.privacy.confirmUnblockDescription')}
+        confirmLabel={t('common.actions.unblock')}
         loading={unblocking}
         errorMessage={unblockError}
         onClose={() => {

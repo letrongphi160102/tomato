@@ -11,8 +11,8 @@ import {
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN?.trim() || undefined;
 const isProduction = process.env.NODE_ENV === 'production';
 
-// Không bật Session Replay trên phân hệ xác thực để tránh tuyệt đối nguy cơ ghi lại
-// thao tác nhập mật khẩu, mã OTP hoặc token khôi phục tài khoản.
+// Disable Session Replay across authentication flows to eliminate any risk of recording
+// password entry, OTP codes, or account recovery tokens.
 Sentry.init({
   dsn,
   enabled: Boolean(dsn),

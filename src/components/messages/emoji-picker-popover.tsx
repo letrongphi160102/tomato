@@ -7,6 +7,7 @@ import { Smile } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CHAT_EMOJI_CATEGORIES } from '@/lib/chat/emoji';
 import { sanitizeChatPlaintext } from '@/lib/e2ee/utils';
+import { useT } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 
 const EMPTY_SUBSCRIBE = () => () => undefined;
@@ -22,6 +23,7 @@ export function EmojiPickerPopover({
   disabled = false,
   onSelectEmoji,
 }: EmojiPickerPopoverProps) {
+  const t = useT();
   const isClient = React.useSyncExternalStore(
     EMPTY_SUBSCRIBE,
     () => true,
@@ -90,6 +92,19 @@ export function EmojiPickerPopover({
   const activeCategory =
     CHAT_EMOJI_CATEGORIES.find((cat) => cat.id === activeCategoryId) ?? CHAT_EMOJI_CATEGORIES[0]!;
 
+  function getCategoryLabel(categoryId: string, fallback: string): string {
+    if (categoryId === 'smileys') {
+      return t('messages.emoji.categorySmileys');
+    }
+    if (categoryId === 'hearts') {
+      return t('messages.emoji.categoryHearts');
+    }
+    if (categoryId === 'gestures') {
+      return t('messages.emoji.categoryGestures');
+    }
+    return fallback;
+  }
+
   function handlePick(rawEmoji: string) {
     const clean = sanitizeChatPlaintext(rawEmoji);
     if (clean) {
@@ -105,9 +120,9 @@ export function EmojiPickerPopover({
         variant="ghost"
         size="icon"
         disabled={disabled}
-        aria-label="Chọn biểu tượng cảm xúc"
+        aria-label={t('messages.emoji.triggerAria')}
         aria-expanded={open}
-        title="Biểu tượng cảm xúc"
+        title={t('messages.emoji.triggerTitle')}
         onClick={() => setOpen((prev) => !prev)}
         className={cn(
           'shrink-0 rounded-full text-muted-foreground hover:text-foreground',
@@ -122,7 +137,7 @@ export function EmojiPickerPopover({
             <div
               ref={popoverRef}
               role="dialog"
-              aria-label="Bảng biểu tượng cảm xúc"
+              aria-label={t('messages.emoji.dialogAria')}
               style={{
                 bottom: `${coords.bottom}px`,
                 left: `${coords.left}px`,
@@ -142,7 +157,7 @@ export function EmojiPickerPopover({
                         : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                     )}
                   >
-                    {category.label}
+                    {getCategoryLabel(category.id, category.label)}
                   </button>
                 ))}
               </div>

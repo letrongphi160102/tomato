@@ -95,7 +95,7 @@ describe('Unit M6: Pipeline xử lý ảnh đại diện (file-type + sharp)', (
     const zipPayload = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]);
     // Header PDF %PDF-1.7
     const pdfPayload = Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n', 'utf8');
-    // Header GIF89a (không nằm trong allowlist JPEG/PNG/WebP)
+    // GIF89a header (not in the JPEG/PNG/WebP allowlist)
     const gifPayload = Buffer.from(
       'GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;',
       'binary',
@@ -115,7 +115,7 @@ describe('Unit M6: Pipeline xử lý ảnh đại diện (file-type + sharp)', (
       reason: 'FILE_TOO_LARGE',
     });
 
-    // Tạo một ảnh PNG hợp lệ nhưng có chiều 6000x6000 = 36.000.000 pixel (> 25.000.000 pixel).
+    // Create a valid PNG with 6000x6000 = 36,000,000 pixels (> 25,000,000 pixels).
     const pixelBomb = await sharp({
       create: {
         width: 6000,

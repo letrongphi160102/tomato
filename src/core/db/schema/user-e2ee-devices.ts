@@ -25,7 +25,7 @@ export interface E2eePublicJwkRecord {
 export const userE2eeDevices = pgTable(
   'user_e2ee_devices',
   {
-    // Khóa chính nội bộ UUIDv7; tuyệt đối không lộ ra API/URL.
+    // Internal UUIDv7 primary key; never expose in APIs or URLs.
     id: uuid('id').primaryKey(),
     publicId: varchar('public_id', { length: 36 }).notNull().unique(),
     userId: uuid('user_id')

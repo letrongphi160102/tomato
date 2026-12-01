@@ -12,9 +12,9 @@ export type SocialPolicyTargetUser = Pick<UserRow, 'id' | 'status' | 'deletedAt'
 export interface SocialRelationshipSnapshot {
   readonly blockedByActor: boolean;
   readonly blockedByTarget: boolean;
-  /** Trạng thái actor -> target (`'none' | 'requested' | 'following'`). */
+  /** Follow state from actor -> target (`'none' | 'requested' | 'following'`). */
   readonly actorFollowStatus: SocialFollowStatus;
-  /** Trạng thái target -> actor (`'none' | 'requested' | 'following'`). */
+  /** Follow state from target -> actor (`'none' | 'requested' | 'following'`). */
   readonly targetFollowStatus: SocialFollowStatus;
 }
 
@@ -73,15 +73,15 @@ export function isBidirectionallyBlocked(
     Pick<SocialRelationshipSnapshot, 'blockedByActor' | 'blockedByTarget'> | null | undefined,
 ): boolean {
   if (!relationship) {
-    // Fail-closed: thiếu thông tin chặn thì coi như không an toàn.
+    // Fail-closed: treat missing block state as unsafe.
     return true;
   }
   return relationship.blockedByActor || relationship.blockedByTarget;
 }
 
 /**
- * Kiểm tra quyền xem đầy đủ hồ sơ & danh sách Người theo dõi / Đang theo dõi của tài khoản mục tiêu.
- * Chỉ chính chủ, tài khoản Công khai, hoặc người theo dõi đã được duyệt (`status = 'following'`) được phép.
+ * Checks whether the viewer may access the full profile and Followers/Following lists of the target account.
+ * Allowed only for the owner, public accounts, or approved followers (`status = 'following'`).
  */
 export function canViewTargetConnections(
   actorUserId: string,
@@ -101,8 +101,8 @@ export function canViewTargetConnections(
 }
 
 /**
- * Tầng Policy ReBAC tập trung cho phân hệ Mạng lưới Kết nối, Tài khoản Riêng tư & Chặn hai chiều.
- * Nguyên tắc bắt buộc: Deny-by-default, fail-closed.
+ * Centralized ReBAC Policy layer for the Social Graph, Private Accounts & Bidirectional Blocking module.
+ * Strict invariants: deny-by-default, fail-closed.
  */
 export function authorizeSocialAction(
   actor: AuthenticatedPrincipal | null | undefined,
@@ -168,7 +168,7 @@ export function authorizeSocialAction(
       if (!isActiveSocialTarget(target) || target.id === actor.user.id || !relationship) {
         return false;
       }
-      // Nếu target đã chặn actor trước và actor chưa chặn target -> từ chối 404 (chống dò tài khoản đã chặn mình).
+      // If target already blocked actor and actor has not blocked target -> deny with 404 (prevents probing who blocked you).
       if (relationship.blockedByTarget && !relationship.blockedByActor) {
         return false;
       }
@@ -179,11 +179,11 @@ export function authorizeSocialAction(
       if (!target || target.id === actor.user.id || !relationship) {
         return false;
       }
-      // Luôn cho phép gỡ bản ghi chặn của chính actor kể cả khi tài khoản kia đang bị khóa/đình chỉ.
+      // Always allow removing actor's own block record even if the other account is locked/suspended.
       if (relationship.blockedByActor) {
         return true;
       }
-      // Nếu chưa chặn: chỉ cho idempotent khi target đang hoạt động và chưa chặn ngược actor.
+      // When not currently blocked: allow idempotent success only if target is active and has not blocked actor.
       return isActiveSocialTarget(target) && !relationship.blockedByTarget;
     }
 
@@ -193,7 +193,7 @@ export function authorizeSocialAction(
 }
 
 /**
- * Cưỡng chế quyền truy cập tập trung: luôn ném `404 Not Found` đồng nhất khi bị chặn hoặc không đủ quyền.
+ * Centralized authorization guard: always throws a uniform `404 Not Found` when blocked or unauthorized.
  */
 export function assertSocialAuthorized(
   actor: AuthenticatedPrincipal | null | undefined,

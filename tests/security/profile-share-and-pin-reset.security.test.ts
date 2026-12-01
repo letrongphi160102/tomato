@@ -220,7 +220,7 @@ describe('Security Phần 1: Chia sẻ liên kết trang cá nhân & Chặn 2 ch
     ]) {
       setupProfileBlockEnv(rel);
 
-      // 1. API GET /api/v1/users/[handle] -> 404 sạch.
+      // 1. API GET /api/v1/users/[handle] -> clean 404.
       const res = await userProfileByHandleGet(
         new Request(`${origin}/api/v1/users/alice_share`, {
           headers: createAuthHeaders(origin, 'tok-bob', false),
@@ -235,7 +235,7 @@ describe('Security Phần 1: Chia sẻ liên kết trang cá nhân & Chặn 2 ch
       expect(rawBody).not.toContain('Tiểu sử riêng tư');
       expect(rawBody).not.toContain(alice.publicId);
 
-      // 2. SSR generateMetadata & UserProfilePage khi Bob mở trực tiếp liên kết `/u/alice_share` -> không rò rỉ handle/tên/ảnh/tiểu sử và gọi `notFound()` (404).
+      // 2. SSR generateMetadata & UserProfilePage when Bob opens `/u/alice_share` directly -> leaks no handle/name/avatar/bio and calls `notFound()` (404).
       mockResolveServerAuthState.mockResolvedValue({
         status: 'authenticated',
         principal: makePrincipal(bob),
@@ -263,7 +263,7 @@ describe('Security Phần 1: Chia sẻ liên kết trang cá nhân & Chặn 2 ch
       ).rejects.toThrow('NEXT_NOT_FOUND');
     }
 
-    // 3. Khi chưa đăng nhập mở liên kết `/u/alice_share` -> generateMetadata cũng tuyệt đối không lộ handle/tên.
+    // 3. Unauthenticated visit to `/u/alice_share` -> generateMetadata also never leaks handle or name.
     mockResolveServerAuthState.mockResolvedValue({ status: 'unauthenticated' });
     const unauthMeta = await generateUserProfileMetadata({
       params: Promise.resolve({ handle: 'alice_share' }),
@@ -271,7 +271,7 @@ describe('Security Phần 1: Chia sẻ liên kết trang cá nhân & Chặn 2 ch
     expect(unauthMeta.title).toBe('Trang không khả dụng — Tomato');
     expect(JSON.stringify(unauthMeta)).not.toContain('alice_share');
 
-    // 4. Khi KHÔNG bị chặn -> generateMetadata trả `@alice_share — Tomato`.
+    // 4. When NOT blocked -> generateMetadata returns `@alice_share — Tomato`.
     setupProfileBlockEnv({
       blockedByActor: false,
       blockedByTarget: false,
@@ -449,7 +449,7 @@ describe('Security Phần 2: Chặn ghi đè khóa qua PUT backup & Bảo mật 
     const origin = getTestOrigin();
     setupPinEnv();
 
-    // Thiếu CSRF -> 403
+    // Missing CSRF -> 403
     const noCsrfReq = await pinResetRequestPost(
       new Request(`${origin}/api/v1/e2ee/backup/reset/request`, {
         method: 'POST',
@@ -468,7 +468,7 @@ describe('Security Phần 2: Chặn ghi đè khóa qua PUT backup & Bảo mật 
     );
     expect(noCsrfConfirm.status).toBe(403);
 
-    // Thiếu Access Token -> 401
+    // Missing Access Token -> 401
     const unauthReq = await pinResetRequestPost(
       new Request(`${origin}/api/v1/e2ee/backup/reset/request`, {
         method: 'POST',
@@ -489,7 +489,7 @@ describe('Security Phần 2: Chặn ghi đè khóa qua PUT backup & Bảo mật 
     const origin = getTestOrigin();
     const env = setupPinEnv({ initialBackup: null });
 
-    // Tài khoản chưa tạo mã PIN -> 409 CONFLICT, 0 email được gửi.
+    // Account has no PIN configured yet -> 409 CONFLICT, 0 emails sent.
     const noBackupRes = await pinResetRequestPost(
       new Request(`${origin}/api/v1/e2ee/backup/reset/request`, {
         method: 'POST',
@@ -500,7 +500,7 @@ describe('Security Phần 2: Chặn ghi đè khóa qua PUT backup & Bảo mật 
     expect(noBackupRes.status).toBe(409);
     expect(env.sentEmails).toHaveLength(0);
 
-    // Truyền thêm field `email` lạ trong body -> 400 VALIDATION_ERROR (Zod .strict()).
+    // Passing an unexpected `email` field in the body -> 400 VALIDATION_ERROR (Zod .strict()).
     const extraFieldRes = await pinResetRequestPost(
       new Request(`${origin}/api/v1/e2ee/backup/reset/request`, {
         method: 'POST',
@@ -522,7 +522,7 @@ describe('Security Phần 2: Chặn ghi đè khóa qua PUT backup & Bảo mật 
       persistLocally: false,
     });
 
-    // Tạo lần đầu -> version 1
+    // Initial creation -> version 1
     const createRes = await e2eeBackupPut(
       new Request(`${origin}/api/v1/e2ee/backup`, {
         method: 'PUT',
@@ -537,7 +537,7 @@ describe('Security Phần 2: Chặn ghi đè khóa qua PUT backup & Bảo mật 
     const createdBody = (await createRes.json()) as { backup: { version: number } };
     expect(createdBody.backup.version).toBe(1);
 
-    // Đổi PIN hợp lệ (cùng keyFingerprint) -> version 2
+    // Valid PIN change (same keyFingerprint) -> version 2
     const changed = await reEncryptPinProtectedKeyBackup({
       userPublicId: alice.publicId,
       currentPin: '112233',
@@ -559,7 +559,7 @@ describe('Security Phần 2: Chặn ghi đè khóa qua PUT backup & Bảo mật 
     const changedBody = (await changeRes.json()) as { backup: { version: number } };
     expect(changedBody.backup.version).toBe(2);
 
-    // Cố gắng tạo cặp khóa hoàn toàn mới ghi đè qua PUT mà không qua Quên PIN Email OTP -> 409 CONFLICT!
+    // Attempting to overwrite with a brand-new key pair via PUT without going through Forgot PIN Email OTP -> 409 CONFLICT!
     const rogue = await createPinProtectedKeyBackup({
       userPublicId: alice.publicId,
       pin: '778899',
@@ -577,7 +577,7 @@ describe('Security Phần 2: Chặn ghi đè khóa qua PUT backup & Bảo mật 
     );
     expect(rogueRes.status).toBe(409);
 
-    // Xác minh GET vẫn giữ bản sao lưu hợp lệ version 2.
+    // Verify GET still returns the valid version 2 backup.
     const getRes = await e2eeBackupGet(
       new Request(`${origin}/api/v1/e2ee/backup`, {
         headers: createAuthHeaders(origin, 'tok-alice', false),
@@ -612,7 +612,7 @@ describe('Security Phần 2: Chặn ghi đè khóa qua PUT backup & Bảo mật 
       },
     });
 
-    // 1. Yêu cầu OTP -> trả email đã che, không lộ OTP trong response hay audit log.
+    // 1. Request OTP -> returns masked email without leaking OTP in the response or audit log.
     const reqRes1 = await pinResetRequestPost(
       new Request(`${origin}/api/v1/e2ee/backup/reset/request`, {
         method: 'POST',
@@ -636,7 +636,7 @@ describe('Security Phần 2: Chặn ghi đè khóa qua PUT backup & Bảo mật 
       persistLocally: false,
     });
 
-    // 2. Từ chối iterations < 600.000.
+    // 2. Reject iterations < 600,000.
     const weakIterRes = await pinResetConfirmPost(
       new Request(`${origin}/api/v1/e2ee/backup/reset/confirm`, {
         method: 'POST',
@@ -656,7 +656,7 @@ describe('Security Phần 2: Chặn ghi đè khóa qua PUT backup & Bảo mật 
     );
     expect(weakIterRes.status).toBe(400);
 
-    // 3. Nhập sai OTP 5 lần -> tự hủy OTP (lần thứ 6 nhập đúng OTP cũ cũng phải bị từ chối).
+    // 3. 5 wrong OTP attempts -> auto-invalidates the OTP (a 6th attempt with the old correct OTP must still be rejected).
     const wrongOtp = realOtp1 === '000000' ? '111111' : '000000';
     for (let attempt = 1; attempt <= 5; attempt += 1) {
       const badRes = await pinResetConfirmPost(
@@ -698,7 +698,7 @@ describe('Security Phần 2: Chặn ghi đè khóa qua PUT backup & Bảo mật 
     );
     expect(afterDestroyedRes.status).toBe(400);
 
-    // 4. Xin mã OTP mới & thử gửi 2 request confirm song song (replay race) -> chỉ 1 thành công, 1 bị từ chối!
+    // 4. Request a new OTP and send 2 concurrent confirm requests (replay race) -> only 1 succeeds, 1 is rejected!
     const reqRes2 = await pinResetRequestPost(
       new Request(`${origin}/api/v1/e2ee/backup/reset/request`, {
         method: 'POST',
@@ -750,7 +750,7 @@ describe('Security Phần 2: Chặn ghi đè khóa qua PUT backup & Bảo mật 
     expect(JSON.stringify(env.auditRecords)).not.toContain(realOtp2);
     expect(JSON.stringify(env.auditRecords)).not.toContain('987654');
 
-    // 5. Rate limit trả 429 rõ ràng.
+    // 5. Rate limit returns an explicit 429.
     env.rateLimiter.consume.mockResolvedValueOnce({
       allowed: false,
       limit: 1,

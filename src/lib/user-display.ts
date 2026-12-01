@@ -1,6 +1,6 @@
 /**
- * Tiện ích hiển thị thuần túy (dùng chung an toàn cho cả Server Component lẫn Client Component,
- * tuyệt đối không đặt trong file `'use client'` để tránh lỗi RSC client-reference proxy).
+ * Pure display helpers safe for both Server and Client Components.
+ * Must NOT be marked `'use client'` to avoid RSC client-reference proxy issues.
  */
 export function getUserInitials(fullName: string): string {
   const parts = fullName

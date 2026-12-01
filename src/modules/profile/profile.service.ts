@@ -38,9 +38,9 @@ export const HANDLE_RESERVATION_DAYS = 14;
 export const HANDLE_RESERVATION_MS = HANDLE_RESERVATION_DAYS * 24 * 60 * 60 * 1000;
 
 /**
- * DTO allowlist cho hồ sơ người dùng hiển thị công khai (tuyệt đối không chứa `id` UUIDv7,
- * `avatarStorageKey`, email hay trường nội bộ).
- * Đối với tài khoản Riêng tư khi người lạ chưa được duyệt xem: chỉ trả khung tối thiểu (`canViewConnections: false`).
+ * Allowlisted DTO for public-facing user profiles (never includes UUIDv7 `id`,
+ * `avatarStorageKey`, email, or internal fields).
+ * For private accounts viewed by unapproved users, returns only the minimal shell (`canViewConnections: false`).
  */
 export interface UserProfileDto {
   readonly public_id: string;
@@ -53,7 +53,7 @@ export interface UserProfileDto {
   readonly followingCount: number;
   readonly isOwnProfile: boolean;
   readonly followStatus: SocialFollowStatus;
-  /** Chỉ `true` khi đối phương đang có `status = 'following'` với người xem. */
+  /** `true` only when the other user has `status = 'following'` toward the viewer. */
   readonly followedBy: boolean;
   readonly canViewConnections: boolean;
 }
@@ -154,7 +154,7 @@ function computeHandleChangeQuota(
     };
   }
 
-  // Lấy mốc cũ nhất trong nhóm `HANDLE_CHANGE_MAX_PER_WINDOW` lần đổi gần nhất + 14 ngày.
+  // Compute oldest timestamp among the last `HANDLE_CHANGE_MAX_PER_WINDOW` changes + 14 days.
   const sortedDesc = [...recentChangeTimestamps].sort((a, b) => b.getTime() - a.getTime());
   const limitingChange =
     sortedDesc[HANDLE_CHANGE_MAX_PER_WINDOW - 1] ?? sortedDesc[sortedDesc.length - 1];
@@ -372,7 +372,7 @@ export class ProfileService {
         const recentTimestamps = recentChanges.map((item) => item.createdAt);
 
         if (isChangingHandle) {
-          // Bắt buộc dùng `pg_advisory_xact_lock` (transaction-scoped) tương thích Neon PgBouncer.
+          // Must use transaction-scoped `pg_advisory_xact_lock` for Neon PgBouncer compatibility.
           await this.repository.acquireHandleLock(requestedHandle, tx);
 
           if (recentChanges.length >= HANDLE_CHANGE_MAX_PER_WINDOW) {
@@ -508,7 +508,7 @@ export class ProfileService {
   ): Promise<AvatarMutationResult> {
     assertCanModifyOwnProfile(actor, 'avatar:update', actor.user);
 
-    // Rate limit 5 lần/giờ/user chạy TRƯỚC khi giải mã ảnh nặng bằng sharp.
+    // Enforce 5 uploads/hour/user rate limit BEFORE expensive image decoding with sharp.
     const limitResult = await this.rateLimiter.consume(
       `profile:avatar:upload:user:${actor.user.id}`,
       PROFILE_RATE_LIMITS.uploadAvatarByUser,

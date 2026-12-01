@@ -13,8 +13,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  // Yêu cầu đủ 3 lớp phòng thủ CSRF (Origin + Sec-Fetch-Site + Double-Submit X-CSRF-Token)
-  // để ngăn website lạ ép xoay vòng hoặc phá hủy chuỗi Refresh Token của người dùng.
+  // Require all 3 CSRF defense layers (Origin + Sec-Fetch-Site + Double-Submit X-CSRF-Token)
+  // to prevent cross-site attackers from forcing rotation or invalidating the user's Refresh Token family.
   const csrfBlocked = enforceCsrfAndOrigin(request);
   if (csrfBlocked) {
     return csrfBlocked;
@@ -33,8 +33,8 @@ export async function POST(request: Request) {
       { status: 200 },
     );
 
-    // Giữ Max-Age bền vững khớp đúng thời hạn tuyệt đối còn lại của phiên (tối đa 30 ngày)
-    // để duy trì trạng thái đăng nhập xuyên suốt khi người dùng đóng và mở lại trình duyệt.
+    // Set persistent Max-Age matching the session's remaining absolute lifetime (up to 30 days)
+    // so users stay signed in across browser restarts.
     const remainingSeconds = Math.max(
       60,
       Math.min(

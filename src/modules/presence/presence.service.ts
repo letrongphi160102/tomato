@@ -22,10 +22,10 @@ import {
 } from '@/modules/presence/presence.schemas';
 
 /**
- * Thiết kế tối ưu 1 key Redis duy nhất cho mỗi người dùng (`presence:{userId}`):
- * - Lưu Unix timestamp (ms) của heartbeat gần nhất với TTL 7 ngày (`EX 604800`).
- * - Chu kỳ heartbeat từ Client: 60 giây.
- * - Ngưỡng coi là đang trực tuyến: `now - lastSeen <= 105_000 ms` (trừ hao jitter mạng).
+ * Single-key-per-user Redis design (`presence:{userId}`):
+ * - Stores the latest heartbeat Unix timestamp (ms) with a 7-day TTL (`EX 604800`).
+ * - Client heartbeat interval: 60s.
+ * - Online threshold: `now - lastSeen <= 105_000 ms` (allows for network jitter).
  */
 export const PRESENCE_REDIS_TTL_SECONDS = 7 * 24 * 60 * 60;
 export const PRESENCE_ONLINE_THRESHOLD_MS = 105_000;
@@ -34,8 +34,8 @@ export const PRESENCE_MAX_VISIBLE_AGE_MS = PRESENCE_REDIS_TTL_SECONDS * 1000;
 export type PresenceCoarseBucket = 'active_now' | 'few_minutes' | 'minutes' | 'hours' | 'days';
 
 /**
- * DTO allowlist cho trạng thái hoạt động:
- * chỉ trả mốc thời gian làm tròn thô, TUYỆT ĐỐI KHÔNG trả timestamp chính xác từng giây.
+ * Allowlisted DTO for active status:
+ * returns only coarsely bucketed recency, NEVER exact second-level timestamps.
  */
 export interface PresenceStatusDto {
   readonly isOnline: boolean;
@@ -66,13 +66,13 @@ export function buildPresenceRedisKey(userId: string): string {
 }
 
 /**
- * Làm tròn thô khoảng thời gian từ lần hoạt động gần nhất (không lộ giây chính xác):
- * - <= 105 giây        -> Đang hoạt động (`isOnline: true`)
- * - 105 giây .. < 5p   -> Hoạt động vài phút trước
- * - 5p .. < 60p        -> Làm tròn xuống bội số 5 phút (5, 10, 15, ..., 55 phút trước)
- * - 1h .. < 24h        -> Làm tròn xuống giờ nguyên (1..23 giờ trước)
- * - 1d .. 7d           -> Làm tròn xuống ngày nguyên (1..7 ngày trước)
- * - > 7 ngày           -> `null`
+ * Coarsely buckets elapsed time since last activity (never exposes exact seconds):
+ * - <= 105s          -> Active now (`isOnline: true`)
+ * - 105s .. < 5m     -> Active a few minutes ago
+ * - 5m .. < 60m      -> Floored to 5-minute increments (5, 10, 15, ..., 55 minutes ago)
+ * - 1h .. < 24h      -> Floored to whole hours (1..23 hours ago)
+ * - 1d .. 7d         -> Floored to whole days (1..7 days ago)
+ * - > 7 days         -> `null`
  */
 export function formatCoarsePresenceStatus(
   lastSeenMs: number,
@@ -250,7 +250,7 @@ export class PresenceService {
       });
     }
 
-    // Cưỡng chế đối xứng: nếu chính người xem tắt `showActiveStatus`, trả `null` đồng loạt ngay lập tức.
+    // Enforce symmetry: if the viewer disabled `showActiveStatus`, immediately return `null` for all targets.
     if (!freshViewer.showActiveStatus) {
       return {
         viewerActiveStatusEnabled: false,

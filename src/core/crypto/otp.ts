@@ -22,8 +22,8 @@ export interface ScopedOtpHashContext {
 }
 
 /**
- * Sinh mã OTP 6 chữ số phân bố đều bằng CSPRNG (`crypto.randomInt`),
- * tránh hoàn toàn lỗi lệch phân bố (modulo bias).
+ * Generates a uniformly distributed 6-digit OTP via CSPRNG (`crypto.randomInt`),
+ * completely eliminating modulo bias.
  */
 export function generateOtpCode(): string {
   return randomInt(0, 1_000_000).toString().padStart(OTP_LENGTH, '0');
@@ -38,9 +38,9 @@ function resolveOtpSecret(secretOverride?: string): string {
 }
 
 /**
- * Băm OTP bằng HMAC-SHA256 với `OTP_SECRET` và ràng buộc ngữ cảnh `(purpose, userId)`.
- * Tách biệt miền (domain separation) ngăn việc hash OTP bị đối chiếu chéo giữa 2 user
- * hoặc bị lạm dụng từ mục đích `email_verify` sang `password_change`.
+ * Hashes an OTP via HMAC-SHA256 with `OTP_SECRET` bound to `(purpose, userId)`.
+ * Domain separation prevents cross-user OTP hash matching or replaying an OTP
+ * across purposes (e.g. from `email_verify` to `password_change`).
  */
 export function hashOtpCode(otp: string, context: OtpHashContext, secretOverride?: string): string {
   if (!OTP_DIGITS_REGEX.test(otp)) {
@@ -56,7 +56,7 @@ export function hashOtpCode(otp: string, context: OtpHashContext, secretOverride
 }
 
 /**
- * Xác minh OTP 6 chữ số với bản băm HMAC-SHA256 lưu trong DB bằng so sánh hằng thời gian.
+ * Verifies a 6-digit OTP against its stored HMAC-SHA256 hash using constant-time comparison.
  */
 export function verifyOtpCode(
   otp: string,
@@ -77,8 +77,8 @@ export function verifyOtpCode(
 }
 
 /**
- * Băm OTP 6 chữ số theo miền nghiệp vụ riêng biệt (ví dụ `e2ee_pin_reset`) dùng chung `OTP_SECRET`
- * để lưu bản băm HMAC-SHA256 an toàn trong Redis (tuyệt đối không lưu OTP dạng rõ).
+ * Hashes a 6-digit OTP under a dedicated domain (e.g. `e2ee_pin_reset`) sharing `OTP_SECRET`
+ * for safe HMAC-SHA256 storage in Redis (never store plaintext OTPs).
  */
 export function hashScopedOtpCode(
   otp: string,
@@ -116,7 +116,7 @@ export function verifyScopedOtpCode(
 }
 
 /**
- * Che một phần địa chỉ email để hiển thị thân thiện trên giao diện (ví dụ `l***@gmail.com`).
+ * Partially masks an email address for user-facing display (e.g. `l***@gmail.com`).
  */
 export function maskEmailAddress(rawEmail: string): string {
   const trimmed = rawEmail.trim();

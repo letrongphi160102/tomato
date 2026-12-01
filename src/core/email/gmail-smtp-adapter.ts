@@ -22,14 +22,14 @@ export interface GmailSmtpAdapterOptions {
   readonly connectionTimeoutMs?: number;
   readonly greetingTimeoutMs?: number;
   readonly socketTimeoutMs?: number;
-  /** Cho phép inject transporter giả lập trong unit test. */
+  /** Optional mock transporter injection for unit tests. */
   readonly transporter?: Transporter;
 }
 
 /**
- * Adapter gửi email Production 0đ qua Gmail SMTP + App Password (không cần tên miền riêng).
- * Luôn ép mã hóa TLS (mặc định SMTPS cổng 465 `secure: true`, hoặc `requireTLS: true` với cổng 587)
- * và tuyệt đối không ghi log App Password hay nội dung OTP/liên kết đặt lại mật khẩu.
+ * Zero-cost production email adapter using Gmail SMTP + App Password (no custom domain required).
+ * Enforces mandatory TLS (SMTPS port 465 `secure: true` by default, or `requireTLS: true` on port 587)
+ * and never logs the App Password, OTP codes, or password reset links.
  */
 export class GmailSmtpAdapter implements EmailProvider {
   public readonly provider = 'gmail' as const;
@@ -64,7 +64,7 @@ export class GmailSmtpAdapter implements EmailProvider {
       host: (options.host ?? GMAIL_SMTP_HOST).trim(),
       port,
       secure,
-      // Chặn downgrade về plaintext khi chạy STARTTLS trên cổng 587.
+      // Prevent plaintext downgrade attacks when negotiating STARTTLS on port 587.
       requireTLS: !secure,
       auth: {
         user: trimmedUser,
@@ -94,7 +94,7 @@ export class GmailSmtpAdapter implements EmailProvider {
               readonly name?: unknown;
             })
           : null;
-      // Tuyệt đối không log `message.html`, `message.text`, `message.subject` hay thông tin Gmail App Password.
+      // Never log `message.html`, `message.text`, `message.subject`, or Gmail App Password credentials.
       logger.error(
         {
           component: 'email',

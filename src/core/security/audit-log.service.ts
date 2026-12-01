@@ -39,12 +39,12 @@ export interface AuditLogInput {
   readonly metadata?: Record<string, unknown>;
 }
 
-// Danh sách mẫu tên trường nhạy cảm tuyệt đối không được phép ghi vào bảng audit_logs.
+// Sensitive field name patterns that must never be persisted to the audit_logs table.
 const SENSITIVE_KEY_PATTERN =
   /(password|passwd|pwd|token|otp|ticket|secret|pepper|cookie|authorization|csrf|hash|private[_-]?key|api[_-]?key|credential|recovery[_-]?pin|current[_-]?pin|new[_-]?pin|^pin$|encrypted[_-]?key[_-]?blob|kdf[_-]?salt|^sdp$|ice[_-]?servers?|candidate|secret[_-]?key)/i;
 
-// Phòng thủ chiều sâu: ngăn chuỗi giống JWT, header Bearer, hash Argon2, cookie phiên hoặc URL chứa token/OTP
-// vô tình lọt vào giá trị metadata ngay cả khi nằm giữa chuỗi tự do hoặc gán dưới tên khóa thông thường.
+// Defense-in-depth: prevent JWT-like strings, Bearer headers, Argon2 hashes, session cookies, or URLs carrying tokens/OTPs
+// from leaking into metadata values even when embedded in free-form strings or stored under benign key names.
 const SENSITIVE_VALUE_PATTERN =
   /(\bBearer\s+\S+)|(\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b)|(\$argon2(?:id|i|d)\$)|((?:__Host-)?tomato_(?:at|rt|csrf|pwd_ticket)=)|([?&](?:token|reset_token|access_token|refresh_token|otp|otpCode|otp_code|code|password|ticket|secretKey|secret_key|apiKey|api_key)=[^&\s]+)/i;
 
@@ -114,8 +114,8 @@ function sanitizeValue(value: unknown, depth: number): unknown {
 }
 
 /**
- * Vệ sinh đối tượng `metadata` trước khi lưu JSONB, đảm bảo loại bỏ hoàn toàn
- * mọi trường chứa mật khẩu, OTP, token, cookie, secret hoặc JWT thô.
+ * Sanitizes the `metadata` object before JSONB persistence, stripping all fields
+ * containing passwords, OTPs, tokens, cookies, secrets, or raw JWTs.
  */
 export function sanitizeAuditMetadata(metadata?: Record<string, unknown>): Record<string, unknown> {
   if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
@@ -129,8 +129,8 @@ export function sanitizeAuditMetadata(metadata?: Record<string, unknown>): Recor
 }
 
 /**
- * Chuẩn hóa địa chỉ IP cho cột PostgreSQL `INET`.
- * Nếu IP không hợp lệ (ví dụ header bị giả mạo), trả `null` thay vì để PostgreSQL ném lỗi làm mất audit log.
+ * Normalizes an IP address for PostgreSQL `INET` columns.
+ * Returns `null` if the IP is malformed (e.g. a spoofed header) rather than letting PostgreSQL throw and drop the audit log.
  */
 export function normalizeIpAddress(rawIp?: string | null): string | null {
   if (!rawIp) {
@@ -142,7 +142,7 @@ export function normalizeIpAddress(rawIp?: string | null): string | null {
     return null;
   }
 
-  // Gỡ dấu ngoặc vuông bao quanh IPv6 (ví dụ `[::1]`) nếu có.
+  // Strip surrounding brackets from IPv6 literals (e.g. `[::1]`), if present.
   const unwrapped =
     firstSegment.startsWith('[') && firstSegment.endsWith(']')
       ? firstSegment.slice(1, -1)
@@ -170,8 +170,8 @@ export class AuditLogService {
   }
 
   /**
-   * Ghi 1 bản ghi sự kiện bảo mật vào bảng `audit_logs`.
-   * Chấp nhận tùy chọn `tx` để ghi nguyên tử trong cùng transaction với nghiệp vụ Auth.
+   * Appends a security event record to the `audit_logs` table.
+   * Accepts an optional `tx` to write atomically within the same transaction as Auth domain operations.
    */
   async record(input: AuditLogInput, tx?: DbExecutor): Promise<{ readonly id: string }> {
     const executor = tx ?? this.getDefaultDb();

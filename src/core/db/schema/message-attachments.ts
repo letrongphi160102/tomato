@@ -18,15 +18,15 @@ import { messages } from './messages';
 import { users } from './users';
 
 /**
- * Giới hạn kích thước tối đa của bản mã đính kèm (10 MB ảnh gốc + 64 byte overhead AES-GCM tag).
- * Dùng cho CHECK constraint tầng PostgreSQL làm lớp phòng thủ thứ hai.
+ * Maximum ciphertext size for encrypted attachments (10 MB source image + 64-byte AES-GCM overhead).
+ * Enforced via a PostgreSQL CHECK constraint as defense-in-depth.
  */
 export const DB_MAX_ATTACHMENT_CIPHERTEXT_BYTES = 10 * 1024 * 1024 + 64;
 
 export const messageAttachments = pgTable(
   'message_attachments',
   {
-    // Khóa chính nội bộ UUIDv7; tuyệt đối không lộ ra API/URL.
+    // Internal UUIDv7 primary key; never expose in APIs or URLs.
     id: uuid('id').primaryKey(),
     publicId: varchar('public_id', { length: 36 }).notNull().unique(),
     conversationId: uuid('conversation_id')
@@ -45,12 +45,12 @@ export const messageAttachments = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    // Khóa cứng quan hệ 1-1: 1 tin nhắn chỉ gắn tối đa 1 tệp và 1 tệp chỉ gắn tối đa 1 tin nhắn.
+    // Enforce strict 1-to-1 binding: at most one attachment per message and one message per attachment.
     uniqueIndex('uq_message_attachments_message_id')
       .on(table.messageId)
       .where(sql`${table.messageId} IS NOT NULL`),
     index('idx_message_attachments_conv_created').on(table.conversationId, table.createdAt.desc()),
-    // Tối ưu Index Scan cho cơ chế lazy cleanup bản ghi pending quá hạn của chính người dùng.
+    // Optimize index scans for lazy cleanup of the user's expired pending attachment rows.
     index('idx_message_attachments_pending_gc')
       .on(table.uploaderId, table.createdAt)
       .where(sql`${table.messageId} IS NULL AND ${table.deletedAt} IS NULL`),

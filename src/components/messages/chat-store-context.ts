@@ -22,11 +22,11 @@ export type DecryptedMessageViewItem = GroupableMessageItem;
 export type PinSyncState = 'loading' | 'must_create' | 'needs_restore' | 'synced';
 
 /**
- * Suy dẫn chính xác trạng thái đồng bộ mã PIN trên thiết bị hiện tại:
- * - `loading`: chưa tải xong hồ sơ khóa từ Server.
- * - `must_create`: tài khoản chưa từng tạo mã PIN (`hasKeyBackup === false`).
- * - `needs_restore`: tài khoản đã có mã PIN nhưng IndexedDB thiết bị này chưa có khóa khớp `backupKeyFingerprint`.
- * - `synced`: thiết bị đã có đúng khóa đồng bộ phiên bản mới nhất (tránh lặp đòi PIN với tin cũ trước lần đặt lại).
+ * Derives the exact PIN key-backup sync state on the current device:
+ * - `loading`: server key-backup metadata has not finished loading.
+ * - `must_create`: the account has never set up a backup PIN (`hasKeyBackup === false`).
+ * - `needs_restore`: the account has a backup PIN, but local IndexedDB lacks a key matching `backupKeyFingerprint`.
+ * - `synced`: this device already holds the latest backup key (prevents repeated PIN prompts on older pre-reset messages).
  */
 export function resolvePinSyncState(
   ownKeyBundle: UserE2eeKeyBundleDto | null,
@@ -42,9 +42,9 @@ export function resolvePinSyncState(
 }
 
 /**
- * Tìm số thứ tự `seq` lớn nhất trong số các tin nhắn THỰC SỰ HIỂN THỊ ĐƯỢC trên màn hình:
- * loại trừ tin đang gửi (`sending`), tin lỗi gửi (`sendError`) và đặc biệt là các tin cũ đang bị ẩn chờ mở khóa bằng mã PIN (`decryptionFailed`).
- * Dùng để bảo toàn logic "Đã xem": tuyệt đối không tự gửi `POST .../read` cho các tin nhắn đang bị ẩn.
+ * Finds the highest `seq` among messages that are ACTUALLY READABLE on screen,
+ * excluding optimistic outgoing messages (`sending`), failed sends (`sendError`), and encrypted messages awaiting PIN unlock (`decryptionFailed`).
+ * Preserves accurate read-receipt semantics by never auto-sending `POST .../read` for unreadable messages.
  */
 export function computeHighestVisibleMessageSeq(
   items: readonly DecryptedMessageViewItem[],
@@ -257,7 +257,7 @@ export function useChatLogoutActions(): { readonly clearAllChatCache: () => void
 }
 
 // ============================================================================
-// Bộ nhớ đệm RAM cấp phiên (Chỉ lưu trong JS Heap RAM — 0% localStorage/sessionStorage)
+// Session-scoped in-memory cache (JS heap RAM only -- 0% localStorage/sessionStorage)
 // ============================================================================
 
 export interface DecryptedMessageCacheEntry {
@@ -311,7 +311,7 @@ function safeRevokeObjectUrl(url: string | undefined): void {
   try {
     URL.revokeObjectURL(url);
   } catch {
-    // Bỏ qua nếu trình duyệt đã giải phóng ObjectURL trước đó.
+    // Ignore if the browser already revoked the ObjectURL.
   }
 }
 
@@ -339,7 +339,7 @@ export function getOrInitUserChatRamCache(userPublicId: string): UserChatRamCach
     return activeUserChatRamCache;
   }
 
-  // Khi chuyển tài khoản: bắt buộc giải phóng sạch mọi ObjectURL đã giải mã của tài khoản trước.
+  // When switching accounts, revoke every decrypted ObjectURL belonging to the previous account.
   if (activeUserChatRamCache) {
     clearChatRamMemorySingleton();
   }
@@ -449,11 +449,11 @@ export function revokeMediaObjectUrlsByConversationId(
 }
 
 /**
- * Nút nổi & Cửa sổ Tin nhắn Thu gọn góc dưới bên phải hiển thị tại:
- * - Trang chủ (`/`)
- * - Trang cá nhân (`/u/[handle]`)
- * - Khu vực Trò chơi (`/games` và `/games/sudoku`) để vừa chơi vừa trả lời tin nhắn
- * Tự động ẩn hoàn toàn tại `/messages`, `/settings/*` và các trang khác.
+ * Bottom-right floating trigger & compact messages widget shown on:
+ * - Home (`/`)
+ * - User profiles (`/u/[handle]`)
+ * - Games (`/games` and `/games/sudoku`) so players can reply without leaving their game
+ * Automatically hidden on `/messages`, `/settings/*`, and all other routes.
  */
 export function shouldRenderFloatingMessagesWidget(pathname: string | null | undefined): boolean {
   if (!pathname) {
@@ -475,14 +475,14 @@ export interface AutoMarkConversationReadCheckParams {
 }
 
 /**
- * Khóa chặt 4 điều kiện bắt buộc trước khi tự động gửi `POST /api/v1/conversations/[id]/read`:
- * (a) Người dùng đang thực sự mở đoạn chat đó ở một trong hai nơi:
- *     - (a1) Trang `/messages` đang mount (`pathname.startsWith('/messages') && isMessagesViewportActive`), HOẶC
- *     - (a2) Cửa sổ Tin nhắn nổi trên `/`, `/u/[handle]` hoặc `/games/*` đang mở ở màn hình trò chuyện của đúng đoạn chat đó
+ * Enforces all 4 required conditions before auto-sending `POST /api/v1/conversations/[id]/read`:
+ * (a) The user actually has that conversation open in one of two places:
+ *     - (a1) `/messages` is mounted (`pathname.startsWith('/messages') && isMessagesViewportActive`), OR
+ *     - (a2) The floating messages widget on `/`, `/u/[handle]`, or `/games/*` is open to that exact thread
  *            (`floatingActiveConversationPublicId === targetConversationPublicId`).
- * (b) Đoạn chat đó thuộc hộp thư `Chính` (`primary`).
- * (c) Tab trình duyệt đang hiển thị (`visible`) và cửa sổ đang có tiêu điểm (`windowHasFocus !== false`).
- * (d) Có tin nhắn mới từ đối phương (`targetSeq > lastReadSeq`).
+ * (b) The conversation belongs to the `primary` inbox.
+ * (c) The browser tab is `visible` and the window is focused (`windowHasFocus !== false`).
+ * (d) There is a newer unread peer message (`targetSeq > lastReadSeq`).
  */
 export function canAutoMarkConversationRead(params: AutoMarkConversationReadCheckParams): boolean {
   if (params.documentVisibilityState !== 'visible') {

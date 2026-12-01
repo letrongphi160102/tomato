@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 import { useCall } from '@/components/calls/call-context';
+import { useT } from '@/lib/i18n/locale-context';
 
 const ActiveCallScreen = dynamic(
   () => import('@/components/calls/active-call-screen').then((m) => m.ActiveCallScreen),
@@ -20,6 +21,7 @@ const IncomingCallDialog = dynamic(
 const EMPTY_SUBSCRIBE = () => () => undefined;
 
 export function GlobalCallOverlay() {
+  const t = useT();
   const call = useCall();
   const mounted = React.useSyncExternalStore(
     EMPTY_SUBSCRIBE,
@@ -77,7 +79,7 @@ export function GlobalCallOverlay() {
               <span className="leading-snug">{call.noticeMessage}</span>
               <button
                 type="button"
-                aria-label="Đóng thông báo"
+                aria-label={t('common.actions.closeNotice')}
                 onClick={call.dismissNotice}
                 className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
               >

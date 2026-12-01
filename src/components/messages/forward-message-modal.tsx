@@ -12,6 +12,7 @@ import { MAX_FORWARD_RECIPIENTS } from '@/components/messages/message-actions';
 import { UserAvatar } from '@/components/profile/user-avatar';
 import { Button } from '@/components/ui/button';
 import { authFetch } from '@/lib/auth-client';
+import { useI18n } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 import type { ForwardTargetDto, ForwardTargetsListResult } from '@/modules/chat';
 
@@ -28,10 +29,10 @@ export interface ForwardMessageModalProps {
 }
 
 /**
- * Hộp thoại Chuyển tiếp tin nhắn (phong cách Instagram):
- * - Chỉ hiển thị danh sách người cùng theo dõi nhau và người đã từng trò chuyện (được lọc tại Server).
- * - Chọn tối đa 5 người nhận mỗi lượt; xử lý kết quả độc lập cho từng người nhận để 1 lỗi cục bộ
- *   không làm hỏng toàn bộ lượt chuyển tiếp.
+ * Forward Message modal (Instagram style):
+ * - Displays only mutual followers and prior conversation partners (filtered server-side).
+ * - Allows selecting up to 5 recipients per batch; handles per-recipient outcomes independently so
+ *   a single failure does not abort the entire forward operation.
  */
 export function ForwardMessageModal({
   open,
@@ -39,6 +40,11 @@ export function ForwardMessageModal({
   onClose,
   onConfirmForward,
 }: ForwardMessageModalProps) {
+  const { messages, t, tCount } = useI18n();
+  const messagesRef = React.useRef(messages);
+  React.useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
   const isClient = React.useSyncExternalStore(
     EMPTY_SUBSCRIBE,
     () => true,
@@ -80,7 +86,7 @@ export function ForwardMessageModal({
             return;
           }
           if (!res.ok) {
-            setLoadError('Không thể tải danh sách người nhận lúc này.');
+            setLoadError(messagesRef.current.messages.forwardModal.loadError);
             return;
           }
           const data = (await res.json()) as ForwardTargetsListResult;
@@ -90,7 +96,7 @@ export function ForwardMessageModal({
         })
         .catch(() => {
           if (!controller.signal.aborted) {
-            setLoadError('Không thể kết nối. Vui lòng thử lại.');
+            setLoadError(messagesRef.current.messages.forwardModal.networkError);
           }
         })
         .finally(() => {
@@ -140,7 +146,7 @@ export function ForwardMessageModal({
         return next;
       }
       if (next.size >= MAX_FORWARD_RECIPIENTS) {
-        setLimitNotice(`Bạn chỉ có thể chọn tối đa ${MAX_FORWARD_RECIPIENTS} người nhận mỗi lần.`);
+        setLimitNotice(t('messages.forwardModal.limitNotice', { max: MAX_FORWARD_RECIPIENTS }));
         return prev;
       }
       next.set(target.public_id, target);
@@ -162,7 +168,7 @@ export function ForwardMessageModal({
         return;
       }
       setBatchResult(result);
-      // Giữ lại các người chưa gửi được trong danh sách đã chọn nếu người dùng muốn thử lại hoặc đóng.
+      // Keep failed recipients selected in case the user wants to retry or close.
       const failedMap = new Map<string, ForwardTargetDto>();
       for (const f of result.failed) {
         failedMap.set(f.target.public_id, f.target);
@@ -175,16 +181,16 @@ export function ForwardMessageModal({
 
   const previewSummary =
     sourceMessage.dto.messageType === 'image'
-      ? 'Hình ảnh'
+      ? t('messages.previews.imageShort')
       : sourceMessage.dto.messageType === 'voice'
-        ? 'Tin nhắn thoại'
+        ? t('messages.previews.voice')
         : sourceMessage.plaintext;
 
   return createPortal(
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Chuyển tiếp tin nhắn"
+      aria-label={t('messages.forwardModal.dialogAria')}
       onClick={() => {
         if (!sending) {
           onClose();
@@ -196,15 +202,17 @@ export function ForwardMessageModal({
         onClick={(event) => event.stopPropagation()}
         className="flex max-h-[82vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl"
       >
-        {/* Tiêu đề */}
+        {/* Header */}
         <header className="relative flex items-center justify-center border-b px-4 py-3.5">
-          <h2 className="text-sm font-semibold text-foreground">Chuyển tiếp</h2>
+          <h2 className="text-sm font-semibold text-foreground">
+            {t('messages.forwardModal.title')}
+          </h2>
           <Button
             type="button"
             variant="ghost"
             size="icon"
             disabled={sending}
-            aria-label="Đóng hộp thoại chuyển tiếp"
+            aria-label={t('messages.forwardModal.closeAria')}
             onClick={onClose}
             className="absolute right-2.5 size-8 rounded-full text-muted-foreground hover:text-foreground"
           >
@@ -212,14 +220,14 @@ export function ForwardMessageModal({
           </Button>
         </header>
 
-        {/* Thanh tìm kiếm Tới: ... */}
+        {/* "To:" recipient search bar */}
         <div className="border-b px-4 py-2.5">
           <div className="flex items-center gap-2">
             <label
               htmlFor={searchInputId}
               className="shrink-0 text-xs font-semibold text-foreground"
             >
-              Tới:
+              {t('messages.forwardModal.toLabel')}
             </label>
             <div className="relative flex min-w-0 flex-1 items-center">
               <Search
@@ -231,7 +239,7 @@ export function ForwardMessageModal({
                 type="text"
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Tìm kiếm..."
+                placeholder={t('messages.forwardModal.searchPlaceholder')}
                 autoFocus
                 className="w-full rounded-lg bg-muted/50 py-1.5 pr-3 pl-7 text-xs text-foreground placeholder:text-muted-foreground focus:bg-muted/80 focus:outline-none"
               />
@@ -248,7 +256,9 @@ export function ForwardMessageModal({
                   <span className="max-w-[120px] truncate">{target.fullName}</span>
                   <button
                     type="button"
-                    aria-label={`Bỏ chọn ${target.fullName}`}
+                    aria-label={t('messages.forwardModal.removeRecipientAria', {
+                      name: target.fullName,
+                    })}
                     onClick={() => toggleTarget(target)}
                     className="rounded-full p-0.5 hover:bg-primary/20"
                   >
@@ -263,19 +273,21 @@ export function ForwardMessageModal({
           ) : null}
 
           <p className="mt-1.5 text-[11px] text-muted-foreground">
-            Hiển thị người cùng theo dõi nhau và người đã từng trò chuyện.
+            {t('messages.forwardModal.eligibilityHint')}
           </p>
         </div>
 
-        {/* Xem trước nhanh nội dung sắp chuyển tiếp */}
+        {/* Quick preview of content being forwarded */}
         <div className="border-b bg-muted/25 px-4 py-2">
           <p className="truncate text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">Nội dung: </span>
+            <span className="font-medium text-foreground">
+              {t('messages.forwardModal.contentPrefix')}
+            </span>
             {previewSummary}
           </p>
         </div>
 
-        {/* Báo cáo chi tiết khi 1 phần người nhận chưa gửi được */}
+        {/* Detailed status report on partial delivery failure */}
         {batchResult ? (
           <div
             role="status"
@@ -285,7 +297,11 @@ export function ForwardMessageModal({
               <p className="flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
                 <Check className="size-3.5 shrink-0" aria-hidden="true" />
                 <span>
-                  Đã chuyển tiếp thành công tới {batchResult.succeeded.length} người nhận.
+                  {tCount(
+                    'messages.forwardModal.partialSuccessOne',
+                    'messages.forwardModal.partialSuccessOther',
+                    batchResult.succeeded.length,
+                  )}
                 </span>
               </p>
             ) : null}
@@ -297,7 +313,7 @@ export function ForwardMessageModal({
                 <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                 <span>
                   <span className="font-semibold">{item.target.fullName}:</span>{' '}
-                  {item.errorMessage ?? 'Tạm thời chưa thể nhận tin chuyển tiếp.'}
+                  {item.errorMessage ?? t('messages.forwardModal.recipientFallbackError')}
                 </span>
               </p>
             ))}
@@ -310,22 +326,22 @@ export function ForwardMessageModal({
           </p>
         ) : null}
 
-        {/* Danh sách người nhận đủ điều kiện */}
+        {/* Eligible recipients list */}
         <div className="min-h-[220px] flex-1 overflow-y-auto px-2 py-2">
           {loadingTargets ? (
             <div className="flex items-center justify-center gap-2 py-12 text-xs text-muted-foreground">
               <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
-              <span>Đang tải danh sách...</span>
+              <span>{t('messages.forwardModal.loading')}</span>
             </div>
           ) : loadError ? (
             <p className="px-4 py-10 text-center text-xs text-destructive">{loadError}</p>
           ) : targets.length === 0 ? (
             <div className="px-4 py-10 text-center">
               <p className="text-xs font-medium text-foreground">
-                Không tìm thấy người nhận phù hợp
+                {t('messages.forwardModal.emptyTitle')}
               </p>
               <p className="mt-1 text-[11px] text-muted-foreground">
-                Chỉ có thể chuyển tiếp tới người cùng theo dõi nhau hoặc người đã từng trò chuyện.
+                {t('messages.forwardModal.emptyDescription')}
               </p>
             </div>
           ) : (
@@ -374,7 +390,7 @@ export function ForwardMessageModal({
           )}
         </div>
 
-        {/* Nút Gửi */}
+        {/* Send button */}
         <footer className="border-t p-3">
           <Button
             type="button"
@@ -385,12 +401,16 @@ export function ForwardMessageModal({
             {sending ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                <span>Đang gửi...</span>
+                <span>{t('common.actions.sending')}</span>
               </>
             ) : (
               <>
                 <Send className="size-3.5" aria-hidden="true" />
-                <span>{selectedList.length > 1 ? `Gửi (${selectedList.length})` : 'Gửi'}</span>
+                <span>
+                  {selectedList.length > 1
+                    ? t('messages.forwardModal.sendCount', { count: selectedList.length })
+                    : t('common.actions.send')}
+                </span>
               </>
             )}
           </Button>

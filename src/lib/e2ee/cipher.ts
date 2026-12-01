@@ -92,8 +92,8 @@ export function clearCachedE2eeCryptoHelpers(): void {
 }
 
 /**
- * Chuỗi AAD chuẩn hóa: `conversationPublicId|senderPublicId|clientMsgId`
- * Chống đánh tráo bản mã (cut-and-paste / replay) sang cuộc trò chuyện hoặc người gửi khác.
+ * Canonical AAD string: `conversationPublicId|senderPublicId|clientMsgId`.
+ * Prevents ciphertext cut-and-paste or replay attacks across conversations or senders.
  */
 export function buildMessageAadString(params: {
   readonly conversationPublicId: string;
@@ -104,7 +104,7 @@ export function buildMessageAadString(params: {
 }
 
 /**
- * Dữ liệu chuẩn hóa được ký bằng ECDSA P-256 (`(AAD || senderKeyFingerprint || iv || ciphertext)`).
+ * Canonical payload signed with ECDSA P-256 (`(AAD || senderKeyFingerprint || iv || ciphertext)`).
  */
 export function buildMessageSignatureTranscript(params: {
   readonly aadString: string;
@@ -214,11 +214,11 @@ export interface EncryptDirectMessageParams {
 }
 
 /**
- * Mã hóa tin nhắn 1-1 phía Client:
- * 1. Lọc ký tự RTL override / điều khiển độc hại.
- * 2. Mã hóa nội dung bằng khóa phiên 256-bit `AES-256-GCM` kèm AAD `conversationPublicId|senderPublicId|clientMsgId`.
- * 3. Bọc khóa phiên cho từng thiết bị của người nhận và các thiết bị của chính người gửi qua `ECDH P-256` + `HKDF-SHA256`.
- * 4. Ký xác thực người gửi bằng `ECDSA P-256` trên `(AAD || senderKeyFingerprint || iv || ciphertext)`.
+ * Client-side 1-to-1 message encryption:
+ * 1. Strip malicious RTL override and control characters.
+ * 2. Encrypt plaintext with a 256-bit `AES-256-GCM` content key bound to AAD `conversationPublicId|senderPublicId|clientMsgId`.
+ * 3. Wrap the content key for each recipient device and sender device via `ECDH P-256` + `HKDF-SHA256`.
+ * 4. Sign `(AAD || senderKeyFingerprint || iv || ciphertext)` with `ECDSA P-256` to authenticate the sender.
  */
 export async function encryptDirectMessage(
   params: EncryptDirectMessageParams,
@@ -240,7 +240,7 @@ export async function encryptDirectMessage(
   });
   const aadBytes = utf8ToBytes(aadString);
 
-  // Sinh khóa nội dung ngẫu nhiên 256-bit (32 bytes) và IV 96-bit (12 bytes).
+  // Generate a random 256-bit (32-byte) content key and 96-bit (12-byte) IV.
   const rawMessageKey = randomBytes(32);
   const contentIv = randomBytes(12);
   const contentCryptoKey = await subtle.importKey(
@@ -289,10 +289,10 @@ export async function encryptDirectMessage(
   const ciphertext = bytesToBase64Url(new Uint8Array(encryptedContentBuf));
   const contentIvB64 = bytesToBase64Url(contentIv);
 
-  // Tập hợp danh sách thiết bị nhận theo thứ tự ưu tiên chặt chẽ (tối đa MAX_E2EE_TARGET_DEVICES = 20):
-  // 1. Thiết bị đang gửi (`senderDevice`) — luôn có mặt để thiết bị hiện tại đọc lại được.
-  // 2. Khóa Công khai Đồng bộ (`isSyncKey === true`) của cả người nhận lẫn người gửi — TUYỆT ĐỐI không bao giờ bị cắt.
-  // 3. Các thiết bị hoạt động còn lại cân bằng xen kẽ giữa 2 phía.
+  // Assemble target devices in strict priority order (capped at MAX_E2EE_TARGET_DEVICES = 20):
+  // 1. Sending device (`senderDevice`) -- always included so the current device can decrypt its own message.
+  // 2. Sync public keys (`isSyncKey === true`) for both recipient and sender -- NEVER truncated.
+  // 3. Remaining active devices interleaved fairly between both participants.
   const uniqueTargets = new Map<string, E2eeTargetDevicePublicKey>();
   const addTargetIfSpace = (dev: E2eeTargetDevicePublicKey) => {
     if (uniqueTargets.has(dev.keyFingerprint) || uniqueTargets.size >= MAX_E2EE_TARGET_DEVICES) {
@@ -388,10 +388,10 @@ export async function encryptDirectMessage(
     };
   }
 
-  // Xóa khóa phiên raw khỏi RAM ngay sau khi bọc xong.
+  // Zero out the raw content key in RAM immediately after wrapping.
   rawMessageKey.fill(0);
 
-  // Ký ECDSA P-256 bằng signingPrivateKey của thiết bị gửi lên (AAD || senderKeyFingerprint || iv || ciphertext).
+  // Sign (AAD || senderKeyFingerprint || iv || ciphertext) with ECDSA P-256 using the sending device's signingPrivateKey.
   const transcriptBytes = buildMessageSignatureTranscript({
     aadString,
     senderKeyFingerprint: params.senderDevice.keyFingerprint,
@@ -423,15 +423,15 @@ export async function encryptDirectMessage(
 }
 
 export interface ReEncryptEditedDirectMessageParams extends EncryptDirectMessageParams {
-  /** IV AES-GCM của phiên bản trước đó (nếu có) để khẳng định tuyệt đối không tái sử dụng IV. */
+  /** Previous version's AES-GCM IV (if any) to assert strict IV non-reuse. */
   readonly previousIv?: string | null;
 }
 
 /**
- * Mã hóa lại tin nhắn văn bản khi chỉnh sửa (M10):
- * - Giữ nguyên AAD `conversationPublicId|senderPublicId|clientMsgId` để bảo toàn chống đánh tráo bản mã.
- * - BẮT BUỘC sinh mới contentKey 256-bit, IV 96-bit mới hoàn toàn (`iv !== previousIv`),
- *   ephemeral ECDH keys + wrap IV mới cho mọi thiết bị, và ký lại bằng ECDSA P-256 `signingPrivateKey`.
+ * Re-encrypt a text message when edited (M10):
+ * - Preserve AAD `conversationPublicId|senderPublicId|clientMsgId` to maintain ciphertext context binding.
+ * - MUST generate a fresh 256-bit contentKey, a brand-new 96-bit IV (`iv !== previousIv`),
+ *   fresh ephemeral ECDH keys + wrap IVs for every target device, and a new ECDSA P-256 signature via `signingPrivateKey`.
  */
 export async function reEncryptEditedDirectMessage(
   params: ReEncryptEditedDirectMessageParams,
@@ -469,17 +469,17 @@ export interface DecryptDirectMessageParams {
   readonly cryptoHeader: MessageCryptoHeader;
   readonly receiverKeyMaterials: readonly E2eeDeviceKeyPairMaterial[];
   /**
-   * Danh sách khóa công khai đã đăng ký của người gửi (lấy từ GET /api/v1/e2ee/users/:senderPublicId/keys).
-   * Nếu truyền vào, bắt buộc đối chiếu khóa chữ ký thuộc đúng thiết bị đã đăng ký của người gửi.
+   * Sender's registered public keys (fetched from GET /api/v1/e2ee/users/:senderPublicId/keys).
+   * When provided, enforces that the signing key belongs to a registered device of the sender.
    */
   readonly expectedSenderDevices?: readonly E2eeTargetDevicePublicKey[];
 }
 
 /**
- * Giải mã tin nhắn 1-1 phía Client:
- * 1. Đối chiếu khóa chữ ký của thiết bị gửi và xác minh chữ ký ECDSA P-256 trên `(AAD || ciphertext || iv)`.
- * 2. Tìm khóa bọc khớp với `keyFingerprint` của thiết bị hiện tại (hoặc khóa khôi phục từ mã PIN).
- * 3. Mở bọc khóa phiên và giải mã `AES-256-GCM` kèm AAD `conversationPublicId|senderPublicId|clientMsgId`.
+ * Client-side 1-to-1 message decryption:
+ * 1. Match the sending device's signing key and verify the ECDSA P-256 signature over `(AAD || ciphertext || iv)`.
+ * 2. Locate a wrapped key matching the current device's `keyFingerprint` (or a PIN-restored sync key).
+ * 3. Unwrap the content key and decrypt `AES-256-GCM` with AAD `conversationPublicId|senderPublicId|clientMsgId`.
  */
 export async function decryptDirectMessage(
   params: DecryptDirectMessageParams,
@@ -526,7 +526,7 @@ export async function decryptDirectMessage(
     clientMsgId: params.clientMsgId,
   });
 
-  // Bước 1: Xác minh chữ ký ECDSA P-256 trước khi giải mã (dùng LRU cache khóa công khai đã importKey).
+  // Step 1: Verify the ECDSA P-256 signature before decryption (using an LRU cache of imported public keys).
   const signingPublicKey = await getOrImportEcdsaVerifyKey(subtle, verifiedSigningJwk);
 
   const transcriptBytes = buildMessageSignatureTranscript({
@@ -555,8 +555,8 @@ export async function decryptDirectMessage(
     );
   }
 
-  // Bước 2: Thử mở bọc khóa phiên bằng TẤT CẢ các khóa riêng hợp lệ đang có trong IndexedDB
-  // (bao gồm khóa thiết bị chính, khóa hộp thư mặc định và khóa đồng bộ khôi phục từ mã PIN).
+  // Step 2: Attempt to unwrap the content key using ALL valid private keys stored in IndexedDB
+  // (including the primary device key, default inbox bootstrap key, and PIN-restored sync key).
   const candidatePairs: {
     readonly material: E2eeDeviceKeyPairMaterial;
     readonly wrappedEntry: WrappedMessageKeyPayload;

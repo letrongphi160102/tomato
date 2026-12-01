@@ -220,7 +220,7 @@ describe('Phase 2 System & UI Audit Optimizations — Unit Guards', () => {
     engine.setLocalStream(initialStream);
     engine.initializePeerConnection([{ urls: 'stun:stun.tomato.local:3478' }]);
 
-    // 1. Tắt camera: phải giải phóng phần cứng video, KHÔNG dừng audio, chuyển transceiver sang `recvonly` + gửi SDP offer.
+    // 1. Disable camera: release video hardware without stopping audio, switch transceiver to `recvonly`, and send SDP offer.
     const disableRes = await engine.setCameraEnabled(false);
     expect(disableRes).toEqual({ enabled: false });
     expect(replaceTrackCalls).toEqual([null]);
@@ -236,7 +236,7 @@ describe('Phase 2 System & UI Audit Optimizations — Unit Guards', () => {
     expect(engine.getLocalStream()?.getVideoTracks()).toHaveLength(0);
     expect(engine.getLocalStream()?.getAudioTracks()).toHaveLength(1);
 
-    // 2. Bật lại camera: chỉ xin video (audio: false), gắn lại qua replaceTrack(reopenedVideoTrack), khôi phục `sendrecv` + gửi SDP offer.
+    // 2. Re-enable camera: request video only (audio: false), reattach via replaceTrack(reopenedVideoTrack), restore `sendrecv`, and send SDP offer.
     const enableRes = await engine.setCameraEnabled(true);
     expect(enableRes).toEqual({ enabled: true });
     expect(getUserMediaCalls).toHaveLength(1);
@@ -307,7 +307,7 @@ describe('Phase 2 System & UI Audit Optimizations — Unit Guards', () => {
       lastAccessedAt,
     });
 
-    // Chèn vượt ngưỡng MAX_LRU_CACHED_CONVERSATION_THREADS (10 -> chèn 11 hội thoại).
+    // Insert past MAX_LRU_CACHED_CONVERSATION_THREADS (limit 10 -> insert 11 conversations).
     for (let i = 1; i <= MAX_LRU_CACHED_CONVERSATION_THREADS + 1; i += 1) {
       const convId = `conv_${String(i).padStart(2, '0')}`;
       const mediaEntry: DecryptedMediaObjectUrlCacheEntry = {
@@ -325,14 +325,14 @@ describe('Phase 2 System & UI Audit Optimizations — Unit Guards', () => {
       );
     }
 
-    // Hội thoại cũ nhất `conv_01` bị đuổi khỏi LRU -> cả `localPreviewUrl` và `mediaObjectUrlsByMsgId` của `conv_01` phải được revoke ngay!
+    // Oldest conversation `conv_01` is evicted from the LRU -> both its `localPreviewUrl` and `mediaObjectUrlsByMsgId` must be revoked immediately.
     expect(threadsMap.size).toBe(MAX_LRU_CACHED_CONVERSATION_THREADS);
     expect(threadsMap.has('conv_01')).toBe(false);
     expect(mediaMap.has('msg_conv_01')).toBe(false);
     expect(revokedUrls).toContain('blob:tomato-preview-conv_01');
     expect(revokedUrls).toContain('blob:tomato-media-conv_01');
 
-    // Chuyển sang tài khoản khác -> tự động gọi clearChatRamMemorySingleton(), tăng epoch và revoke sạch 10 hội thoại còn lại.
+    // Switching accounts automatically calls clearChatRamMemorySingleton(), bumps the epoch, and revokes all 10 remaining conversations.
     getOrInitUserChatRamCache('usr_bravo_02');
     expect(getChatRamCacheEpoch()).toBe(epoch0 + 1);
     expect(revokedUrls).toContain('blob:tomato-preview-conv_11');
@@ -422,11 +422,11 @@ describe('Phase 2 System & UI Audit Optimizations — Unit Guards', () => {
     const aliceMat = await getOrCreatePrimaryDeviceKeyMaterial('usr_alice_idb');
     const bobMat = await getOrCreatePrimaryDeviceKeyMaterial('usr_bob_idb');
 
-    // Kết nối IndexedDB chỉ mở đúng 1 lần duy nhất cho toàn phiên dù lưu khóa nhiều lần.
+    // IndexedDB connection is opened only once per session even across multiple key writes.
     expect(openCalls).toBe(1);
     expect(idbPutCalls).toBeGreaterThanOrEqual(4);
 
-    // Các lần đọc tiếp theo đi thẳng qua read-through memoryKeystore (0 giao dịch IndexedDB mới).
+    // Subsequent reads go straight through the read-through memoryKeystore (0 new IndexedDB transactions).
     const getCallsBeforeReads = idbGetCalls;
     const readPrimary = await getPrimaryDeviceKeyMaterial('usr_alice_idb');
     const readByFp = await getDeviceKeyMaterialByFingerprint(
@@ -437,7 +437,7 @@ describe('Phase 2 System & UI Audit Optimizations — Unit Guards', () => {
     expect(readByFp?.keyFingerprint).toBe(aliceMat.keyFingerprint);
     expect(idbGetCalls - getCallsBeforeReads).toBe(0);
 
-    // Giải mã nhiều tin liên tiếp với cache khóa xác minh ECDSA hoạt động chính xác 100%.
+    // Decrypting multiple consecutive messages with the ECDSA verification key cache works reliably.
     const localMaterials = await listLocalDeviceKeyMaterials('usr_bob_idb');
     for (let idx = 1; idx <= 3; idx += 1) {
       const encrypted = await encryptDirectMessage({
@@ -474,7 +474,7 @@ describe('Phase 2 System & UI Audit Optimizations — Unit Guards', () => {
       expect(decrypted.text).toBe(`Xin chào lần ${idx}`);
     }
 
-    // Khi đăng xuất: clearE2eeClientBootstrapState xóa RAM cache, buộc lần đọc sau nạp lại từ IndexedDB trên cùng kết nối mở sẵn.
+    // On logout: clearE2eeClientBootstrapState clears the RAM cache, forcing the next read to reload from IndexedDB over the existing connection.
     clearE2eeClientBootstrapState();
     const getCallsAfterLogout = idbGetCalls;
     const reloaded = await getPrimaryDeviceKeyMaterial('usr_alice_idb');
@@ -527,7 +527,7 @@ describe('Phase 2 System & UI Audit Optimizations — Unit Guards', () => {
     const domMount2 = { id: 'div-mount-2' };
     const domMount3 = { id: 'div-mount-3' };
 
-    // 1. Lần đầu mở đoạn chat A -> cuộn xuống đáy.
+    // 1. First open of conversation A -> scroll to bottom.
     expect(hasCompletedInitialConversationScroll(tracker, 'conv_a', domMount1)).toBe(false);
     expect(
       evaluateConversationAutoScroll(tracker, {
@@ -541,7 +541,7 @@ describe('Phase 2 System & UI Audit Optimizations — Unit Guards', () => {
     ).toBe('scroll_to_bottom');
     expect(hasCompletedInitialConversationScroll(tracker, 'conv_a', domMount1)).toBe(true);
 
-    // Render lại trên cùng đoạn chat A và không có tin mới -> giữ nguyên vị trí người dùng đang xem.
+    // Re-rendering conversation A with no new messages -> preserve the user's current scroll position.
     expect(
       evaluateConversationAutoScroll(tracker, {
         convId: 'conv_a',
@@ -553,7 +553,7 @@ describe('Phase 2 System & UI Audit Optimizations — Unit Guards', () => {
       }),
     ).toBe('none');
 
-    // 2. Chuyển sang đoạn chat B -> cuộn xuống đáy.
+    // 2. Switch to conversation B -> scroll to bottom.
     expect(
       evaluateConversationAutoScroll(tracker, {
         convId: 'conv_b',
@@ -565,7 +565,7 @@ describe('Phase 2 System & UI Audit Optimizations — Unit Guards', () => {
       }),
     ).toBe('scroll_to_bottom');
 
-    // 3. Bấm Quay lại (<-) về danh sách (`convId = null`, `container = null`) -> rồi bấm lại vào chính đoạn chat B!
+    // 3. Navigate back (<-) to the list (`convId = null`, `container = null`) -> then re-open conversation B.
     expect(
       evaluateConversationAutoScroll(tracker, {
         convId: null,
@@ -589,7 +589,7 @@ describe('Phase 2 System & UI Audit Optimizations — Unit Guards', () => {
       }),
     ).toBe('scroll_to_bottom');
 
-    // 4. Ngay cả khi React gộp batch không qua bước null nhưng thẻ DOM container remount (`domMount3 !== domMount2`) -> vẫn cuộn xuống đáy!
+    // 4. Even when React batches updates without an intermediate null state, a remounted DOM container (`domMount3 !== domMount2`) still scrolls to bottom.
     expect(
       evaluateConversationAutoScroll(tracker, {
         convId: 'conv_b',
@@ -601,7 +601,7 @@ describe('Phase 2 System & UI Audit Optimizations — Unit Guards', () => {
       }),
     ).toBe('scroll_to_bottom');
 
-    // 5. Đảm bảo AppShell dùng flex-col min-h-dvh và MessagesView không còn ép cứng min-h-[540px] gây thanh cuộn ngoài trên laptop.
+    // 5. Ensure AppShell uses flex-col min-h-dvh and MessagesView no longer hardcodes min-h-[540px] causing outer scrollbars on laptops.
     const appShellSource = readFileSync(
       join(process.cwd(), 'src/components/layout/app-shell.tsx'),
       'utf8',

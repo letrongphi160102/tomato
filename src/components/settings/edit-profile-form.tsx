@@ -18,6 +18,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { authFetch } from '@/lib/auth-client';
+import { translateApiError, translateFieldDetails } from '@/lib/i18n/error-translator';
+import { formatLocalizedDate } from '@/lib/i18n/formatters';
+import { useI18n } from '@/lib/i18n/locale-context';
 import { BIO_MAX_LENGTH } from '@/modules/profile/handle';
 import type { OwnProfileDto } from '@/modules/profile/profile.service';
 
@@ -30,24 +33,14 @@ const ALLOWED_CLIENT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 interface ApiErrorShape {
   readonly error?: {
+    readonly code?: string;
     readonly message?: string;
     readonly details?: readonly { readonly field?: string; readonly message: string }[];
   };
 }
 
-function formatVietnameseDate(isoDate: string): string {
-  try {
-    return new Intl.DateTimeFormat('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    }).format(new Date(isoDate));
-  } catch {
-    return isoDate;
-  }
-}
-
 export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
+  const { locale, messages, t, tCount } = useI18n();
   const router = useRouter();
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
@@ -58,7 +51,7 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
 
   const [savingProfile, setSavingProfile] = React.useState(false);
   const [profileError, setProfileError] = React.useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
+  const [fieldErrors, setFieldErrors] = React.useState<Partial<Record<string, string>>>({});
   const [profileSuccess, setProfileSuccess] = React.useState<string | null>(null);
 
   const [cropImageUrl, setCropImageUrl] = React.useState<string | null>(null);
@@ -90,7 +83,7 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
     setAvatarSuccess(null);
 
     const file = event.target.files?.[0];
-    // Reset input value để người dùng có thể chọn lại cùng 1 tệp nếu muốn.
+    // Reset input value so selecting the same file again still triggers onChange.
     event.target.value = '';
 
     if (!file) {
@@ -101,7 +94,7 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
       file.size > MAX_CLIENT_AVATAR_BYTES ||
       (file.type && !ALLOWED_CLIENT_TYPES.has(file.type))
     ) {
-      setAvatarError('Ảnh không hợp lệ hoặc vượt quá kích thước cho phép.');
+      setAvatarError(t('settings.editProfile.avatarInvalidClient'));
       return;
     }
 
@@ -143,9 +136,15 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
         { readonly avatarUrl?: string; readonly message?: string } | ApiErrorShape | null;
 
       if (!response.ok) {
-        const message =
-          (payload as ApiErrorShape | null)?.error?.message ??
-          'Không thể cập nhật ảnh đại diện lúc này. Vui lòng thử lại.';
+        const apiError = (payload as ApiErrorShape | null)?.error;
+        const message = translateApiError(
+          {
+            code: apiError?.code,
+            message: apiError?.message,
+            fallbackKey: 'settings.editProfile.avatarUpdateError',
+          },
+          messages,
+        );
         setAvatarError(message);
         return;
       }
@@ -154,13 +153,9 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
         payload && 'avatarUrl' in payload && typeof payload.avatarUrl === 'string'
           ? payload.avatarUrl
           : null;
-      const successMsg =
-        payload && 'message' in payload && typeof payload.message === 'string'
-          ? payload.message
-          : 'Đã cập nhật ảnh đại diện thành công.';
 
       setSavedProfile((prev) => ({ ...prev, avatarUrl: nextUrl }));
-      setAvatarSuccess(successMsg);
+      setAvatarSuccess(t('settings.editProfile.avatarUpdatedSuccess'));
       setCropModalOpen(false);
       setCropImageUrl((prev) => {
         revokeCropUrl(prev);
@@ -168,7 +163,7 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
       });
       router.refresh();
     } catch {
-      setAvatarError('Không thể kết nối máy chủ. Vui lòng thử lại.');
+      setAvatarError(t('settings.editProfile.networkError'));
     } finally {
       setUploadingAvatar(false);
     }
@@ -190,22 +185,24 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
         { readonly message?: string } | ApiErrorShape | null;
 
       if (!response.ok) {
-        const message =
-          (payload as ApiErrorShape | null)?.error?.message ??
-          'Không thể gỡ ảnh đại diện lúc này. Vui lòng thử lại.';
+        const apiError = (payload as ApiErrorShape | null)?.error;
+        const message = translateApiError(
+          {
+            code: apiError?.code,
+            message: apiError?.message,
+            fallbackKey: 'settings.editProfile.avatarRemoveError',
+          },
+          messages,
+        );
         setAvatarError(message);
         return;
       }
 
       setSavedProfile((prev) => ({ ...prev, avatarUrl: null }));
-      setAvatarSuccess(
-        payload && 'message' in payload && typeof payload.message === 'string'
-          ? payload.message
-          : 'Đã gỡ ảnh đại diện.',
-      );
+      setAvatarSuccess(t('settings.editProfile.avatarRemovedSuccess'));
       router.refresh();
     } catch {
-      setAvatarError('Không thể kết nối máy chủ. Vui lòng thử lại.');
+      setAvatarError(t('settings.editProfile.networkError'));
     } finally {
       setRemovingAvatar(false);
     }
@@ -248,14 +245,17 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
 
       if (!response.ok) {
         const err = (payload as ApiErrorShape | null)?.error;
-        const nextFieldErrors: Record<string, string> = {};
-        for (const detail of err?.details ?? []) {
-          if (detail.field && !nextFieldErrors[detail.field]) {
-            nextFieldErrors[detail.field] = detail.message;
-          }
-        }
-        setFieldErrors(nextFieldErrors);
-        setProfileError(err?.message ?? 'Không thể lưu thay đổi lúc này. Vui lòng thử lại.');
+        setFieldErrors(translateFieldDetails(err?.details, messages));
+        setProfileError(
+          translateApiError(
+            {
+              code: err?.code,
+              message: err?.message,
+              fallbackKey: 'settings.editProfile.profileSaveError',
+            },
+            messages,
+          ),
+        );
         return;
       }
 
@@ -265,14 +265,10 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
         setHandle(payload.profile.handle);
         setBio(payload.profile.bio);
       }
-      setProfileSuccess(
-        payload && 'message' in payload && typeof payload.message === 'string'
-          ? payload.message
-          : 'Đã lưu thay đổi hồ sơ của bạn.',
-      );
+      setProfileSuccess(t('settings.editProfile.profileSavedSuccess'));
       router.refresh();
     } catch {
-      setProfileError('Không thể kết nối máy chủ. Vui lòng thử lại.');
+      setProfileError(t('settings.editProfile.networkError'));
     } finally {
       setSavingProfile(false);
     }
@@ -283,14 +279,12 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
       <Card className="shadow-sm">
         <CardHeader className="flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle className="text-lg">Ảnh đại diện</CardTitle>
-            <CardDescription>
-              Ảnh đại diện hiển thị trên trang cá nhân, thanh điều hướng và kết quả tìm kiếm.
-            </CardDescription>
+            <CardTitle className="text-lg">{t('settings.editProfile.avatarCardTitle')}</CardTitle>
+            <CardDescription>{t('settings.editProfile.avatarCardDescription')}</CardDescription>
           </div>
           <Button asChild variant="outline" size="sm" className="w-fit shrink-0">
             <Link href={`/u/${encodeURIComponent(savedProfile.handle)}`}>
-              <span>Xem trang cá nhân</span>
+              <span>{t('settings.editProfile.viewProfile')}</span>
               <ExternalLink className="size-3.5" aria-hidden="true" />
             </Link>
           </Button>
@@ -314,7 +308,7 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
                   accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                   onChange={handleSelectAvatarFile}
                   className="sr-only"
-                  aria-label="Chọn tệp ảnh đại diện"
+                  aria-label={t('settings.editProfile.selectAvatarAria')}
                 />
                 <Button
                   type="button"
@@ -323,7 +317,7 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <Camera className="size-4" aria-hidden="true" />
-                  <span>Đổi ảnh đại diện</span>
+                  <span>{t('settings.editProfile.changeAvatar')}</span>
                 </Button>
 
                 {savedProfile.avatarUrl ? (
@@ -340,13 +334,13 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
                     ) : (
                       <Trash2 className="size-4" aria-hidden="true" />
                     )}
-                    <span>Gỡ ảnh đại diện</span>
+                    <span>{t('settings.editProfile.removeAvatar')}</span>
                   </Button>
                 ) : null}
               </div>
 
               <p className="text-xs text-muted-foreground">
-                Hỗ trợ ảnh JPG, PNG, WebP dung lượng tối đa 10 MB.
+                {t('settings.editProfile.avatarFormatHint')}
               </p>
             </div>
           </div>
@@ -371,10 +365,8 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
 
       <Card className="shadow-sm">
         <CardHeader className="border-b pb-4">
-          <CardTitle className="text-lg">Chỉnh sửa hồ sơ</CardTitle>
-          <CardDescription>
-            Cập nhật tên hiển thị, ID tài khoản và tiểu sử hiển thị công khai trên Tomato.
-          </CardDescription>
+          <CardTitle className="text-lg">{t('settings.editProfile.profileCardTitle')}</CardTitle>
+          <CardDescription>{t('settings.editProfile.profileCardDescription')}</CardDescription>
         </CardHeader>
 
         <CardContent className="pt-6">
@@ -400,7 +392,9 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
             ) : null}
 
             <div className="space-y-2">
-              <Label htmlFor="profile-full-name">Tên hiển thị</Label>
+              <Label htmlFor="profile-full-name">
+                {t('settings.editProfile.displayNameLabel')}
+              </Label>
               <Input
                 id="profile-full-name"
                 name="fullName"
@@ -419,7 +413,7 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-handle">ID tài khoản</Label>
+              <Label htmlFor="profile-handle">{t('settings.editProfile.handleLabel')}</Label>
               <div className="relative flex items-center">
                 <span
                   aria-hidden="true"
@@ -446,16 +440,22 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
               ) : null}
               <p className="text-xs text-muted-foreground">
                 {savedProfile.handleChangesRemaining > 0
-                  ? `Chỉ dùng chữ thường không dấu, số, dấu chấm (.) và gạch dưới (_). Bạn còn ${savedProfile.handleChangesRemaining} lượt đổi trong 14 ngày.`
+                  ? tCount(
+                      'settings.editProfile.handleHintRemainingOne',
+                      'settings.editProfile.handleHintRemainingOther',
+                      savedProfile.handleChangesRemaining,
+                    )
                   : savedProfile.nextHandleChangeAvailableAt
-                    ? `Bạn đã dùng hết lượt đổi ID trong 14 ngày qua. Bạn có thể đổi lại sau ngày ${formatVietnameseDate(savedProfile.nextHandleChangeAvailableAt)}.`
-                    : 'Bạn đã dùng hết lượt đổi ID trong 14 ngày qua.'}
+                    ? t('settings.editProfile.handleHintLimitWithDate', {
+                        date: formatLocalizedDate(savedProfile.nextHandleChangeAvailableAt, locale),
+                      })
+                    : t('settings.editProfile.handleHintLimit')}
               </p>
             </div>
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label htmlFor="profile-bio">Tiểu sử</Label>
+                <Label htmlFor="profile-bio">{t('settings.editProfile.bioLabel')}</Label>
                 <span className="text-xs text-muted-foreground">
                   {bio.length} / {BIO_MAX_LENGTH}
                 </span>
@@ -466,7 +466,7 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
                 rows={4}
                 maxLength={BIO_MAX_LENGTH}
                 disabled={savingProfile}
-                placeholder="Viết vài dòng giới thiệu ngắn về bạn..."
+                placeholder={t('settings.editProfile.bioPlaceholder')}
                 value={bio}
                 onChange={(event) => {
                   setBio(event.target.value);
@@ -488,10 +488,10 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
                 {savingProfile ? (
                   <>
                     <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                    <span>Đang lưu...</span>
+                    <span>{t('common.actions.saving')}</span>
                   </>
                 ) : (
-                  <span>Lưu thay đổi</span>
+                  <span>{t('common.actions.saveChanges')}</span>
                 )}
               </Button>
             </div>

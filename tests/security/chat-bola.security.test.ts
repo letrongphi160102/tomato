@@ -825,7 +825,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     const aliceDevice = await getOrCreatePrimaryDeviceKeyMaterial(userA.publicId);
     const bobDevice = await getOrCreatePrimaryDeviceKeyMaterial(userB.publicId);
 
-    // 1. Đăng ký khóa thiết bị của Alice và Bob.
+    // 1. Register device keys for Alice and Bob.
     const regAlice = await e2eeDevicesPost(
       new Request(`${origin}/api/v1/e2ee/devices`, {
         method: 'POST',
@@ -852,7 +852,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     );
     expect(regBob.status).toBe(200);
 
-    // 2. Alice khởi tạo hội thoại với Bob (Bob chưa follow Alice -> Bob ở trạng thái `pending`).
+    // 2. Alice starts a conversation with Bob (Bob does not follow Alice -> Bob's folder is `pending`).
     const createConvRes = await directConversationPost(
       new Request(`${origin}/api/v1/conversations/direct`, {
         method: 'POST',
@@ -892,7 +892,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
       };
     }
 
-    // 3. Cố gửi ảnh hoặc voice khi đang `pending` -> bị chặn cứng 403 CHAT_PENDING_TEXT_ONLY.
+    // 3. Attempting to send an image or voice message while `pending` is blocked with 403 CHAT_PENDING_TEXT_ONLY.
     const imageInPendingRes = await messagesPost(
       new Request(`${origin}/api/v1/conversations/${convPublicId}/messages`, {
         method: 'POST',
@@ -906,7 +906,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
       'CHAT_PENDING_TEXT_ONLY',
     );
 
-    // 4. Alice gửi tin nhắn chữ thứ 1 -> thành công (201), phát thông báo message_request.
+    // 4. Alice sends her 1st text message -> succeeds (201) and emits a message_request notification.
     env.realtime.clearPublishedEvents();
     const msg1Payload = await buildEncryptedPayload('msg_pending_001', 'Xin chào Bob 1');
     const msg1Res = await messagesPost(
@@ -919,7 +919,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     );
     expect(msg1Res.status).toBe(201);
 
-    // Kiểm tra sự kiện Ably `chat.message.created` TUYỆT ĐỐI KHÔNG chứa ciphertext hay cryptoHeader.
+    // Verify that the Ably `chat.message.created` event NEVER contains ciphertext or cryptoHeader.
     const publishedAfterMsg1 = env.realtime
       .getPublishedEvents()
       .filter((e) => e.event === 'chat.message.created');
@@ -932,7 +932,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
       expect(JSON.stringify(ev.data)).not.toContain(msg1Payload.ciphertext);
     }
 
-    // Gửi trùng lại cùng `clientMsgId` (idempotent retry) -> trả 200, seq vẫn là 1, không tốn lượt gửi thứ 2.
+    // Re-sending with the same `clientMsgId` (idempotent retry) returns 200 with seq still 1 and does not consume a 2nd message slot.
     const msg1RetryRes = await messagesPost(
       new Request(`${origin}/api/v1/conversations/${convPublicId}/messages`, {
         method: 'POST',
@@ -951,7 +951,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     expect(msg1RetryBody.message.seq).toBe(1);
     expect(msg1RetryBody.conversation.myState.pendingMessagesSent).toBe(1);
 
-    // 5. Bob bấm Xóa / Từ chối (`decline`) sau tin thứ 1 -> hộp thư Bob chuyển sang `declined`, im lặng với Alice.
+    // 5. Bob declines (`decline`) after the 1st message -> Bob's inbox moves to `declined` silently (Alice is not notified).
     env.realtime.clearPublishedEvents();
     const declineRes = await declineConversationPost(
       new Request(`${origin}/api/v1/conversations/${convPublicId}/decline`, {
@@ -966,9 +966,9 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
       env.realtime.getPublishedEvents().some((e) => e.channel === `user:${userA.publicId}`),
     ).toBe(false);
 
-    // 6. Sau khi Bob đã `decline`, Alice gửi tiếp tin thứ 2 và thứ 3:
-    //    - Hội thoại KHÔNG hiện lại ở tab Tin nhắn đang chờ của Bob (vẫn giữ `declined`).
-    //    - KHÔNG phát lại thông báo `message_request` và KHÔNG bắn realtime cho Bob.
+    // 6. After Bob declines, Alice sends her 2nd and 3rd messages:
+    //    - The conversation does NOT reappear in Bob's Pending Requests tab (stays `declined`).
+    //    - No `message_request` notification or realtime event is sent to Bob.
     const notifCountBeforeMsg2 = env.recordedNotifications.length;
     env.realtime.clearPublishedEvents();
 
@@ -1006,7 +1006,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     const bobPendingList = (await bobPendingListRes.json()) as { items: unknown[] };
     expect(bobPendingList.items).toHaveLength(0);
 
-    // 7. Tin nhắn thứ 4 của Alice bị chặn cứng với 403 CHAT_PENDING_LIMIT_REACHED.
+    // 7. Alice's 4th message is blocked with 403 CHAT_PENDING_LIMIT_REACHED.
     const msg4Res = await messagesPost(
       new Request(`${origin}/api/v1/conversations/${convPublicId}/messages`, {
         method: 'POST',
@@ -1020,7 +1020,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
       'CHAT_PENDING_LIMIT_REACHED',
     );
 
-    // 8. Khi Bob chấp nhận (`accept`) -> chuyển sang `primary`, mở khóa giới hạn 3 tin.
+    // 8. Once Bob accepts (`accept`), the conversation moves to `primary` and lifts the 3-message limit.
     const acceptRes = await acceptConversationPost(
       new Request(`${origin}/api/v1/conversations/${convPublicId}/accept`, {
         method: 'POST',
@@ -1041,7 +1041,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     );
     expect(msg4AfterAcceptRes.status).toBe(201);
 
-    // Delta-sync qua `GET /api/v1/conversations/:id/messages?afterSeq=3` chỉ trả đúng tin seq=4.
+    // Delta-sync via `GET /api/v1/conversations/:id/messages?afterSeq=3` returns only message seq=4.
     const deltaRes = await messagesGet(
       new Request(`${origin}/api/v1/conversations/${convPublicId}/messages?afterSeq=3`, {
         headers: { cookie: 'tomato_at=tok-b' },
@@ -1068,7 +1068,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
 
     createInMemoryChatEnvironment({ bobFollowsAlice: true });
 
-    // Alice tạo hội thoại với Bob (vì Bob đang follow Alice -> vào thẳng `primary`).
+    // Alice starts a conversation with Bob (Bob already follows Alice -> goes directly to `primary`).
     const createRes = await directConversationPost(
       new Request(`${origin}/api/v1/conversations/direct`, {
         method: 'POST',
@@ -1080,7 +1080,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     const convPublicId = ((await createRes.json()) as { conversation: { public_id: string } })
       .conversation.public_id;
 
-    // 1. User C (đã bị Alice chặn) gọi lấy khóa E2EE hoặc tạo hội thoại với Alice -> 404 đồng nhất.
+    // 1. User C (blocked by Alice) tries to fetch Alice's E2EE keys or start a conversation with Alice -> uniform 404.
     const blockedKeysRes = await e2eeUserKeysGet(
       new Request(`${origin}/api/v1/e2ee/users/${userA.publicId}/keys`, {
         headers: { cookie: 'tomato_at=tok-c' },
@@ -1098,7 +1098,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     );
     expect(blockedConvRes.status).toBe(404);
 
-    // 2. User D (người lạ ngoài cuộc) cố đọc chi tiết, đọc tin nhắn, gửi tin nhắn, accept/decline hội thoại A-B -> 404 đồng nhất.
+    // 2. User D (non-participant) attempts to inspect, read, send messages, or accept/decline conversation A-B -> uniform 404.
     const outsiderChecks = await Promise.all([
       conversationDetailGet(
         new Request(`${origin}/api/v1/conversations/${convPublicId}`, {
@@ -1132,7 +1132,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
       expect(res.status).toBe(404);
     }
 
-    // 3. Validate PUT /api/v1/e2ee/backup: từ chối iterations < 600.000 hoặc truyền thêm field lạ (.strict()).
+    // 3. Validate PUT /api/v1/e2ee/backup: reject iterations < 600,000 or unknown extra fields (.strict()).
     const weakBackupRes = await e2eeBackupPut(
       new Request(`${origin}/api/v1/e2ee/backup`, {
         method: 'PUT',
@@ -1149,7 +1149,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     );
     expect(weakBackupRes.status).toBe(400);
 
-    // 4. Giới hạn tối đa 10 thiết bị E2EE hoạt động/người dùng: đăng ký 12 thiết bị -> chỉ giữ tối đa 10 thiết bị hoạt động.
+    // 4. Enforce max 10 active E2EE devices per user: registering 12 devices keeps at most 10 active.
     for (let i = 0; i < 12; i += 1) {
       clearMemoryKeystoreForTesting();
       const mat = await getOrCreatePrimaryDeviceKeyMaterial(userA.publicId);
@@ -1180,7 +1180,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     const keysBundle = JSON.parse(keysBundleText) as { devices: unknown[] };
     expect(keysBundle.devices).toHaveLength(10);
 
-    // 5. Kiểm tra Rate Limit (429) trên PUT /api/v1/e2ee/backup và quota 5 người lạ mới/ngày.
+    // 5. Verify rate limits (429) on PUT /api/v1/e2ee/backup and the 5-new-strangers/day quota.
     const envForRl = createInMemoryChatEnvironment({ bobFollowsAlice: false });
     envForRl.rateLimiter.consume.mockResolvedValueOnce({
       allowed: false,
@@ -1206,7 +1206,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     expect(backupRlRes.status).toBe(429);
     expect(backupRlRes.headers.get('Retry-After')).toBe('60');
 
-    // Lượt đầu (createConversationByUser) cho qua, lượt 2 (newPendingConversationDailyByUser = 5 người lạ/ngày) chặn 429.
+    // First limiter (createConversationByUser) passes; second limiter (newPendingConversationDailyByUser = 5 strangers/day) blocks with 429.
     envForRl.rateLimiter.consume
       .mockResolvedValueOnce({
         allowed: true,
@@ -1312,7 +1312,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
       );
     }
 
-    // 1. Alice tạo hội thoại với Bob (Bob đang follow Alice -> cả 2 ở `primary`).
+    // 1. Alice starts a conversation with Bob (Bob follows Alice -> both participants are in `primary`).
     const convABRes = await directConversationPost(
       new Request(`${origin}/api/v1/conversations/direct`, {
         method: 'POST',
@@ -1324,7 +1324,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     const convABId = ((await convABRes.json()) as { conversation: { public_id: string } })
       .conversation.public_id;
 
-    // 2. Alice gửi 5 tin nhắn liên tiếp cho Bob -> Bob chưa đọc -> unreadConversationsCount của Bob = 1 (không phải 5!).
+    // 2. Alice sends 5 consecutive messages to Bob -> Bob has not read them -> Bob's unreadConversationsCount is 1 (not 5).
     for (let i = 1; i <= 5; i += 1) {
       const res = await sendDummyMessage(
         'tok-a',
@@ -1349,8 +1349,8 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     };
     expect(bobList1.unreadConversationsCount).toBe(1);
 
-    // 3. David (User D - người lạ chưa được Bob follow) nhắn tin cho Bob -> vào `pending` của Bob ->
-    //    KHÔNG được tính vào unreadConversationsCount của hộp thư Chính (`primary`).
+    // 3. David (User D, a stranger not followed by Bob) messages Bob -> lands in Bob's `pending` folder ->
+    //    NOT counted toward the `primary` inbox unreadConversationsCount.
     const convDBRes = await directConversationPost(
       new Request(`${origin}/api/v1/conversations/direct`, {
         method: 'POST',
@@ -1383,7 +1383,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     expect(bobListAfterPending.unreadConversationsCount).toBe(1);
     expect(bobListAfterPending.pendingCount).toBe(1);
 
-    // Khi Bob chấp nhận hội thoại của David sang `primary` (mà chưa đọc tin `db_pending_1`) -> lúc này Bob có 2 người gửi chưa đọc = 2!
+    // Once Bob accepts David's conversation into `primary` (without reading `db_pending_1`), Bob now has 2 unread conversations.
     await acceptConversationPost(
       new Request(`${origin}/api/v1/conversations/${convDBId}/accept`, {
         method: 'POST',
@@ -1402,8 +1402,8 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
         .unreadConversationsCount,
     ).toBe(2);
 
-    // 4. BOLA trên POST /api/v1/conversations/[id]/read:
-    //    - User D (ngoài cuộc hội thoại A-B) và User C (bị Alice chặn) gọi /read trên convABId -> 404 Not Found.
+    // 4. BOLA on POST /api/v1/conversations/[id]/read:
+    //    - User D (non-participant in A-B) and User C (blocked by Alice) calling /read on convABId -> 404 Not Found.
     const [outsiderReadRes, blockedReadRes] = await Promise.all([
       readConversationPost(
         new Request(`${origin}/api/v1/conversations/${convABId}/read`, {
@@ -1425,9 +1425,9 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     expect(outsiderReadRes.status).toBe(404);
     expect(blockedReadRes.status).toBe(404);
 
-    // 5. Khi cả Alice và Bob đều bật `show_read_receipts = true` và hội thoại ở `primary`:
-    //    Bob gọi POST /read với lastReadSeq = 999 (vượt quá last_seq = 5) -> tự động kẹp về 5,
-    //    phát sự kiện `chat.conversation.read` cho Alice và giảm unreadConversationsCount của Bob từ 2 xuống 1!
+    // 5. When both Alice and Bob have `show_read_receipts = true` and the conversation is in `primary`:
+    //    Bob calls POST /read with lastReadSeq = 999 (exceeding last_seq = 5) -> clamped to 5,
+    //    emits `chat.conversation.read` to Alice, and drops Bob's unreadConversationsCount from 2 to 1.
     env.realtime.clearPublishedEvents();
     const bobReadRes = await readConversationPost(
       new Request(`${origin}/api/v1/conversations/${convABId}/read`, {
@@ -1459,7 +1459,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
       lastReadSeq: 5,
     });
 
-    // Tính đơn điệu (monotonic): Bob gửi tiếp lastReadSeq = 2 (< 5) -> lastReadSeq vẫn giữ nguyên là 5!
+    // Monotonicity: Bob later sends lastReadSeq = 2 (< 5) -> lastReadSeq remains 5.
     const bobReadLowerRes = await readConversationPost(
       new Request(`${origin}/api/v1/conversations/${convABId}/read`, {
         method: 'POST',
@@ -1470,9 +1470,9 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     );
     expect(((await bobReadLowerRes.json()) as { lastReadSeq: number }).lastReadSeq).toBe(5);
 
-    // 6. Cưỡng chế Đối xứng tuyệt đối:
-    //    Alice gửi thêm tin thứ 6. Sau đó Bob tắt `show_read_receipts = false` rồi đọc tin thứ 6 ->
-    //    Server luôn trả `peerLastReadSeq: null` cho cả Bob lẫn Alice, và KHÔNG bắn `chat.conversation.read` cho Alice!
+    // 6. Strict read-receipt symmetry:
+    //    Alice sends a 6th message. Bob disables `show_read_receipts = false` and reads message 6 ->
+    //    Server returns `peerLastReadSeq: null` to both Bob and Alice, and does NOT emit `chat.conversation.read` to Alice.
     await sendDummyMessage(
       'tok-a',
       userA.publicId,
@@ -1503,7 +1503,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     expect(bobReadWhileOffBody.lastReadSeq).toBe(6);
     expect(bobReadWhileOffBody.peerLastReadSeq).toBeNull();
 
-    // Không có sự kiện `chat.conversation.read` nào được phát sang kênh của Alice!
+    // No `chat.conversation.read` event is emitted to Alice's channel.
     expect(
       env.realtime
         .getPublishedEvents()
@@ -1512,7 +1512,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
         ),
     ).toBe(false);
 
-    // Alice gọi GET /api/v1/conversations/[convABId] cũng chỉ nhận `peerLastReadSeq: null` vì Bob đang tắt.
+    // Alice calling GET /api/v1/conversations/[convABId] also receives `peerLastReadSeq: null` since Bob opted out.
     const aliceDetailWhileBobOffRes = await conversationDetailGet(
       new Request(`${origin}/api/v1/conversations/${convABId}`, {
         headers: { cookie: 'tomato_at=tok-a' },
@@ -1527,8 +1527,8 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
       ).conversation.peerLastReadSeq,
     ).toBeNull();
 
-    // Ngược lại: Bob bật lại `showReadReceipts = true`, nhưng Alice tắt `showReadReceipts = false` ->
-    // Alice gọi GET cũng vẫn nhận `peerLastReadSeq: null` (đối xứng 2 chiều!).
+    // Conversely: Bob re-enables `showReadReceipts = true` while Alice sets `showReadReceipts = false` ->
+    // Alice calling GET still receives `peerLastReadSeq: null` (two-way symmetry).
     currentUserB = { ...currentUserB, showReadReceipts: true };
     env.setUserShowReadReceipts(userB.id, true);
     currentUserA = { ...currentUserA, showReadReceipts: false };
@@ -1548,9 +1548,9 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
       ).conversation.peerLastReadSeq,
     ).toBeNull();
 
-    // 7. Chống "chưa đọc ảo" trên dữ liệu M9 cũ:
-    //    Giả sử dữ liệu M9 cũ có `lastReadSeq = 0` cho Alice, nhưng tin nhắn cuối cùng (seq = 6) là do chính Alice gửi ->
-    //    unreadConversationsCount của Alice phải bằng 0!
+    // 7. Prevent phantom unread counts on legacy M9 data:
+    //    Even if legacy M9 data has `lastReadSeq = 0` for Alice, the latest message (seq = 6) was sent by Alice herself ->
+    //    Alice's unreadConversationsCount must be 0.
     env.forceSetParticipantLastReadSeq(convABId, userA.id, 0);
     const aliceListLegacyM9Res = await conversationsListGet(
       new Request(`${origin}/api/v1/conversations?tab=primary`, {
@@ -1564,7 +1564,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     expect(aliceListLegacyM9.unreadConversationsCount).toBe(0);
     expect(aliceListLegacyM9.items[0]?.myState.lastReadSeq).toBe(6);
 
-    // 8. Kiểm thử phân trang `beforeSeq` (Infinite Scroll Up) và chặn truyền đồng thời `beforeSeq` + `afterSeq` (400):
+    // 8. Test `beforeSeq` pagination (infinite scroll up) and reject passing both `beforeSeq` and `afterSeq` (400):
     const bothCursorsRes = await messagesGet(
       new Request(`${origin}/api/v1/conversations/${convABId}/messages?beforeSeq=5&afterSeq=1`, {
         headers: { cookie: 'tomato_at=tok-a' },
@@ -1573,7 +1573,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     );
     expect(bothCursorsRes.status).toBe(400);
 
-    // Tải trang đầu tiên với limit=3 -> trả tin seq [4, 5, 6] và nextCursor = 4.
+    // Fetch the first page with limit=3 -> returns messages seq [4, 5, 6] and nextCursor = 4.
     const page1Res = await messagesGet(
       new Request(`${origin}/api/v1/conversations/${convABId}/messages?limit=3`, {
         headers: { cookie: 'tomato_at=tok-a' },
@@ -1588,7 +1588,7 @@ describe('Security M9: Ma trận BOLA Nhắn tin 1-1 E2EE, Tin nhắn đang ch�
     expect(page1Body.items.map((m) => m.seq)).toEqual([4, 5, 6]);
     expect(page1Body.nextCursor).toBe(4);
 
-    // Cuộn lên tải trang cũ hơn qua `beforeSeq=4&limit=3` -> trả tin seq [1, 2, 3] và nextCursor = null.
+    // Scroll up to fetch older messages via `beforeSeq=4&limit=3` -> returns messages seq [1, 2, 3] and nextCursor = null.
     const page2Res = await messagesGet(
       new Request(`${origin}/api/v1/conversations/${convABId}/messages?beforeSeq=4&limit=3`, {
         headers: { cookie: 'tomato_at=tok-a' },

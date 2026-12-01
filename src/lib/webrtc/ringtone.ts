@@ -1,8 +1,8 @@
 import { getBrowserAudioContextConstructor } from '@/lib/audio-context';
 
 /**
- * Bộ tạo âm báo nhẹ nhàng bằng Web Audio API cho cuộc gọi đến / chuông chờ.
- * Không phụ thuộc tệp âm thanh bên ngoài và tự tôn trọng chính sách autoplay của trình duyệt.
+ * Gentle Web Audio API synthesizer for incoming call ringtones and outgoing ringback tones.
+ * Zero external audio asset dependencies and respects browser autoplay policies.
  */
 export interface RingtoneController {
   start(mode: 'incoming' | 'outgoing'): void;
@@ -39,12 +39,12 @@ export function createCallRingtoneController(): RingtoneController {
           osc.disconnect();
           gain.disconnect();
         } catch {
-          // Bỏ qua nếu AudioContext đã đóng.
+          // Ignore if the AudioContext is already closed.
         }
       };
 
       if (mode === 'incoming') {
-        // 2 nốt chuông êm dịu cách nhau ngắn
+        // Two soft chime notes spaced briefly apart
         osc.frequency.setValueAtTime(523.25, now); // C5
         osc.frequency.setValueAtTime(659.25, now + 0.16); // E5
         gain.gain.setValueAtTime(0.0001, now);
@@ -53,7 +53,7 @@ export function createCallRingtoneController(): RingtoneController {
         osc.start(now);
         osc.stop(now + 0.48);
       } else {
-        // Nhịp chuông chờ nhẹ cho người gọi
+        // Soft outgoing ringback tone for the caller
         osc.frequency.setValueAtTime(440, now);
         gain.gain.setValueAtTime(0.0001, now);
         gain.gain.exponentialRampToValueAtTime(0.025, now + 0.04);
@@ -62,7 +62,7 @@ export function createCallRingtoneController(): RingtoneController {
         osc.stop(now + 0.38);
       }
     } catch {
-      // Bỏ qua nếu trình duyệt chặn phát âm thanh trước khi có tương tác người dùng.
+      // Ignore if browser autoplay policy blocks audio playback prior to user interaction.
     }
   };
 
@@ -75,7 +75,7 @@ export function createCallRingtoneController(): RingtoneController {
       try {
         void audioCtx.close().catch(() => undefined);
       } catch {
-        // Bỏ qua lỗi khi đóng AudioContext.
+        // Ignore errors when closing the AudioContext.
       }
       audioCtx = null;
     }

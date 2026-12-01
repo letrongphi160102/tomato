@@ -35,7 +35,7 @@ describe('Unit M9: WebCrypto E2EE Engine (ECDH P-256 + HKDF + AES-256-GCM + ECDS
     expect(aliceDevice.signingPublicKeyJwk.crv).toBe('P-256');
     expect(aliceDevice.keyFingerprint).toMatch(/^[0-9a-f]{64}$/);
 
-    // Cố gắng export khóa riêng non-extractable phải bị WebCrypto từ chối.
+    // Attempting to export a non-extractable private key must be rejected by WebCrypto.
     await expect(
       globalThis.crypto.subtle.exportKey('jwk', aliceDevice.identityPrivateKey),
     ).rejects.toThrow();
@@ -94,7 +94,7 @@ describe('Unit M9: WebCrypto E2EE Engine (ECDH P-256 + HKDF + AES-256-GCM + ECDS
       },
     ];
 
-    // Bob giải mã và xác minh chữ ký ECDSA của Alice thành công.
+    // Bob successfully decrypts the message and verifies Alice's ECDSA signature.
     const decryptedForBob = await decryptDirectMessage({
       conversationPublicId,
       senderPublicId: alicePublicId,
@@ -109,7 +109,7 @@ describe('Unit M9: WebCrypto E2EE Engine (ECDH P-256 + HKDF + AES-256-GCM + ECDS
     expect(decryptedForBob.text).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/);
     expect(sanitizeChatPlaintext(rawTextWithRtlOverride)).toBe('Xin chào Bob evil 😊 safe');
 
-    // Chính Alice trên thiết bị gửi cũng giải mã được lịch sử của mình.
+    // Alice can also decrypt her own sent message history on the sending device.
     const decryptedForAlice = await decryptDirectMessage({
       conversationPublicId,
       senderPublicId: alicePublicId,
@@ -146,7 +146,7 @@ describe('Unit M9: WebCrypto E2EE Engine (ECDH P-256 + HKDF + AES-256-GCM + ECDS
       ],
     });
 
-    // 1. Giả mạo conversationPublicId trong AAD -> chữ ký ECDSA không khớp transcript AAD.
+    // 1. Spoofing conversationPublicId in AAD -> ECDSA signature fails against the AAD transcript.
     await expect(
       decryptDirectMessage({
         conversationPublicId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
@@ -158,7 +158,7 @@ describe('Unit M9: WebCrypto E2EE Engine (ECDH P-256 + HKDF + AES-256-GCM + ECDS
       }),
     ).rejects.toThrow(E2eeCryptoError);
 
-    // 2. Giả mạo senderPublicId trong AAD -> bị từ chối.
+    // 2. Spoofing senderPublicId in AAD -> rejected.
     await expect(
       decryptDirectMessage({
         conversationPublicId,
@@ -170,7 +170,7 @@ describe('Unit M9: WebCrypto E2EE Engine (ECDH P-256 + HKDF + AES-256-GCM + ECDS
       }),
     ).rejects.toThrow(E2eeCryptoError);
 
-    // 3. Giả mạo clientMsgId trong AAD -> bị từ chối.
+    // 3. Spoofing clientMsgId in AAD -> rejected.
     await expect(
       decryptDirectMessage({
         conversationPublicId,
@@ -182,7 +182,7 @@ describe('Unit M9: WebCrypto E2EE Engine (ECDH P-256 + HKDF + AES-256-GCM + ECDS
       }),
     ).rejects.toThrow(E2eeCryptoError);
 
-    // 4. Sửa đổi 1 ký tự trong ciphertext -> chữ ký ECDSA bác bỏ ngay lập tức.
+    // 4. Modifying 1 character in the ciphertext -> immediately rejected by ECDSA verification.
     const flippedChar = envelope.ciphertext.startsWith('A') ? 'B' : 'A';
     const tamperedCiphertext = `${flippedChar}${envelope.ciphertext.slice(1)}`;
     await expect(
@@ -196,7 +196,7 @@ describe('Unit M9: WebCrypto E2EE Engine (ECDH P-256 + HKDF + AES-256-GCM + ECDS
       }),
     ).rejects.toMatchObject({ code: 'INVALID_SIGNATURE' });
 
-    // 5. Đánh tráo danh sách thiết bị đã đăng ký của người gửi bằng khóa của Mallory -> UNTRUSTED_SIGNING_KEY.
+    // 5. Replacing the sender's registered device list with Mallory's key -> UNTRUSTED_SIGNING_KEY.
     await expect(
       decryptDirectMessage({
         conversationPublicId,
@@ -229,7 +229,7 @@ describe('Unit M9: WebCrypto E2EE Engine (ECDH P-256 + HKDF + AES-256-GCM + ECDS
     expect(created.localMaterial.identityPrivateKey.extractable).toBe(false);
     expect(created.localMaterial.signingPrivateKey.extractable).toBe(false);
 
-    // Bob gửi tin nhắn có bọc khóa cho khóa sao lưu của Alice.
+    // Bob sends a message with the key wrapped for Alice's backup key.
     const bobDevice = await getOrCreatePrimaryDeviceKeyMaterial(bobPublicId);
     const envelope = await encryptDirectMessage({
       conversationPublicId,
@@ -247,11 +247,11 @@ describe('Unit M9: WebCrypto E2EE Engine (ECDH P-256 + HKDF + AES-256-GCM + ECDS
       ],
     });
 
-    // Giả lập Alice đăng nhập trên trình duyệt/thiết bị mới (xóa sạch keystore cục bộ).
+    // Simulate Alice signing in on a new browser/device (wipe local keystore).
     clearMemoryKeystoreForTesting();
     expect(await getBackupDeviceKeyMaterial(alicePublicId)).toBeNull();
 
-    // Nhập sai mã PIN -> giải mã thất bại.
+    // Wrong PIN -> decryption fails.
     await expect(
       restorePinProtectedKeyBackup({
         userPublicId: alicePublicId,
@@ -260,7 +260,7 @@ describe('Unit M9: WebCrypto E2EE Engine (ECDH P-256 + HKDF + AES-256-GCM + ECDS
       }),
     ).rejects.toMatchObject({ code: 'BACKUP_DECRYPT_FAILED' });
 
-    // Nhập đúng mã PIN -> khôi phục vào IndexedDB với extractable: false và đọc được tin nhắn cũ.
+    // Correct PIN -> restores into IndexedDB with extractable: false and decrypts historical messages.
     const restored = await restorePinProtectedKeyBackup({
       userPublicId: alicePublicId,
       pin,
@@ -347,7 +347,7 @@ describe('Unit M9: WebCrypto E2EE Engine (ECDH P-256 + HKDF + AES-256-GCM + ECDS
       previousIv: original.cryptoHeader.iv,
     });
 
-    // Tuyệt đối không tái sử dụng IV AES-GCM, wrap IV hay chữ ký cũ.
+    // Never reuse AES-GCM IVs, wrap IVs, or previous signatures.
     expect(edited.cryptoHeader.iv).not.toBe(original.cryptoHeader.iv);
     expect(edited.ciphertext).not.toBe(original.ciphertext);
     expect(edited.cryptoHeader.signature).not.toBe(original.cryptoHeader.signature);

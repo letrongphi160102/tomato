@@ -47,8 +47,8 @@ function parseStoredOtpRecord(raw: string | null): PinResetOtpRecord | null {
   return { otpHashHex, attempts };
 }
 
-// Xóa nguyên tử OTP trong Redis chỉ khi khớp đúng `otpHashHex` hiện tại (CAS + DEL),
-// tương thích cả Upstash Redis REST (`automaticDeserialization: false`) lẫn Redis TCP (`ioredis`).
+// Atomically delete the OTP in Redis only when it matches the current `otpHashHex` (CAS + DEL),
+// compatible with both Upstash Redis REST (`automaticDeserialization: false`) and TCP Redis (`ioredis`).
 const CONSUME_OTP_CAS_LUA = `
 local key = KEYS[1]
 local expectedPrefix = ARGV[1]
@@ -63,8 +63,8 @@ end
 return 0
 `;
 
-// Tăng nguyên tử số lần nhập sai OTP và tự hủy ngay khi đạt ngưỡng `maxAttempts` (5),
-// giữ nguyên TTL còn lại của khóa Redis.
+// Atomically increment the failed OTP attempt counter and immediately evict the key upon reaching `maxAttempts` (5),
+// preserving the Redis key's remaining TTL.
 const RECORD_FAILED_OTP_ATTEMPT_LUA = `
 local key = KEYS[1]
 local expectedPrefix = ARGV[1]
@@ -176,8 +176,8 @@ export class RedisPinResetOtpStore implements PinResetOtpStore {
 }
 
 /**
- * Bộ lưu OTP trong RAM dành cho Unit/Security test (CI độc lập không cần Redis):
- * mô phỏng chính xác 100% ngữ nghĩa TTL, CAS + DEL nguyên tử và hủy sau 5 lần sai của `RedisPinResetOtpStore`.
+ * In-memory OTP store for unit and security tests (offline CI without Redis):
+ * faithfully mirrors the TTL, atomic CAS + DEL, and 5-strike eviction semantics of `RedisPinResetOtpStore`.
  */
 export class InMemoryPinResetOtpStore implements PinResetOtpStore {
   private readonly entries = new Map<

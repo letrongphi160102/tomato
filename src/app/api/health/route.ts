@@ -3,9 +3,9 @@ import { NextResponse } from 'next/server';
 import { checkDatabaseHealth } from '@/core/db';
 import { checkRedisHealth } from '@/core/redis';
 
-// Bắt buộc dùng Node.js Runtime vì truy vấn PostgreSQL TCP (pg) và Local Redis TCP (ioredis).
+// Requires Node.js runtime to query PostgreSQL over TCP (pg) and local Redis over TCP (ioredis).
 export const runtime = 'nodejs';
-// Luôn kiểm tra trạng thái thực tế ở mỗi request, tuyệt đối không cache tĩnh.
+// Always probe live health on every request; never statically cache.
 export const dynamic = 'force-dynamic';
 
 type ServiceState = 'up' | 'down';
@@ -24,8 +24,8 @@ export async function GET(): Promise<NextResponse<HealthPayload>> {
 
   const allHealthy = dbHealthy && redisHealthy;
 
-  // Chỉ trả trạng thái tổng quan; chi tiết lỗi kỹ thuật chỉ được ghi vào Pino log phía server
-  // nhằm tránh lộ thông tin hạ tầng (connection string, host, stack trace).
+  // Return high-level status only; log technical error details server-side via Pino
+  // to avoid leaking infrastructure internals (connection strings, hosts, stack traces).
   const payload: HealthPayload = {
     status: allHealthy ? 'ok' : 'degraded',
     checks: {

@@ -372,7 +372,7 @@ describe('Integration Audit: P0-4 Batched DISTINCT ON Conversation Previews & P1
     const bobMat = await registerUserE2eeDevice(bob);
     const carolMat = await registerUserE2eeDevice(carol);
 
-    // Tạo 2 hội thoại (Alice <-> Bob và Alice <-> Carol) và chấp nhận cả hai vào hộp thư Chính.
+    // Create 2 conversations (Alice <-> Bob and Alice <-> Carol) and accept both into the Primary inbox.
     const createPrimaryConv = async (peer: SeededUser): Promise<string> => {
       const createRes = await directConversationPost(
         new Request(`${origin}/api/v1/conversations/direct`, {
@@ -389,7 +389,7 @@ describe('Integration Audit: P0-4 Batched DISTINCT ON Conversation Previews & P1
     const convBobId = await createPrimaryConv(bob);
     const convCarolId = await createPrimaryConv(carol);
 
-    // Gửi tin đầu tiên để Bob & Carol bấm Chấp nhận hội thoại vào Primary.
+    // Send the first message so Bob and Carol can accept the conversation into Primary.
     const msgBob1 = await sendEncryptedText({
       sender: alice,
       senderMat: aliceMat,
@@ -458,9 +458,9 @@ describe('Integration Audit: P0-4 Batched DISTINCT ON Conversation Previews & P1
 
     const alicePrincipal = await getSessionService().authenticateAccessToken(alice.jar.at ?? null);
 
-    // Kịch bản A (`NOT EXISTS message_user_deletions`):
-    // Alice xóa `msgBob3` (seq = 3) ở phía mình -> preview hội thoại Bob của Alice phải lùi về `seq = 2`,
-    // hội thoại Carol giữ nguyên `seq = 2`, và phía Bob vẫn thấy nguyên `seq = 3`.
+    // Scenario A (`NOT EXISTS message_user_deletions`):
+    // Alice deletes `msgBob3` (seq = 3) for herself -> Alice's preview for Bob's conversation must fall back to `seq = 2`,
+    // Carol's conversation stays at `seq = 2`, and Bob still sees `seq = 3`.
     await getChatService().deleteMessageForMe(alicePrincipal, msgBob3.public_id);
 
     const fetchPrimaryMap = async (
@@ -484,11 +484,11 @@ describe('Integration Audit: P0-4 Batched DISTINCT ON Conversation Previews & P1
     const bobMapAfterAliceDelete = await fetchPrimaryMap(bob);
     expect(bobMapAfterAliceDelete.get(convBobId)?.lastMessage?.seq).toBe(3);
 
-    // Kịch bản B (`m.seq > cp.cleared_before_seq` kết hợp `NOT EXISTS message_user_deletions`):
-    // 1. Alice xóa toàn bộ đoạn chat với Bob (`cleared_before_seq = 3`).
-    // 2. Bob gửi tin nhắn mới `seq = 4` làm đoạn chat xuất hiện lại trong hộp thư Chính của Alice với `lastMessage.seq === 4`.
-    // 3. Alice tiếp tục xóa `seq = 4` ở phía mình (`deleteMessageForMe`) -> `lastMessage` BẮT BUỘC là `null`
-    //    (tuyệt đối KHÔNG được làm sống lại `seq = 2` hay `seq = 1` trước mốc `cleared_before_seq = 3`!).
+    // Scenario B (`m.seq > cp.cleared_before_seq` combined with `NOT EXISTS message_user_deletions`):
+    // 1. Alice clears the entire chat with Bob (`cleared_before_seq = 3`).
+    // 2. Bob sends a new message `seq = 4`, making the chat reappear in Alice's Primary inbox with `lastMessage.seq === 4`.
+    // 3. Alice deletes `seq = 4` for herself (`deleteMessageForMe`) -> `lastMessage` MUST be `null`
+    //    (never resurrect `seq = 2` or `seq = 1` from before `cleared_before_seq = 3`!).
     await getChatService().deleteConversationForMe(alicePrincipal, convBobId);
 
     const aliceMapAfterClear = await fetchPrimaryMap(alice);
@@ -514,7 +514,7 @@ describe('Integration Audit: P0-4 Batched DISTINCT ON Conversation Previews & P1
     expect(bobConvSummaryForAlice).toBeDefined();
     expect(bobConvSummaryForAlice?.myState.clearedBeforeSeq).toBe(3);
     expect(bobConvSummaryForAlice?.lastMessage).toBeNull();
-    // Hội thoại Carol kế bên vẫn giữ nguyên preview `seq = 2` trong cùng truy vấn batch DISTINCT ON.
+    // The adjacent Carol conversation must still keep preview `seq = 2` in the same batched DISTINCT ON query.
     expect(aliceMapAfterDeleteMsg4.get(convCarolId)?.lastMessage?.seq).toBe(2);
   });
 
@@ -539,11 +539,11 @@ describe('Integration Audit: P0-4 Batched DISTINCT ON Conversation Previews & P1
       userAgent: 'Vitest-Integration',
     };
 
-    // Tạo sẵn 1 thông báo chưa đọc (`new_follower`) cho `requester1` từ `extraFollower`,
-    // trong khi `requester2` có 0 thông báo chưa đọc ban đầu -> kiểm chứng GROUP BY trả số đếm độc lập cho từng người!
+    // Seed 1 unread notification (`new_follower`) for `requester1` from `extraFollower`,
+    // while `requester2` starts with 0 unread notifications -> verify GROUP BY returns independent counts per user.
     await getSocialService().followUser(extraPrincipal, requester1.publicId);
 
-    // Cả `requester1` và `requester2` gửi yêu cầu theo dõi `privateHost`.
+    // Both `requester1` and `requester2` send follow requests to `privateHost`.
     const r1Follow = await getSocialService().followUser(req1Principal, privateHost.publicId);
     const r2Follow = await getSocialService().followUser(req2Principal, privateHost.publicId);
     expect(r1Follow.followStatus).toBe('requested');
@@ -551,7 +551,7 @@ describe('Integration Audit: P0-4 Batched DISTINCT ON Conversation Previews & P1
 
     realtimeAdapter.clearPublishedEvents();
 
-    // `privateHost` chuyển từ Riêng tư -> Công khai (`acceptPendingRequests: true`).
+    // `privateHost` switches from Private to Public (`acceptPendingRequests: true`).
     const privacyRes = await getSocialService().updateOwnPrivacySettings(
       hostPrincipal,
       { isPrivate: false, acceptPendingRequests: true },
@@ -574,7 +574,7 @@ describe('Integration Audit: P0-4 Batched DISTINCT ON Conversation Previews & P1
     expect(req1AcceptedEvents).toHaveLength(1);
     expect(req2AcceptedEvents).toHaveLength(1);
 
-    // `requester1` vốn có 1 thông báo chưa đọc trước đó -> lên `2`; `requester2` có 0 trước đó -> lên `1`.
+    // `requester1` had 1 prior unread notification -> now `2`; `requester2` had 0 -> now `1`.
     expect((req1AcceptedEvents[0]?.data as { readonly unreadCount?: number }).unreadCount).toBe(2);
     expect((req2AcceptedEvents[0]?.data as { readonly unreadCount?: number }).unreadCount).toBe(1);
   });

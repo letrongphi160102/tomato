@@ -76,7 +76,7 @@ describe('Core Realtime Provider (Port & Adapter)', () => {
     });
     expect(REALTIME_TOKEN_TTL_MS).toBe(900_000);
 
-    // Kiểm tra quyền tối thiểu: chỉ subscribe đúng 1 kênh, không có publish/presence/wildcard.
+    // Enforce least privilege: subscribe to exactly 1 channel only, with no publish, presence, or wildcards.
     const parsedCapability = JSON.parse(String(result.tokenRequest?.capability)) as Record<
       string,
       string[]
@@ -104,13 +104,13 @@ describe('Core Realtime Provider (Port & Adapter)', () => {
       JSON.stringify({ [`user:${USER_A_PUBLIC_ID}`]: ['subscribe'] }),
     );
 
-    // Từ chối UUIDv7 nội bộ và wildcard Ably.
+    // Reject internal UUIDv7 identifiers and Ably wildcards.
     expect(() => buildUserRealtimeChannel('0195a000-0000-7000-8000-000000000001')).toThrow();
     expect(() => buildUserRealtimeChannel('*')).toThrow();
     expect(() => buildUserRealtimeChannel(`user:${USER_A_PUBLIC_ID}`)).toThrow();
     expect(() => buildSubscribeOnlyCapability('user:*')).toThrow();
 
-    // Chặn payload rò rỉ khóa nội bộ hoặc PII.
+    // Reject payloads leaking internal keys or PII.
     expect(() =>
       assertRealtimePayloadSafe({ id: '0195a000-0000-7000-8000-000000000001' }),
     ).toThrow();
@@ -123,7 +123,7 @@ describe('Core Realtime Provider (Port & Adapter)', () => {
     expect(() => assertRealtimePayloadSafe({ cryptoHeader: { iv: 'abc' } })).toThrow();
     expect(() => assertRealtimePayloadSafe({ plaintext: 'secret text' })).toThrow();
 
-    // Payload DTO công khai hợp lệ được phép đi qua.
+    // Valid public DTO payloads are allowed through.
     expect(() =>
       assertRealtimePayloadSafe({
         unreadCount: 2,
@@ -234,7 +234,7 @@ describe('Core Realtime Provider (Port & Adapter)', () => {
       const { connectUserRealtime } = await import('@/lib/realtime-client');
       const conn = connectUserRealtime({ onEvent: vi.fn() });
 
-      // Chờ dynamic import & khởi tạo client hoàn tất.
+      // Wait for dynamic import and client initialization to finish.
       await vi.waitFor(() => {
         expect(createClientMock).toHaveBeenCalledTimes(1);
         expect(subscribeMock).toHaveBeenCalledTimes(1);
@@ -244,7 +244,7 @@ describe('Core Realtime Provider (Port & Adapter)', () => {
         { clientId?: string } | undefined;
       expect(firstCallArg?.clientId).toBe(USER_A_PUBLIC_ID);
 
-      // Gọi disconnect kích hoạt `close()` làm Promise của `channel.subscribe` reject 'Connection closed'.
+      // Calling disconnect triggers `close()`, causing the `channel.subscribe` Promise to reject with 'Connection closed'.
       conn.disconnect();
       await new Promise((resolve) => setTimeout(resolve, 20));
 

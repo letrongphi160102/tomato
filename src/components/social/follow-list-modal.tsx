@@ -8,6 +8,8 @@ import { UserAvatar } from '@/components/profile/user-avatar';
 import { ConfirmDialog } from '@/components/social/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { authFetch } from '@/lib/auth-client';
+import { translateApiError } from '@/lib/i18n/error-translator';
+import { useI18n } from '@/lib/i18n/locale-context';
 import type { SocialFollowStatus } from '@/modules/social/social.policy';
 import type { SocialUserListItemDto } from '@/modules/social/social.service';
 
@@ -35,6 +37,11 @@ function FollowListDialogBody({
   onFollowerRemoved,
   onOwnFollowingCountChanged,
 }: FollowListDialogBodyProps) {
+  const { messages, t } = useI18n();
+  const messagesRef = React.useRef(messages);
+  React.useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
   const titleId = React.useId();
   const searchInputId = React.useId();
 
@@ -86,11 +93,20 @@ function FollowListDialogBody({
         }
         if (!response.ok) {
           const body = (await response.json().catch(() => null)) as {
-            readonly error?: { readonly message?: string };
+            readonly error?: { readonly code?: string; readonly message?: string };
           } | null;
           setItems([]);
           setNextCursor(null);
-          setErrorMessage(body?.error?.message ?? 'Không thể tải danh sách lúc này.');
+          setErrorMessage(
+            translateApiError(
+              {
+                code: body?.error?.code,
+                message: body?.error?.message,
+                fallbackKey: 'profile.followList.errorLoad',
+              },
+              messagesRef.current,
+            ),
+          );
           return;
         }
 
@@ -104,7 +120,7 @@ function FollowListDialogBody({
         if (!controller.signal.aborted) {
           setItems([]);
           setNextCursor(null);
-          setErrorMessage('Không thể kết nối. Vui lòng thử lại.');
+          setErrorMessage(messagesRef.current.profile.errorNetwork);
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -144,7 +160,7 @@ function FollowListDialogBody({
         return;
       }
       if (!response.ok) {
-        setErrorMessage('Không thể tải thêm danh sách. Vui lòng thử lại.');
+        setErrorMessage(t('profile.followList.errorLoadMore'));
         return;
       }
       const data = (await response.json()) as {
@@ -169,7 +185,7 @@ function FollowListDialogBody({
       setNextCursor(typeof data.nextCursor === 'string' ? data.nextCursor : null);
     } catch {
       if (!controller.signal.aborted) {
-        setErrorMessage('Không thể kết nối. Vui lòng thử lại.');
+        setErrorMessage(t('profile.errorNetwork'));
       }
     } finally {
       if (loadMoreControllerRef.current === controller) {
@@ -211,9 +227,18 @@ function FollowListDialogBody({
 
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
+          readonly error?: { readonly code?: string; readonly message?: string };
         } | null;
-        throw new Error(body?.error?.message ?? 'Không thể cập nhật trạng thái theo dõi.');
+        throw new Error(
+          translateApiError(
+            {
+              code: body?.error?.code,
+              message: body?.error?.message,
+              fallbackKey: 'profile.errorFollowUpdate',
+            },
+            messages,
+          ),
+        );
       }
 
       const data = (await response.json()) as {
@@ -238,7 +263,7 @@ function FollowListDialogBody({
         ),
       );
       setErrorMessage(
-        error instanceof Error ? error.message : 'Không thể cập nhật trạng thái theo dõi.',
+        error instanceof Error && error.message ? error.message : t('profile.errorFollowUpdate'),
       );
     } finally {
       setBusyIds((prev) => {
@@ -262,9 +287,18 @@ function FollowListDialogBody({
       );
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
+          readonly error?: { readonly code?: string; readonly message?: string };
         } | null;
-        setRemoveError(body?.error?.message ?? 'Không thể gỡ người theo dõi này.');
+        setRemoveError(
+          translateApiError(
+            {
+              code: body?.error?.code,
+              message: body?.error?.message,
+              fallbackKey: 'profile.followList.errorRemoveFollower',
+            },
+            messages,
+          ),
+        );
         return;
       }
       const data = (await response.json()) as { readonly followersCount: number };
@@ -272,13 +306,16 @@ function FollowListDialogBody({
       onFollowerRemoved?.(data.followersCount);
       setConfirmRemoveTarget(null);
     } catch {
-      setRemoveError('Không thể kết nối. Vui lòng thử lại.');
+      setRemoveError(t('profile.errorNetwork'));
     } finally {
       setRemovingFollower(false);
     }
   }
 
-  const modalTitle = listType === 'followers' ? 'Người theo dõi' : 'Đang theo dõi';
+  const modalTitle =
+    listType === 'followers'
+      ? t('profile.followList.followersTitle')
+      : t('profile.followList.followingTitle');
 
   return (
     <>
@@ -302,7 +339,7 @@ function FollowListDialogBody({
               type="button"
               variant="ghost"
               size="icon"
-              aria-label="Đóng danh sách"
+              aria-label={t('profile.followList.closeAria')}
               onClick={onClose}
               className="size-8 rounded-full"
             >
@@ -323,14 +360,14 @@ function FollowListDialogBody({
                 autoComplete="off"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Tìm kiếm trong danh sách..."
-                aria-label="Tìm kiếm trong danh sách"
+                placeholder={t('profile.followList.searchPlaceholder')}
+                aria-label={t('profile.followList.searchAria')}
                 className="h-9 w-full rounded-xl border border-border/80 bg-muted/40 pl-9 pr-8 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary/40 focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/15 [&::-webkit-search-cancel-button]:hidden"
               />
               {query.length > 0 ? (
                 <button
                   type="button"
-                  aria-label="Xóa từ khóa tìm kiếm"
+                  aria-label={t('common.actions.clearSearch')}
                   onClick={() => setQuery('')}
                   className="absolute right-2.5 flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
@@ -353,7 +390,7 @@ function FollowListDialogBody({
             {loading ? (
               <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
                 <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
-                <span>Đang tải danh sách...</span>
+                <span>{t('profile.followList.loading')}</span>
               </div>
             ) : items.length === 0 ? (
               <div className="px-4 py-12 text-center">
@@ -362,10 +399,10 @@ function FollowListDialogBody({
                 </div>
                 <p className="mt-3 text-sm font-medium text-foreground">
                   {trimmedQuery
-                    ? 'Không tìm thấy tài khoản phù hợp.'
+                    ? t('profile.followList.emptySearch')
                     : listType === 'followers'
-                      ? 'Chưa có người theo dõi nào.'
-                      : 'Chưa theo dõi tài khoản nào.'}
+                      ? t('profile.followList.emptyFollowers')
+                      : t('profile.followList.emptyFollowing')}
                 </p>
               </div>
             ) : (
@@ -374,12 +411,12 @@ function FollowListDialogBody({
                   const isBusy = busyIds.has(item.public_id);
                   const followButtonLabel =
                     item.followStatus === 'following'
-                      ? 'Đang theo dõi'
+                      ? t('profile.following')
                       : item.followStatus === 'requested'
-                        ? 'Đã gửi yêu cầu'
+                        ? t('profile.requested')
                         : item.followedBy
-                          ? 'Theo dõi lại'
-                          : 'Theo dõi';
+                          ? t('profile.followBack')
+                          : t('profile.follow');
 
                   return (
                     <li
@@ -411,7 +448,7 @@ function FollowListDialogBody({
                           }}
                           className="h-8 shrink-0 rounded-lg px-3 text-xs"
                         >
-                          Gỡ
+                          {t('common.actions.remove')}
                         </Button>
                       ) : (
                         <Button
@@ -447,10 +484,10 @@ function FollowListDialogBody({
                   {loadingMore ? (
                     <>
                       <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                      <span>Đang tải thêm...</span>
+                      <span>{t('common.actions.loadingMore')}</span>
                     </>
                   ) : (
-                    <span>Tải thêm</span>
+                    <span>{t('common.actions.loadMore')}</span>
                   )}
                 </Button>
               </div>
@@ -461,13 +498,15 @@ function FollowListDialogBody({
 
       <ConfirmDialog
         open={confirmRemoveTarget !== null}
-        title="Gỡ người theo dõi?"
+        title={t('profile.followList.confirmRemoveTitle')}
         description={
           confirmRemoveTarget
-            ? `Tomato sẽ không thông báo cho @${confirmRemoveTarget.handle} biết rằng họ đã bị gỡ khỏi danh sách người theo dõi của bạn.`
+            ? t('profile.followList.confirmRemoveDescription', {
+                handle: confirmRemoveTarget.handle,
+              })
             : ''
         }
-        confirmLabel="Gỡ"
+        confirmLabel={t('common.actions.remove')}
         destructive
         loading={removingFollower}
         errorMessage={removeError}

@@ -21,11 +21,14 @@ import { UserAvatar } from '@/components/profile/user-avatar';
 import { ConfirmDialog } from '@/components/social/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { authFetch } from '@/lib/auth-client';
+import { translateApiError } from '@/lib/i18n/error-translator';
+import { useI18n } from '@/lib/i18n/locale-context';
+import { getMessageByKey } from '@/lib/i18n/translate';
+import type { I18nKey, I18nMessages } from '@/lib/i18n/types';
 import {
   MAX_SUDOKU_MISTAKES,
   SUDOKU_CELL_COUNT,
   SUDOKU_DIFFICULTIES,
-  SUDOKU_DIFFICULTY_META,
   areSudokuPeerCells,
   clearPeerCandidateNotes,
   countRemainingDigits,
@@ -67,21 +70,35 @@ function createEmptyRecordsMap(): Record<SudokuDifficulty, SudokuPersonalDifficu
   return initial;
 }
 
-async function readApiErrorMessage(response: Response, fallback: string): Promise<string> {
+async function readApiErrorMessage(
+  response: Response,
+  messages: I18nMessages,
+  fallbackKey: I18nKey,
+): Promise<string> {
   try {
     const body = (await response.json()) as {
-      readonly error?: { readonly message?: string };
+      readonly error?: { readonly code?: string; readonly message?: string };
     };
-    if (body?.error?.message) {
-      return body.error.message;
-    }
+    return translateApiError(
+      {
+        code: body?.error?.code,
+        message: body?.error?.message,
+        fallbackKey,
+      },
+      messages,
+    );
   } catch {
-    // Giữ thông báo mặc định nếu phản hồi không phải JSON.
+    // Keep the default error message if the response is not valid JSON.
   }
-  return fallback;
+  return getMessageByKey(messages, fallbackKey);
 }
 
 export function SudokuGameView() {
+  const { messages, t, tCount } = useI18n();
+  const messagesRef = React.useRef(messages);
+  React.useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
   const boardScopeRef = React.useRef<HTMLDivElement | null>(null);
   const startRequestSeqRef = React.useRef(0);
   const completeTriggeredRef = React.useRef(false);
@@ -145,7 +162,7 @@ export function SudokuGameView() {
         setPersonalRecords(data.records);
       }
     } catch {
-      // Giữ trạng thái kỉ lục hiện tại nếu mạng chập chờn tạm thời.
+      // Preserve current personal best state on transient network failures.
     } finally {
       setLoadingRecords(false);
     }
@@ -169,7 +186,11 @@ export function SudokuGameView() {
           { method: 'GET' },
         );
         if (!response.ok) {
-          const msg = await readApiErrorMessage(response, 'Không thể tải bảng xếp hạng lúc này.');
+          const msg = await readApiErrorMessage(
+            response,
+            messagesRef.current,
+            'games.sudoku.leaderboardError',
+          );
           setLeaderboardError(msg);
           return;
         }
@@ -183,7 +204,7 @@ export function SudokuGameView() {
           [targetDiff]: data,
         }));
       } catch {
-        setLeaderboardError('Không thể kết nối để tải bảng xếp hạng.');
+        setLeaderboardError(messagesRef.current.games.sudoku.leaderboardNetworkError);
       } finally {
         setLoadingLeaderboardDiff((current) => (current === targetDiff ? null : current));
       }
@@ -207,7 +228,8 @@ export function SudokuGameView() {
         if (!response.ok) {
           const msg = await readApiErrorMessage(
             response,
-            'Không thể khởi tạo ván Sudoku mới. Vui lòng thử lại.',
+            messagesRef.current,
+            'games.sudoku.errorStartApi',
           );
           setBoardErrorMessage(msg);
           setBoardStatus('error');
@@ -217,7 +239,7 @@ export function SudokuGameView() {
         const payload = (await response.json()) as StartSudokuGameResult;
         const solved = solveUniqueSudoku(payload.puzzle);
         if (!solved) {
-          setBoardErrorMessage('Không thể chuẩn bị bảng số lúc này. Vui lòng tạo ván mới.');
+          setBoardErrorMessage(messagesRef.current.games.sudoku.errorPrepareBoard);
           setBoardStatus('error');
           return;
         }
@@ -236,7 +258,7 @@ export function SudokuGameView() {
         if (seq !== startRequestSeqRef.current) {
           return;
         }
-        setBoardErrorMessage('Mất kết nối tạm thời khi tạo ván chơi. Vui lòng thử lại.');
+        setBoardErrorMessage(messagesRef.current.games.sudoku.errorNetworkStart);
         setBoardStatus('error');
       }
     },
@@ -337,7 +359,8 @@ export function SudokuGameView() {
         if (!response.ok) {
           const msg = await readApiErrorMessage(
             response,
-            'Bạn đã giải xong bảng số nhưng chưa thể lưu kỉ lục lúc này.',
+            messagesRef.current,
+            'games.sudoku.errorSaveRecord',
           );
           setCompletionWarning(msg);
           setBoardStatus('won');
@@ -355,9 +378,7 @@ export function SudokuGameView() {
           fetchLeaderboardForDifficulty(params.activeDifficulty, { force: true }),
         ]);
       } catch {
-        setCompletionWarning(
-          'Bạn đã hoàn thành bảng số nhưng kết nối mạng bị gián đoạn khi lưu kỉ lục.',
-        );
+        setCompletionWarning(messagesRef.current.games.sudoku.errorSaveRecordNetwork);
         setBoardStatus('won');
       }
     },
@@ -407,7 +428,7 @@ export function SudokuGameView() {
         return;
       }
 
-      // Ô đề bài gốc không thể ghi đè.
+      // Given puzzle clue cells cannot be overwritten.
       if ((givenCells[selectedCell] ?? 0) !== 0) {
         return;
       }
@@ -415,9 +436,9 @@ export function SudokuGameView() {
       const currentVal = currentCells[selectedCell] ?? 0;
       const expectedDigit = solutionCells[selectedCell] ?? 0;
 
-      // Chế độ Ghi chú: chỉ bật/tắt số ứng viên nhỏ trong ô trống (hoặc xóa số điền sai trước khi ghi chú).
+      // Notes mode: toggle candidate pencil marks in an empty cell (or clear an incorrect entry before adding notes).
       if (notesMode) {
-        // Nếu ô đã điền đúng đáp án chính thức, không ghi đè thành ghi chú để tránh mất kết quả.
+        // Do not overwrite a cell that already has the correct final digit with pencil marks.
         if (currentVal !== 0 && currentVal === expectedDigit) {
           return;
         }
@@ -437,12 +458,12 @@ export function SudokuGameView() {
         return;
       }
 
-      // Chế độ Điền đáp án chính thức: bỏ qua nếu người chơi bấm lại đúng chữ số đang có trong ô.
+      // Normal entry mode: ignore if the player re-enters the exact digit already in the cell.
       if (currentVal === digit) {
         return;
       }
 
-      // Nếu ô đã điền đúng chữ số đáp án từ trước, khóa an toàn để tránh bấm nhầm bị tính lỗi oan.
+      // Lock cells that already contain the correct solution digit to prevent accidental mistake penalties.
       if (currentVal !== 0 && currentVal === expectedDigit) {
         return;
       }
@@ -470,7 +491,7 @@ export function SudokuGameView() {
         return;
       }
 
-      // Điền sai đáp án: xóa ghi chú của ô đó và tăng bộ đếm lỗi (tối đa 3 lỗi).
+      // Wrong digit entry: clear the cell's notes and increment the mistake counter (up to 3 mistakes).
       setNoteMasks((prev) => {
         if ((prev[selectedCell] ?? 0) === 0) {
           return prev;
@@ -502,7 +523,7 @@ export function SudokuGameView() {
     ],
   );
 
-  // Phím tắt bàn phím (1–9, Backspace/Delete, Mũi tên, N) — tự động nhường hoàn toàn khi người dùng đang gõ tin nhắn ở Cửa sổ chat nổi, ô tìm kiếm hoặc hộp thoại.
+  // Keyboard shortcuts (1-9, Backspace/Delete, Arrow keys, N) -- yield completely when typing in the floating chat widget, search bar, or dialogs.
   React.useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) {
@@ -539,7 +560,7 @@ export function SudokuGameView() {
         }
       }
 
-      // Nếu tiêu điểm đang nằm ở thành phần ngoài khu vực trang Sudoku (ví dụ: Cửa sổ Tin nhắn nổi hoặc Thanh tìm kiếm trên đỉnh), không bắt phím.
+      // Ignore keystrokes when focus is outside the Sudoku page container (e.g. floating messages widget or top search bar).
       if (
         activeEl &&
         activeEl !== document.body &&
@@ -644,14 +665,15 @@ export function SudokuGameView() {
 
   const selectedCellDigit =
     selectedCell !== null && !isPaused ? (currentCells[selectedCell] ?? 0) : 0;
-  const activeDifficultyMeta = SUDOKU_DIFFICULTY_META[difficulty];
+  const activeDifficultyLabel = messages.games.sudoku.difficulties[difficulty];
+  const leaderboardDifficultyLabel = messages.games.sudoku.difficulties[leaderboardTab];
   const currentDifficultyBest = personalRecords[difficulty]?.bestTimeSeconds ?? null;
   const activeLeaderboard = leaderboardsByDiff[leaderboardTab] ?? null;
   const isLeaderboardLoading = loadingLeaderboardDiff === leaderboardTab && !activeLeaderboard;
 
   return (
     <div ref={boardScopeRef} className="space-y-8 pb-12">
-      {/* Thanh điều hướng quay lại & Tiêu đề */}
+      {/* Back navigation & page header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1">
           <Link
@@ -659,21 +681,21 @@ export function SudokuGameView() {
             className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
-            <span>Trò chơi</span>
+            <span>{t('games.sudoku.backToGames')}</span>
           </Link>
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-[26px]">
-            Sudoku
+            {t('games.sudoku.title')}
           </h1>
         </div>
 
-        {/* Thanh chọn 6 độ khó */}
+        {/* 6-level difficulty selector bar */}
         <div
           role="group"
-          aria-label="Chọn độ khó Sudoku"
+          aria-label={t('games.sudoku.difficultySelectorAria')}
           className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-border/70 bg-card p-1.5 shadow-2xs"
         >
           {SUDOKU_DIFFICULTIES.map((diffKey) => {
-            const meta = SUDOKU_DIFFICULTY_META[diffKey];
+            const diffLabel = messages.games.sudoku.difficulties[diffKey];
             const isSelected = difficulty === diffKey;
             return (
               <button
@@ -689,28 +711,28 @@ export function SudokuGameView() {
                     : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                 )}
               >
-                {meta.labelVi}
+                {diffLabel}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Khu vực Bàn chơi 9x9 + Bảng điều khiển */}
+      {/* 9x9 board & control panel layout */}
       <section
-        aria-label="Bàn chơi Sudoku"
+        aria-label={t('games.sudoku.boardAria')}
         className="rounded-2xl border border-border/70 bg-card p-4 shadow-xs sm:p-6"
       >
-        {/* Dải thông số trạng thái ván chơi */}
+        {/* Game status strip */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3.5 text-sm">
           <div className="flex flex-wrap items-center gap-4 sm:gap-6">
             <div>
-              <span className="text-muted-foreground">Độ khó: </span>
-              <span className="font-semibold text-foreground">{activeDifficultyMeta.labelVi}</span>
+              <span className="text-muted-foreground">{t('games.sudoku.difficultyLabel')} </span>
+              <span className="font-semibold text-foreground">{activeDifficultyLabel}</span>
             </div>
 
             <div>
-              <span className="text-muted-foreground">Lỗi: </span>
+              <span className="text-muted-foreground">{t('games.sudoku.mistakesLabel')} </span>
               <span
                 className={cn(
                   'font-semibold tabular-nums',
@@ -722,7 +744,7 @@ export function SudokuGameView() {
             </div>
 
             <div className="hidden sm:block">
-              <span className="text-muted-foreground">Kỉ lục: </span>
+              <span className="text-muted-foreground">{t('games.sudoku.bestLabel')} </span>
               <span className="font-semibold tabular-nums text-foreground">
                 {currentDifficultyBest !== null
                   ? formatSudokuDurationClock(currentDifficultyBest)
@@ -733,7 +755,9 @@ export function SudokuGameView() {
 
           <div className="flex items-center gap-2">
             <span
-              aria-label={`Thời gian đã chơi ${formatSudokuDurationClock(elapsedSeconds)}`}
+              aria-label={t('games.sudoku.elapsedAria', {
+                time: formatSudokuDurationClock(elapsedSeconds),
+              })}
               className="min-w-[56px] text-right font-mono text-base font-semibold tabular-nums text-foreground"
             >
               {formatSudokuDurationClock(elapsedSeconds)}
@@ -742,7 +766,9 @@ export function SudokuGameView() {
               type="button"
               disabled={boardStatus !== 'playing'}
               onClick={() => setIsPaused((prev) => !prev)}
-              aria-label={isPaused ? 'Tiếp tục ván chơi' : 'Tạm dừng ván chơi'}
+              aria-label={
+                isPaused ? t('games.sudoku.resumeGameAria') : t('games.sudoku.pauseGameAria')
+              }
               className="inline-flex size-8 items-center justify-center rounded-full border border-border/80 bg-muted/40 text-foreground transition-colors hover:bg-muted disabled:opacity-40"
             >
               {isPaused ? (
@@ -755,12 +781,12 @@ export function SudokuGameView() {
         </div>
 
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,468px)_minmax(0,1fr)]">
-          {/* Lưới 9x9 chuẩn cổ điển (tham chiếu Ảnh 2, hỗ trợ đầy đủ cả Sáng & Tối) */}
+          {/* Classic 9x9 Sudoku grid (full light & dark theme support) */}
           <div className="mx-auto w-full max-w-[468px]">
             <div className="relative aspect-square w-full select-none overflow-hidden border-2 border-[#344861] bg-white shadow-xs dark:border-slate-500 dark:bg-slate-900">
               <div
                 role="grid"
-                aria-label="Lưới Sudoku 9 nhân 9"
+                aria-label={t('games.sudoku.gridAria')}
                 className="grid h-full w-full grid-cols-9 grid-rows-9"
               >
                 {Array.from({ length: SUDOKU_CELL_COUNT }, (_, idx) => {
@@ -794,9 +820,18 @@ export function SudokuGameView() {
                       type="button"
                       role="gridcell"
                       aria-selected={isSelected}
-                      aria-label={`Hàng ${row + 1} cột ${col + 1}${
-                        cellVal !== 0 ? `, giá trị ${cellVal}` : ', ô trống'
-                      }`}
+                      aria-label={
+                        cellVal !== 0
+                          ? t('games.sudoku.cellFilledAria', {
+                              row: row + 1,
+                              col: col + 1,
+                              value: cellVal,
+                            })
+                          : t('games.sudoku.cellEmptyAria', {
+                              row: row + 1,
+                              col: col + 1,
+                            })
+                      }
                       disabled={boardStatus === 'loading' || isPaused}
                       onClick={() => setSelectedCell(idx)}
                       className={cn(
@@ -867,7 +902,7 @@ export function SudokuGameView() {
                 })}
               </div>
 
-              {/* Lớp phủ Đang tải đề */}
+              {/* Puzzle loading overlay */}
               {boardStatus === 'loading' ? (
                 <div
                   role="status"
@@ -875,12 +910,12 @@ export function SudokuGameView() {
                 >
                   <Loader2 className="size-7 animate-spin text-primary" aria-hidden="true" />
                   <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-                    Đang tạo bảng Sudoku ({activeDifficultyMeta.labelVi})...
+                    {t('games.sudoku.loadingBoard', { difficulty: activeDifficultyLabel })}
                   </p>
                 </div>
               ) : null}
 
-              {/* Lớp phủ Lỗi tải đề */}
+              {/* Puzzle load error overlay */}
               {boardStatus === 'error' ? (
                 <div
                   role="alert"
@@ -888,38 +923,38 @@ export function SudokuGameView() {
                 >
                   <XCircle className="size-9 text-destructive" aria-hidden="true" />
                   <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                    {boardErrorMessage ?? 'Không thể khởi tạo bảng Sudoku.'}
+                    {boardErrorMessage ?? t('games.sudoku.errorInitBoard')}
                   </p>
                   <Button
                     type="button"
                     size="sm"
                     onClick={() => void startNewSudokuSession(difficulty)}
                   >
-                    Thử lại
+                    {t('common.actions.retry')}
                   </Button>
                 </div>
               ) : null}
 
-              {/* Lớp phủ Tạm dừng (ẩn toàn bộ chữ số chống gian lận thời gian) */}
+              {/* Pause overlay (hides all board digits to prevent timer cheating) */}
               {boardStatus === 'playing' && isPaused ? (
                 <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-white/95 p-6 text-center backdrop-blur-xs dark:bg-slate-950/95">
                   <Pause className="size-9 text-[#344861] dark:text-slate-300" aria-hidden="true" />
                   <div className="space-y-1">
                     <p className="text-base font-bold text-slate-900 dark:text-slate-100">
-                      Đang tạm dừng
+                      {t('games.sudoku.pausedTitle')}
                     </p>
                     <p className="text-xs text-slate-600 dark:text-slate-400">
-                      Bảng số tạm ẩn khi dừng đồng hồ để giữ công bằng cho kỉ lục.
+                      {t('games.sudoku.pausedDescription')}
                     </p>
                   </div>
                   <Button type="button" size="sm" onClick={() => setIsPaused(false)}>
                     <Play className="size-4 fill-current" aria-hidden="true" />
-                    <span>Tiếp tục chơi</span>
+                    <span>{t('games.sudoku.resumeButton')}</span>
                   </Button>
                 </div>
               ) : null}
 
-              {/* Lớp phủ Quá 3 lỗi (Game Over) */}
+              {/* Game Over overlay (3 mistakes reached) */}
               {boardStatus === 'lost' ? (
                 <div
                   role="alert"
@@ -928,11 +963,10 @@ export function SudokuGameView() {
                   <XCircle className="size-10 text-destructive" aria-hidden="true" />
                   <div className="space-y-1">
                     <p className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                      Đã quá 3 lỗi cho phép
+                      {t('games.sudoku.lostTitle')}
                     </p>
                     <p className="text-sm text-slate-600 dark:text-slate-400">
-                      Ván chơi ở mức {activeDifficultyMeta.labelVi} đã kết thúc. Hãy thử sức lại
-                      nhé!
+                      {t('games.sudoku.lostDescription', { difficulty: activeDifficultyLabel })}
                     </p>
                   </div>
                   <Button
@@ -941,12 +975,12 @@ export function SudokuGameView() {
                     className="mt-1"
                   >
                     <RotateCcw className="size-4" aria-hidden="true" />
-                    <span>Chơi ván mới</span>
+                    <span>{t('games.sudoku.newGameButton')}</span>
                   </Button>
                 </div>
               ) : null}
 
-              {/* Lớp phủ Chiến thắng & Kỉ lục */}
+              {/* Victory & personal record overlay */}
               {boardStatus === 'submitting' || boardStatus === 'won' ? (
                 <div
                   role="status"
@@ -956,7 +990,7 @@ export function SudokuGameView() {
                     <>
                       <Loader2 className="size-9 animate-spin text-primary" aria-hidden="true" />
                       <p className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                        Đang ghi nhận thành tích...
+                        {t('games.sudoku.submittingRecord')}
                       </p>
                     </>
                   ) : (
@@ -967,33 +1001,32 @@ export function SudokuGameView() {
                       />
                       <div className="space-y-1">
                         <p className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                          Hoàn thành xuất sắc!
+                          {t('games.sudoku.wonTitle')}
                         </p>
                         <p className="text-sm text-slate-600 dark:text-slate-400">
-                          Độ khó{' '}
-                          <span className="font-semibold text-slate-900 dark:text-slate-100">
-                            {activeDifficultyMeta.labelVi}
-                          </span>{' '}
-                          · Thời gian{' '}
-                          <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-                            {formatSudokuDurationClock(
+                          {t('games.sudoku.wonSummary', {
+                            difficulty: activeDifficultyLabel,
+                            time: formatSudokuDurationClock(
                               victorySummary?.elapsedSeconds ?? elapsedSeconds,
-                            )}
-                          </span>{' '}
-                          · Lỗi {mistakes}/{MAX_SUDOKU_MISTAKES}
+                            ),
+                            mistakes,
+                            maxMistakes: MAX_SUDOKU_MISTAKES,
+                          })}
                         </p>
                       </div>
 
                       {victorySummary?.isNewPersonalBest ? (
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
                           <Flame className="size-3.5" aria-hidden="true" />
-                          <span>Kỉ lục cá nhân mới!</span>
+                          <span>{t('games.sudoku.newPersonalBest')}</span>
                         </span>
                       ) : null}
 
                       {victorySummary?.rank ? (
                         <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                          Hạng hiện tại ở bảng {activeDifficultyMeta.labelVi}:{' '}
+                          {t('games.sudoku.currentRankPrefix', {
+                            difficulty: activeDifficultyLabel,
+                          })}{' '}
                           <span className="font-bold text-slate-900 dark:text-slate-100">
                             #{victorySummary.rank}
                           </span>
@@ -1012,7 +1045,7 @@ export function SudokuGameView() {
                         className="mt-1"
                       >
                         <Play className="size-4 fill-current" aria-hidden="true" />
-                        <span>Chơi ván mới</span>
+                        <span>{t('games.sudoku.newGameButton')}</span>
                       </Button>
                     </>
                   )}
@@ -1021,9 +1054,9 @@ export function SudokuGameView() {
             </div>
           </div>
 
-          {/* Cột công cụ điều khiển: Tẩy/Xóa, Ghi chú (Bật/Tắt), Ván mới & Bàn phím số 1–9 */}
+          {/* Control column: Erase, Notes toggle, New Game & 1-9 number pad */}
           <div className="mx-auto flex w-full max-w-[468px] flex-col gap-4 lg:max-w-none">
-            {/* Hàng nút công cụ (Không có Hoàn tác & không có Gợi ý theo đúng yêu cầu) */}
+            {/* Action toolbar row (intentionally omits Undo and Hint by design) */}
             <div className="grid grid-cols-3 gap-2.5">
               <button
                 type="button"
@@ -1032,7 +1065,7 @@ export function SudokuGameView() {
                 className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-border/80 bg-muted/30 px-3 py-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:opacity-45 sm:text-sm"
               >
                 <Eraser className="size-5 text-foreground/85" aria-hidden="true" />
-                <span>Xóa</span>
+                <span>{t('games.sudoku.controlErase')}</span>
               </button>
 
               <button
@@ -1055,10 +1088,10 @@ export function SudokuGameView() {
                       : 'bg-muted-foreground/20 text-muted-foreground',
                   )}
                 >
-                  {notesMode ? 'BẬT' : 'TẮT'}
+                  {notesMode ? t('games.sudoku.notesOn') : t('games.sudoku.notesOff')}
                 </span>
                 <Pencil className="size-5" aria-hidden="true" />
-                <span>Ghi chú</span>
+                <span>{t('games.sudoku.controlNotes')}</span>
               </button>
 
               <button
@@ -1068,14 +1101,14 @@ export function SudokuGameView() {
                 className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-border/80 bg-muted/30 px-3 py-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:opacity-45 sm:text-sm"
               >
                 <RotateCcw className="size-5 text-foreground/85" aria-hidden="true" />
-                <span>Ván mới</span>
+                <span>{t('games.sudoku.controlNewGame')}</span>
               </button>
             </div>
 
-            {/* Bàn phím số 1–9 (hiển thị trên 1 hàng ở mobile nhỏ gọn hoặc lưới 3x3 lớn trên màn hình rộng) */}
+            {/* 1-9 number pad (compact single row on mobile, large 3x3 grid on desktop) */}
             <div
               role="group"
-              aria-label="Bàn phím chọn số từ 1 đến 9"
+              aria-label={t('games.sudoku.numpadAria')}
               className="grid grid-cols-9 gap-1.5 sm:grid-cols-3 sm:gap-2.5"
             >
               {DIGIT_LIST.map((digit) => {
@@ -1088,7 +1121,9 @@ export function SudokuGameView() {
                     disabled={boardStatus !== 'playing' || isPaused || isExhausted}
                     onClick={() => handleDigitInput(digit)}
                     aria-label={
-                      notesMode ? `Ghi chú số ${digit}` : `Điền số ${digit} (còn ${remaining} ô)`
+                      notesMode
+                        ? t('games.sudoku.numpadNoteAria', { digit })
+                        : t('games.sudoku.numpadFillAria', { digit, remaining })
                     }
                     className={cn(
                       'flex flex-col items-center justify-center rounded-xl border py-2.5 transition-colors sm:rounded-2xl sm:py-3.5',
@@ -1108,27 +1143,30 @@ export function SudokuGameView() {
             </div>
 
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Mẹo nhanh: Dùng phím <kbd className="rounded border px-1 py-0.5 text-[11px]">1–9</kbd>{' '}
-              để điền số, <kbd className="rounded border px-1 py-0.5 text-[11px]">N</kbd> để bật/tắt{' '}
-              Ghi chú, phím mũi tên để di chuyển ô và{' '}
-              <kbd className="rounded border px-1 py-0.5 text-[11px]">Backspace</kbd> để xóa.
+              {t('games.sudoku.quickTipPrefix')}{' '}
+              <kbd className="rounded border px-1 py-0.5 text-[11px]">1–9</kbd>{' '}
+              {t('games.sudoku.quickTipNumbers')}{' '}
+              <kbd className="rounded border px-1 py-0.5 text-[11px]">N</kbd>{' '}
+              {t('games.sudoku.quickTipNotes')}{' '}
+              <kbd className="rounded border px-1 py-0.5 text-[11px]">Backspace</kbd>{' '}
+              {t('games.sudoku.quickTipErase')}
             </p>
           </div>
         </div>
       </section>
 
-      {/* Kỉ lục cá nhân của người dùng theo đủ 6 độ khó */}
+      {/* Personal best records across all 6 difficulty levels */}
       <section aria-labelledby="sudoku-personal-records-heading" className="space-y-3.5">
         <div className="flex items-center gap-2">
           <Award className="size-5 text-primary" aria-hidden="true" />
           <h2 id="sudoku-personal-records-heading" className="text-lg font-bold text-foreground">
-            Kỉ lục của bạn
+            {t('games.sudoku.recordsHeading')}
           </h2>
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {SUDOKU_DIFFICULTIES.map((diffKey) => {
-            const meta = SUDOKU_DIFFICULTY_META[diffKey];
+            const diffLabel = messages.games.sudoku.difficulties[diffKey];
             const rec = personalRecords[diffKey];
             const hasBest = rec?.bestTimeSeconds !== null && rec?.bestTimeSeconds !== undefined;
             const isCurrentDiff = difficulty === diffKey;
@@ -1141,7 +1179,7 @@ export function SudokuGameView() {
                   isCurrentDiff ? 'border-primary/50 ring-1 ring-primary/20' : 'border-border/70',
                 )}
               >
-                <span className="text-xs font-semibold text-muted-foreground">{meta.labelVi}</span>
+                <span className="text-xs font-semibold text-muted-foreground">{diffLabel}</span>
                 <div className="mt-2">
                   {loadingRecords ? (
                     <span className="inline-block h-6 w-14 animate-pulse rounded bg-muted" />
@@ -1152,11 +1190,17 @@ export function SudokuGameView() {
                         hasBest ? 'text-foreground' : 'text-muted-foreground/60',
                       )}
                     >
-                      {hasBest ? formatSudokuDurationClock(rec.bestTimeSeconds!) : 'Chưa có'}
+                      {hasBest
+                        ? formatSudokuDurationClock(rec.bestTimeSeconds!)
+                        : t('games.sudoku.recordsNone')}
                     </p>
                   )}
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    {rec?.gamesWon ?? 0} ván thắng
+                    {tCount(
+                      'games.sudoku.gamesWonOne',
+                      'games.sudoku.gamesWonOther',
+                      rec?.gamesWon ?? 0,
+                    )}
                   </p>
                 </div>
               </div>
@@ -1165,7 +1209,7 @@ export function SudokuGameView() {
         </div>
       </section>
 
-      {/* Bảng xếp hạng kỉ lục tất cả người dùng theo 6 độ khó (6 bảng riêng) */}
+      {/* Global leaderboards across all 6 difficulty levels (6 separate boards) */}
       <section
         aria-labelledby="sudoku-global-leaderboard-heading"
         className="rounded-2xl border border-border/70 bg-card p-4 shadow-xs sm:p-6"
@@ -1178,22 +1222,22 @@ export function SudokuGameView() {
                 id="sudoku-global-leaderboard-heading"
                 className="text-lg font-bold text-foreground"
               >
-                Bảng xếp hạng kỉ lục
+                {t('games.sudoku.leaderboardHeading')}
               </h2>
               <p className="text-xs text-muted-foreground">
-                Xếp hạng thời gian hoàn thành nhanh nhất theo từng cấp độ khó riêng biệt.
+                {t('games.sudoku.leaderboardSubtitle')}
               </p>
             </div>
           </div>
 
-          {/* 6 Tab chuyển đổi giữa 6 Bảng xếp hạng riêng */}
+          {/* Tabs switching across the 6 difficulty leaderboards */}
           <div
             role="tablist"
-            aria-label="Chọn bảng xếp hạng theo độ khó"
+            aria-label={t('games.sudoku.leaderboardTabsAria')}
             className="flex flex-wrap items-center gap-1 rounded-xl bg-muted/50 p-1"
           >
             {SUDOKU_DIFFICULTIES.map((diffKey) => {
-              const meta = SUDOKU_DIFFICULTY_META[diffKey];
+              const diffLabel = messages.games.sudoku.difficulties[diffKey];
               const isTabActive = leaderboardTab === diffKey;
               return (
                 <button
@@ -1209,25 +1253,28 @@ export function SudokuGameView() {
                       : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
-                  {meta.labelVi}
+                  {diffLabel}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Tóm tắt thứ hạng cá nhân ở bảng đang xem */}
+        {/* Current user's rank summary on the active leaderboard */}
         {activeLeaderboard && activeLeaderboard.myRank !== null ? (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2.5 text-xs sm:text-sm">
             <span className="font-medium text-foreground">
-              Thứ hạng của bạn ở bảng{' '}
-              <strong>{SUDOKU_DIFFICULTY_META[leaderboardTab].labelVi}</strong>:{' '}
+              {t('games.sudoku.myRankPrefix', { difficulty: leaderboardDifficultyLabel })}{' '}
               <strong className="text-primary">#{activeLeaderboard.myRank}</strong>
             </span>
             {activeLeaderboard.myBestTimeSeconds !== null ? (
               <span className="font-mono font-semibold tabular-nums text-foreground">
                 {formatSudokuDurationClock(activeLeaderboard.myBestTimeSeconds)} ·{' '}
-                {activeLeaderboard.myGamesWon} ván thắng
+                {tCount(
+                  'games.sudoku.gamesWonOne',
+                  'games.sudoku.gamesWonOther',
+                  activeLeaderboard.myGamesWon,
+                )}
               </span>
             ) : null}
           </div>
@@ -1241,7 +1288,7 @@ export function SudokuGameView() {
             >
               <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
               <span>
-                Đang tải bảng xếp hạng {SUDOKU_DIFFICULTY_META[leaderboardTab].labelVi}...
+                {t('games.sudoku.leaderboardLoading', { difficulty: leaderboardDifficultyLabel })}
               </span>
             </div>
           ) : leaderboardError && !activeLeaderboard ? (
@@ -1254,14 +1301,13 @@ export function SudokuGameView() {
                 onClick={() => void fetchLeaderboardForDifficulty(leaderboardTab, { force: true })}
                 className="mt-3"
               >
-                Thử lại
+                {t('common.actions.retry')}
               </Button>
             </div>
           ) : !activeLeaderboard || activeLeaderboard.items.length === 0 ? (
             <div className="py-12 text-center">
               <p className="text-sm font-medium text-muted-foreground">
-                Chưa có người chơi nào ghi kỉ lục ở bảng{' '}
-                {SUDOKU_DIFFICULTY_META[leaderboardTab].labelVi}. Hãy là người đầu tiên chinh phục!
+                {t('games.sudoku.leaderboardEmpty', { difficulty: leaderboardDifficultyLabel })}
               </p>
             </div>
           ) : (
@@ -1310,7 +1356,7 @@ export function SudokuGameView() {
                             </span>
                             {entry.user.isCurrentUser ? (
                               <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">
-                                Bạn
+                                {t('common.you')}
                               </span>
                             ) : null}
                           </div>
@@ -1326,7 +1372,11 @@ export function SudokuGameView() {
                         {formatSudokuDurationClock(entry.bestTimeSeconds)}
                       </p>
                       <p className="text-[11px] text-muted-foreground">
-                        {entry.gamesWon} ván thắng
+                        {tCount(
+                          'games.sudoku.gamesWonOne',
+                          'games.sudoku.gamesWonOther',
+                          entry.gamesWon,
+                        )}
                       </p>
                     </div>
                   </div>
@@ -1337,19 +1387,19 @@ export function SudokuGameView() {
         </div>
       </section>
 
-      {/* Hộp thoại xác nhận khi đổi độ khó hoặc tạo ván mới lúc đang chơi dở */}
+      {/* Confirmation dialog when changing difficulty or starting a new game mid-session */}
       <ConfirmDialog
         open={pendingRestartIntent !== null}
-        title="Bắt đầu ván Sudoku mới?"
+        title={t('games.sudoku.confirmRestartTitle')}
         description={
           pendingRestartIntent?.kind === 'change_difficulty'
-            ? `Tiến trình ván hiện tại sẽ bị hủy để chuyển sang mức ${
-                SUDOKU_DIFFICULTY_META[pendingRestartIntent.difficulty].labelVi
-              }.`
-            : 'Tiến trình ván hiện tại sẽ bị hủy để tạo một bảng số mới.'
+            ? t('games.sudoku.confirmRestartChangeDifficulty', {
+                difficulty: messages.games.sudoku.difficulties[pendingRestartIntent.difficulty],
+              })
+            : t('games.sudoku.confirmRestartNewGame')
         }
-        confirmLabel="Bắt đầu ván mới"
-        cancelLabel="Tiếp tục chơi"
+        confirmLabel={t('games.sudoku.confirmRestartButton')}
+        cancelLabel={t('games.sudoku.confirmRestartCancel')}
         onClose={() => setPendingRestartIntent(null)}
         onConfirm={confirmPendingRestart}
       />

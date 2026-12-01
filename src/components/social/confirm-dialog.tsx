@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Loader2, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { useT } from '@/lib/i18n/locale-context';
 
 export interface ConfirmDialogProps {
   readonly open: boolean;
@@ -24,7 +25,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
-  cancelLabel = 'Hủy',
+  cancelLabel,
   destructive = false,
   loading = false,
   errorMessage = null,
@@ -32,7 +33,9 @@ export function ConfirmDialog({
   onClose,
   onConfirm,
 }: ConfirmDialogProps) {
+  const t = useT();
   const titleId = React.useId();
+  const resolvedCancelLabel = cancelLabel ?? t('common.actions.cancel');
 
   React.useEffect(() => {
     if (!open) {
@@ -75,7 +78,7 @@ export function ConfirmDialog({
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="Đóng hộp thoại"
+            aria-label={t('common.actions.closeDialog')}
             disabled={loading}
             onClick={onClose}
             className="size-8 shrink-0 rounded-full"
@@ -94,7 +97,7 @@ export function ConfirmDialog({
 
         <div className="mt-5 flex items-center justify-end gap-2.5 border-t bg-muted/20 px-5 py-3.5">
           <Button type="button" variant="outline" size="sm" disabled={loading} onClick={onClose}>
-            {cancelLabel}
+            {resolvedCancelLabel}
           </Button>
           <Button
             type="button"
@@ -106,7 +109,7 @@ export function ConfirmDialog({
             {loading ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                <span>Đang xử lý...</span>
+                <span>{t('common.actions.processing')}</span>
               </>
             ) : (
               <span>{confirmLabel}</span>

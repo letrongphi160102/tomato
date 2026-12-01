@@ -59,8 +59,8 @@ const HTML_ESCAPE_MAP: Readonly<Record<string, string>> = Object.freeze({
 });
 
 /**
- * Escape mọi dữ liệu đầu vào người dùng trước khi nhúng vào HTML email
- * để ngăn chặn HTML Injection và giả mạo liên kết/giao diện trong hộp thư.
+ * Escapes all user-supplied input before interpolating into HTML email templates
+ * to prevent HTML injection and link/UI spoofing in email clients.
  */
 export function escapeHtml(raw: string): string {
   return raw.replace(/[&<>"']/g, (char) => HTML_ESCAPE_MAP[char] ?? char);
@@ -143,12 +143,12 @@ function wrapEmailLayout(title: string, bodyHtml: string): string {
 }
 
 /**
- * Mẫu email gửi mã OTP 6 chữ số xác minh quyền sở hữu email khi đăng ký tài khoản.
+ * Email template delivering a 6-digit OTP to verify email ownership during sign-up.
  */
 export function buildVerificationOtpEmail(data: VerificationOtpEmailData): RenderedEmailTemplate {
   const safeName = escapeHtml(data.displayName);
   const safeOtp = escapeHtml(data.otpCode);
-  // Không đưa mã OTP nhạy cảm vào dòng Subject để tránh lưu trong log MTA/Brevo và lộ trên màn hình khóa.
+  // Keep sensitive OTP codes out of the Subject line to avoid MTA/Brevo logs and lock-screen previews.
   const subject = '[TOMATO] Mã xác minh email tài khoản của bạn';
 
   const bodyHtml = `
@@ -190,8 +190,8 @@ export function buildVerificationOtpEmail(data: VerificationOtpEmailData): Rende
 }
 
 /**
- * Mẫu email nhắc nhở gửi riêng cho chủ tài khoản đã tồn tại khi có người cố đăng ký trùng email,
- * nhằm duy trì phản hồi trung tính chống dò tìm tài khoản (Account Enumeration).
+ * Out-of-band reminder email sent to an existing account holder when someone attempts to sign up
+ * with their email, preserving a uniform HTTP response against account enumeration.
  */
 export function buildDuplicateRegistrationEmail(
   data: DuplicateRegistrationEmailData,
@@ -245,7 +245,7 @@ export function buildDuplicateRegistrationEmail(
 }
 
 /**
- * Mẫu email gửi liên kết đặt lại mật khẩu dùng một lần (hiệu lực 15 phút).
+ * Email template delivering a single-use password reset link (15-minute TTL).
  */
 export function buildPasswordResetLinkEmail(
   data: PasswordResetLinkEmailData,
@@ -302,7 +302,7 @@ export function buildPasswordResetLinkEmail(
 }
 
 /**
- * Mẫu email cảnh báo bảo mật gửi ngay sau khi mật khẩu được đặt lại thành công (kèm thời gian, IP, thiết bị).
+ * Security alert email sent immediately after a successful password reset (includes timestamp, IP, and device).
  */
 export function buildPasswordResetAlertEmail(
   data: PasswordSecurityAlertEmailData,
@@ -367,14 +367,14 @@ export function buildPasswordResetAlertEmail(
 }
 
 /**
- * Mẫu email gửi mã OTP 6 chữ số xác nhận thao tác đổi mật khẩu khi đã đăng nhập (hiệu lực 10 phút).
+ * Email template delivering a 6-digit OTP to confirm an authenticated password change (10-minute TTL).
  */
 export function buildPasswordChangeOtpEmail(
   data: PasswordChangeOtpEmailData,
 ): RenderedEmailTemplate {
   const safeName = escapeHtml(data.displayName);
   const safeOtp = escapeHtml(data.otpCode);
-  // Không đưa mã OTP nhạy cảm vào dòng Subject để tránh lộ trên màn hình khóa / thông báo đẩy.
+  // Keep sensitive OTP codes out of the Subject line to prevent exposure in lock-screen/push previews.
   const subject = '[TOMATO] Mã xác nhận đổi mật khẩu tài khoản của bạn';
 
   const bodyHtml = `
@@ -416,7 +416,7 @@ export function buildPasswordChangeOtpEmail(
 }
 
 /**
- * Mẫu email thông báo bảo mật sau khi người dùng đổi mật khẩu thành công (kèm thời gian, IP, thiết bị).
+ * Security notification email sent after an authenticated password change succeeds (includes timestamp, IP, and device).
  */
 export function buildPasswordChangedAlertEmail(
   data: PasswordSecurityAlertEmailData,
@@ -483,8 +483,8 @@ export function buildPasswordChangedAlertEmail(
 }
 
 /**
- * Mẫu email cảnh báo bảo mật khi tài khoản bị tự động tạm khóa do chạm ngưỡng 50 lần
- * đăng nhập sai liên tiếp (Mục 4.2), kèm thời gian, IP, thiết bị và hướng dẫn mở khóa qua Quên mật khẩu.
+ * Security alert email sent when an account is automatically locked after 50 consecutive failed login attempts
+ * (Section 4.2), including timestamp, IP, device info, and instructions to unlock via password reset.
  */
 export function buildAccountLockedAlertEmail(
   data: AccountLockedAlertEmailData,
@@ -557,12 +557,12 @@ export function buildAccountLockedAlertEmail(
 }
 
 /**
- * Mẫu email gửi mã xác nhận 6 chữ số khi người dùng yêu cầu đặt lại mã PIN tin nhắn (Quên mã PIN).
+ * Email template delivering a 6-digit verification code when a user requests a message PIN reset (forgot PIN).
  */
 export function buildE2eePinResetOtpEmail(data: E2eePinResetOtpEmailData): RenderedEmailTemplate {
   const safeName = escapeHtml(data.displayName);
   const safeOtp = escapeHtml(data.otpCode);
-  // Tuyệt đối không đưa mã xác nhận vào dòng Subject để tránh lộ trên màn hình khóa / log MTA.
+  // Never include the verification code in the Subject line to avoid exposure in lock-screen previews or MTA logs.
   const subject = '[TOMATO] Mã xác nhận đặt lại mã PIN tin nhắn';
 
   const bodyHtml = `

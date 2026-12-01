@@ -9,7 +9,7 @@ import {
 
 describe('AuditLogService & Metadata Sanitization', () => {
   it('loại bỏ hoàn toàn mọi trường nhạy cảm (password, otp, token, cookie, secret...) ở mọi tầng lồng nhau', () => {
-    // Tạo chuỗi JWT giả lập ở runtime để không lưu literal dạng JWT thật dễ kích hoạt nhầm rule `jwt` của Gitleaks.
+    // Build a synthetic JWT string at runtime to avoid storing a JWT-like literal that could falsely trigger Gitleaks' `jwt` rule.
     const syntheticJwtHeader = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString(
       'base64url',
     );

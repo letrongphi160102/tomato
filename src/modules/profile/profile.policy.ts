@@ -45,9 +45,9 @@ function isActiveTargetUser(
 }
 
 /**
- * Tầng Policy ReBAC tập trung cho phân hệ Hồ sơ (Deny-by-default, fail-closed):
- * - Mọi hành động đọc/ghi đều phải đi qua hàm này.
- * - Khi có `relationship` (M7), ủy quyền trực tiếp sang `social.policy.ts` để cưỡng chế chặn 2 chiều.
+ * Centralized ReBAC Policy layer for the Profile module (deny-by-default, fail-closed):
+ * - Every read/write action must pass through this function.
+ * - When `relationship` (M7) is provided, delegates directly to `social.policy.ts` to enforce bidirectional blocks.
  */
 export function authorizeProfileAction(
   actor: AuthenticatedPrincipal | null | undefined,
@@ -91,8 +91,8 @@ export function authorizeProfileAction(
 }
 
 /**
- * Cưỡng chế quyền đọc hồ sơ: trả `404 Not Found` đồng nhất khi đối tượng không tồn tại,
- * không ở trạng thái hoạt động, bị chặn 2 chiều hoặc bị từ chối quyền truy cập (chống dò tài khoản / IDOR).
+ * Enforces profile read authorization: returns a uniform `404 Not Found` when the target does not exist,
+ * is inactive, is bidirectionally blocked, or access is denied (prevents account enumeration / IDOR).
  */
 export function assertCanReadProfile(
   actor: AuthenticatedPrincipal | null | undefined,

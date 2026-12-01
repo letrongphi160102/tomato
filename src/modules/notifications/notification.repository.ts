@@ -73,7 +73,7 @@ export class NotificationRepository {
   }
 
   /**
-   * Chèn hoặc cập nhật chống trùng lặp thông báo chưa đọc nhờ partial unique index
+   * Upserts and deduplicates unread notifications backed by the partial unique index
    * `uq_notifications_recipient_dedupe_unread (recipient_id, dedupe_key) WHERE read_at IS NULL`.
    */
   async upsertUnreadNotification(
@@ -111,8 +111,8 @@ export class NotificationRepository {
   }
 
   /**
-   * Chèn hoặc cập nhật chống trùng lặp nhiều thông báo chưa đọc trong 1 câu SQL duy nhất
-   * (phục vụ duyệt hàng loạt lời mời theo dõi khi chuyển tài khoản Riêng tư -> Công khai).
+   * Batch-upserts and deduplicates unread notifications in a single SQL statement
+   * (used when auto-approving pending follow requests upon switching Private -> Public).
    */
   async upsertUnreadNotificationsBatch(
     items: readonly UpsertNotificationParams[],
@@ -122,7 +122,7 @@ export class NotificationRepository {
       return [];
     }
 
-    // Khử trùng theo (recipient_id, dedupe_key) để PostgreSQL ON CONFLICT DO UPDATE không chạm cùng 1 dòng 2 lần.
+    // Deduplicate inputs by (recipient_id, dedupe_key) so PostgreSQL ON CONFLICT DO UPDATE never touches the same target row twice.
     const dedupedByKey = new Map<string, UpsertNotificationParams>();
     for (const item of items) {
       dedupedByKey.set(`${item.recipientId}|${item.dedupeKey}`, item);
@@ -181,7 +181,7 @@ export class NotificationRepository {
   }
 
   /**
-   * Xóa sạch toàn bộ thông báo hai chiều giữa A và B khi phát sinh sự kiện chặn.
+   * Purges all bidirectional notifications between A and B when a block occurs.
    */
   async deleteAllBetweenUsers(
     userAId: string,
@@ -221,7 +221,7 @@ export class NotificationRepository {
       eq(notifications.recipientId, params.recipientUserId),
       eq(users.status, 'active'),
       isNull(users.deletedAt),
-      // Phòng thủ chiều sâu: luôn ẩn thông báo từ tài khoản có quan hệ chặn hai chiều.
+      // Defense in depth: always exclude notifications involving accounts with a bidirectional block.
       sql`NOT EXISTS (
         SELECT 1 FROM ${blocks} b
         WHERE (b.blocker_id = ${params.recipientUserId} AND b.blocked_id = ${users.id})
@@ -314,8 +314,8 @@ export class NotificationRepository {
   }
 
   /**
-   * Đếm số lượng thông báo chưa đọc theo lô cho nhiều `recipientUserIds` khác nhau
-   * bằng 1 truy vấn `GROUP BY recipient_id` duy nhất (ngoài transaction `FOR UPDATE`).
+   * Batch-counts unread notifications across multiple `recipientUserIds`
+   * in a single `GROUP BY recipient_id` query (outside `FOR UPDATE` transactions).
    */
   async countUnreadForRecipients(
     recipientUserIds: readonly string[],
@@ -388,8 +388,8 @@ export class NotificationRepository {
   }
 
   /**
-   * Xóa cứng đúng 1 thông báo thuộc chính `recipientUserId` theo cặp `(public_id, recipient_id)`.
-   * Tuyệt đối không tác động tới bảng `follows` hay `blocks`.
+   * Hard-deletes a single notification owned by `recipientUserId` matching `(public_id, recipient_id)`.
+   * Never mutates `follows` or `blocks`.
    */
   async deleteOneForRecipient(
     recipientUserId: string,

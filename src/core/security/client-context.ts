@@ -3,19 +3,19 @@ import 'server-only';
 import { normalizeIpAddress } from '@/core/security/audit-log.service';
 
 export interface RequestClientContext {
-  /** IP hợp lệ cho cột PostgreSQL INET (null nếu không trích xuất được IP chuẩn). */
+  /** Validated IP address for PostgreSQL INET columns (null if no valid IP could be extracted). */
   readonly ipAddress: string | null;
-  /** Khóa định danh IP an toàn cho Rate Limiter (không bao giờ rỗng). */
+  /** Safe IP identifier key for the Rate Limiter (never empty). */
   readonly rateLimitIpKey: string;
   readonly userAgent: string | null;
 }
 
 /**
- * Trích xuất ngữ cảnh client từ HTTP headers chuẩn hóa trên cả Vercel và môi trường local.
- * Ưu tiên các header do hạ tầng reverse proxy đích ghi đè (`x-vercel-forwarded-for`, `x-real-ip`,
- * `x-forwarded-for`) TRƯỚC `cf-connecting-ip` để chặn lỗ hổng giả mạo header `CF-Connecting-IP`
- * nhằm vượt Rate Limit khi deploy trực tiếp lên Vercel (không đi qua Cloudflare Reverse Proxy).
- * Luôn kiểm tra bằng `normalizeIpAddress` để tránh ký tự lạ vào cột INET hoặc khóa Redis.
+ * Extracts normalized client context from HTTP headers across both Vercel and local environments.
+ * Prioritizes headers overwritten by the target reverse proxy (`x-vercel-forwarded-for`, `x-real-ip`,
+ * `x-forwarded-for`) BEFORE `cf-connecting-ip` to prevent `CF-Connecting-IP` header spoofing
+ * from bypassing rate limits when deployed directly on Vercel (without Cloudflare Reverse Proxy).
+ * Always validates via `normalizeIpAddress` to keep malformed characters out of INET columns and Redis keys.
  */
 export function extractRequestClientContext(request: Request): RequestClientContext {
   const candidates = [

@@ -9,26 +9,33 @@ import { AlertCircle, CheckCircle2, Clock, Loader2, LogIn, ShieldAlert } from 'l
 import { PasswordInput } from '@/components/auth/password-input';
 import { savePendingVerificationHint } from '@/components/auth/pending-verification-storage';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { markAccessTokenFresh } from '@/lib/auth-client';
+import { translateApiError, translateFieldDetails, translateValidationMessage } from '@/lib/i18n';
+import { useI18n, useT } from '@/lib/i18n/locale-context';
+import { loginInputSchema } from '@/modules/auth/auth.schemas';
+
+function SecurityCheckPlaceholder() {
+  const t = useT();
+  return (
+    <div
+      aria-hidden="true"
+      className="flex min-h-[65px] items-center justify-center rounded-md border border-dashed border-border/70 bg-muted/20 p-2 text-xs text-muted-foreground"
+    >
+      {t('auth.securityCheck.loading')}
+    </div>
+  );
+}
 
 const TurnstileWidget = dynamic(
   () => import('@/components/auth/turnstile-widget').then((m) => m.TurnstileWidget),
   {
     ssr: false,
-    loading: () => (
-      <div
-        aria-hidden="true"
-        className="flex min-h-[65px] items-center justify-center rounded-md border border-dashed border-border/70 bg-muted/20 p-2 text-xs text-muted-foreground"
-      >
-        Đang tải bước xác nhận bảo mật...
-      </div>
-    ),
+    loading: () => <SecurityCheckPlaceholder />,
   },
 );
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { markAccessTokenFresh } from '@/lib/auth-client';
-import { loginInputSchema } from '@/modules/auth/auth.schemas';
 
 interface ApiErrorPayload {
   readonly error?: {
@@ -37,17 +44,6 @@ interface ApiErrorPayload {
     readonly requireCaptcha?: boolean;
     readonly details?: readonly { readonly field?: string; readonly message: string }[];
   };
-}
-
-interface LoginSuccessPayload {
-  readonly user: {
-    readonly public_id: string;
-    readonly username: string;
-    readonly fullName: string;
-    readonly gender: string;
-    readonly status: string;
-  };
-  readonly message: string;
 }
 
 type FormStatus = 'idle' | 'loading' | 'success' | 'error' | 'rate_limited';
@@ -61,6 +57,7 @@ export interface LoginFormProps {
 
 export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormProps) {
   const router = useRouter();
+  const { messages, t, tCount } = useI18n();
 
   const [email, setEmail] = React.useState('');
   const [password, setPassword] = React.useState('');
@@ -121,22 +118,21 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
       for (const issue of clientParsed.error.issues) {
         const key = issue.path[0] as keyof FieldErrors | undefined;
         if (key && !nextErrors[key]) {
-          nextErrors[key] = issue.message;
+          nextErrors[key] = translateValidationMessage(issue.message, messages);
         }
       }
       setFieldErrors(nextErrors);
       setStatus('error');
-      setBannerMessage('Vui lòng nhập đầy đủ địa chỉ email và mật khẩu.');
+      setBannerMessage(t('auth.login.clientMissingCredentials'));
       return;
     }
 
     if (requireCaptcha && !captchaToken.trim()) {
-      setFieldErrors({
-        captchaToken: 'Vui lòng hoàn tất xác nhận bảo mật trước khi tiếp tục.',
-      });
+      const notice = t('auth.login.captchaRequiredNotice');
+      setFieldErrors({ captchaToken: notice });
       setStatus('error');
       setErrorCode('CAPTCHA_REQUIRED');
-      setBannerMessage('Vui lòng hoàn tất xác nhận bảo mật trước khi tiếp tục.');
+      setBannerMessage(notice);
       return;
     }
 
@@ -157,10 +153,10 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
       });
 
       if (response.ok) {
-        const data = (await response.json()) as LoginSuccessPayload;
+        await response.json().catch(() => null);
         markAccessTokenFresh();
         setStatus('success');
-        setBannerMessage(data.message);
+        setBannerMessage(t('auth.login.successTitle'));
         router.replace(nextPath);
         router.refresh();
         return;
@@ -168,8 +164,6 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
 
       const errorBody = (await response.json().catch(() => ({}))) as ApiErrorPayload;
       const serverCode = errorBody.error?.code ?? null;
-      const serverMessage =
-        errorBody.error?.message ?? 'Đăng nhập không thành công. Vui lòng thử lại.';
       const serverRequiresCaptcha =
         errorBody.error?.requireCaptcha === true ||
         serverCode === 'CAPTCHA_REQUIRED' ||
@@ -178,7 +172,6 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
       if (serverRequiresCaptcha) {
         setRequireCaptcha(true);
       }
-      // Token Turnstile chỉ dùng được một lần: tự động làm mới widget sau mỗi lần submit lỗi.
       if (requireCaptcha || serverRequiresCaptcha) {
         setTurnstileResetSignal((prev) => prev + 1);
       }
@@ -190,44 +183,59 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
         setRetryAfterSeconds(waitSeconds);
         setStatus('rate_limited');
         setErrorCode('RATE_LIMITED');
-        setBannerMessage(serverMessage);
+        setBannerMessage(
+          translateApiError(
+            {
+              code: 'RATE_LIMITED',
+              message: errorBody.error?.message,
+              retryAfterSeconds: waitSeconds,
+            },
+            messages,
+          ),
+        );
         return;
       }
 
-      // Nếu tài khoản chưa xác minh email, lưu email tạm vào sessionStorage và chuyển thẳng sang trang nhập OTP.
+      // If the account email is unverified, stash the email in sessionStorage and redirect straight to the OTP page.
       if (serverCode === 'EMAIL_NOT_VERIFIED') {
         savePendingVerificationHint({
           email: clientParsed.data.email,
           savedAt: Date.now(),
           sentAt: 0,
-          notice: serverMessage,
+          notice: errorBody.error?.message ?? '',
         });
         router.push('/verify-email');
         return;
       }
 
-      const nextErrors: FieldErrors = {};
-      for (const detail of errorBody.error?.details ?? []) {
-        const key = detail.field as keyof FieldErrors | undefined;
-        if (key && !nextErrors[key]) {
-          nextErrors[key] = detail.message;
-        }
-      }
+      const translatedMessage = translateApiError(
+        {
+          code: serverCode,
+          message: errorBody.error?.message,
+          fallbackKey: 'auth.login.fallbackError',
+        },
+        messages,
+      );
+
+      const nextErrors = translateFieldDetails<keyof FieldErrors>(
+        errorBody.error?.details,
+        messages,
+      );
       if (serverCode === 'CAPTCHA_REQUIRED' || serverCode === 'CAPTCHA_INVALID') {
-        nextErrors.captchaToken = serverMessage;
+        nextErrors.captchaToken = translatedMessage;
       }
 
       setFieldErrors(nextErrors);
       setErrorCode(serverCode);
       setStatus('error');
-      setBannerMessage(serverMessage);
+      setBannerMessage(translatedMessage);
     } catch {
       if (requireCaptcha) {
         setTurnstileResetSignal((prev) => prev + 1);
       }
       setStatus('error');
       setErrorCode(null);
-      setBannerMessage('Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng và thử lại.');
+      setBannerMessage(t('auth.common.networkError'));
     }
   }
 
@@ -238,7 +246,7 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
     <div className="w-full space-y-6 rounded-2xl border border-border/70 bg-card p-6 shadow-sm lg:border-0 lg:bg-transparent lg:p-2 lg:shadow-none">
       <div className="space-y-1">
         <h2 className="text-xl font-semibold tracking-tight text-foreground">
-          Đăng nhập vào Tomato
+          {t('auth.login.heading')}
         </h2>
       </div>
 
@@ -247,8 +255,8 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
           <Alert variant="success">
             <CheckCircle2 aria-hidden="true" />
             <div>
-              <AlertTitle>Đăng nhập thành công</AlertTitle>
-              <AlertDescription>Đang đưa bạn vào trang chủ...</AlertDescription>
+              <AlertTitle>{t('auth.login.successTitle')}</AlertTitle>
+              <AlertDescription>{t('auth.login.successDescription')}</AlertDescription>
             </div>
           </Alert>
         ) : null}
@@ -257,12 +265,17 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
           <Alert variant="warning">
             <Clock aria-hidden="true" />
             <div>
-              <AlertTitle>Vui lòng chờ một lát</AlertTitle>
+              <AlertTitle>{t('auth.common.rateLimitTitle')}</AlertTitle>
               <AlertDescription>
                 {bannerMessage}
                 {retryAfterSeconds > 0 ? (
                   <span className="mt-1 block font-medium">
-                    Thời gian chờ còn lại: {retryAfterSeconds} giây.
+                    {tCount(
+                      'auth.common.rateLimitRemainingOne',
+                      'auth.common.rateLimitRemainingOther',
+                      retryAfterSeconds,
+                      { seconds: retryAfterSeconds },
+                    )}
                   </span>
                 ) : null}
               </AlertDescription>
@@ -276,17 +289,17 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
             <div>
               <AlertTitle>
                 {errorCode === 'ACCOUNT_LOCKED'
-                  ? 'Tài khoản đang tạm khóa'
+                  ? t('auth.login.errorTitleLocked')
                   : errorCode === 'ACCOUNT_SUSPENDED'
-                    ? 'Tài khoản bị tạm đình chỉ'
-                    : 'Đăng nhập không thành công'}
+                    ? t('auth.login.errorTitleSuspended')
+                    : t('auth.login.errorTitleDefault')}
               </AlertTitle>
               <AlertDescription>
                 {bannerMessage}
                 {errorCode === 'ACCOUNT_LOCKED' ? (
                   <span className="mt-1.5 block">
                     <Link href="/forgot-password" className="font-medium underline">
-                      Đặt lại mật khẩu để mở khóa tài khoản
+                      {t('auth.login.unlockViaResetLink')}
                     </Link>
                   </span>
                 ) : null}
@@ -298,14 +311,14 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div className="space-y-1.5">
-          <Label htmlFor="login-email">Địa chỉ email</Label>
+          <Label htmlFor="login-email">{t('auth.common.emailLabel')}</Label>
           <Input
             id="login-email"
             name="email"
             type="email"
             inputMode="email"
             autoComplete="email"
-            placeholder="ban@example.com"
+            placeholder={t('auth.common.emailPlaceholder')}
             value={email}
             onChange={(event) => {
               setEmail(event.target.value);
@@ -325,12 +338,12 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="login-password">Mật khẩu</Label>
+          <Label htmlFor="login-password">{t('auth.common.passwordLabel')}</Label>
           <PasswordInput
             id="login-password"
             name="password"
             autoComplete="current-password"
-            placeholder="Mật khẩu"
+            placeholder={t('auth.common.passwordPlaceholder')}
             value={password}
             onChange={(event) => {
               setPassword(event.target.value);
@@ -356,7 +369,7 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
                 className="size-4 shrink-0 text-amber-700 dark:text-amber-400"
                 aria-hidden="true"
               />
-              <span>Vui lòng hoàn tất xác nhận bảo mật để tiếp tục đăng nhập.</span>
+              <span>{t('auth.login.captchaPromptBanner')}</span>
             </div>
             <TurnstileWidget
               siteKey={turnstileSiteKey}
@@ -381,14 +394,14 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
           {isSubmitting ? (
             <>
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              Đang đăng nhập...
+              {t('auth.login.submitting')}
             </>
           ) : retryAfterSeconds > 0 ? (
-            `Thử lại sau ${retryAfterSeconds}s`
+            t('auth.common.retryInSeconds', { seconds: retryAfterSeconds })
           ) : (
             <>
               <LogIn className="size-4" aria-hidden="true" />
-              Đăng nhập
+              {t('auth.login.submit')}
             </>
           )}
         </Button>
@@ -398,14 +411,14 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
             href="/forgot-password"
             className="text-sm font-medium text-foreground transition-colors hover:text-primary hover:underline"
           >
-            Quên mật khẩu?
+            {t('auth.login.forgotPasswordLink')}
           </Link>
         </div>
       </form>
 
       <div className="border-t pt-5">
         <Button asChild variant="outline" size="lg" className="h-11 w-full rounded-full">
-          <Link href="/register">Tạo tài khoản mới</Link>
+          <Link href="/register">{t('auth.login.createAccountLink')}</Link>
         </Button>
       </div>
     </div>

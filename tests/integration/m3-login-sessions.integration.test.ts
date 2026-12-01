@@ -322,7 +322,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     usedRateLimitIps.add(ip2);
     usedRateLimitIps.add(ip3);
 
-    // 1. Login Thiết bị 1 (Chrome / Windows)
+    // 1. Log in on Device 1 (Chrome / Windows)
     const loginRes1 = await loginPost(
       makeJsonPostRequest('/api/v1/auth/login', {
         body: { email: `  ${email.toUpperCase()}  `, password },
@@ -345,7 +345,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
       gender: 'female',
       status: 'active',
     });
-    // Tuyệt đối không lộ id nội bộ (UUIDv7) hay token trong JSON body.
+    // Never leak internal id (UUIDv7) or tokens in the JSON body.
     expect(loginJson1.user).not.toHaveProperty('id');
     expect(loginJson1).not.toHaveProperty('accessToken');
     expect(loginJson1).not.toHaveProperty('refreshToken');
@@ -366,7 +366,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     expect(device1Jar.rt).toBeTruthy();
     expect(device1Jar.csrf).toBeTruthy();
 
-    // 2. Gọi GET /api/v1/auth/me
+    // 2. Call GET /api/v1/auth/me
     const meRes = await meGet(makeGetRequest('/api/v1/auth/me', device1Jar, ip1));
     expect(meRes.status).toBe(200);
     expect(meRes.headers.get('Cache-Control')).toBe(AUTH_CACHE_CONTROL_HEADER);
@@ -380,7 +380,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     });
     expect(meJson).not.toHaveProperty('id');
 
-    // 3. Gọi POST /api/v1/auth/refresh nhận cặp AT2 + RT2 mới
+    // 3. Call POST /api/v1/auth/refresh to receive a new AT2 + RT2 pair
     testClockMs += 5 * 60 * 1000;
     const oldAt1 = device1Jar.at!;
     const oldRt1 = device1Jar.rt!;
@@ -399,7 +399,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     expect(device1Jar.at).not.toBe(oldAt1);
     expect(device1Jar.rt).not.toBe(oldRt1);
 
-    // 4. Đăng nhập thêm Thiết bị 2 (Safari / macOS) và Thiết bị 3 (Firefox / Linux)
+    // 4. Log in on Device 2 (Safari / macOS) and Device 3 (Firefox / Linux)
     const loginRes2 = await loginPost(
       makeJsonPostRequest('/api/v1/auth/login', {
         body: { email, password },
@@ -421,7 +421,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     expect(loginRes3.status).toBe(200);
     const device3Jar = extractCookiesFromResponse(loginRes3);
 
-    // 5. Xem danh sách thiết bị từ Thiết bị 1
+    // 5. List active sessions from Device 1
     const sessionsRes = await sessionsGet(makeGetRequest('/api/v1/auth/sessions', device1Jar, ip1));
     expect(sessionsRes.status).toBe(200);
     const sessionsJson = (await sessionsRes.json()) as {
@@ -435,7 +435,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
 
     expect(sessionsJson.sessions).toHaveLength(3);
     expect(sessionsJson.sessions.filter((s) => s.isCurrent)).toHaveLength(1);
-    // Tuyệt đối không lộ id nội bộ, familyId hay refreshTokenHash.
+    // Never expose internal id, familyId, or refreshTokenHash.
     for (const item of sessionsJson.sessions) {
       expect(item).not.toHaveProperty('id');
       expect(item).not.toHaveProperty('userId');
@@ -447,14 +447,14 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     expect(device2Session).toBeDefined();
     expect(device2Session?.isCurrent).toBe(false);
 
-    // 6. Thu hồi riêng Thiết bị 2 từ Thiết bị 1
+    // 6. Revoke Device 2 individually from Device 1
     const revokeOneRes = await deleteSessionRoute(
       makeDeleteRequest(`/api/v1/auth/sessions/${device2Session!.public_id}`, device1Jar, ip1),
       { params: Promise.resolve({ sessionPublicId: device2Session!.public_id }) },
     );
     expect(revokeOneRes.status).toBe(200);
 
-    // Thiết bị 2 bị vô hiệu hóa ngay lập tức trên cả `/me` lẫn `/refresh`.
+    // Device 2 is invalidated immediately on both `/me` and `/refresh`.
     const device2MeAfter = await meGet(makeGetRequest('/api/v1/auth/me', device2Jar, ip2));
     expect(device2MeAfter.status).toBe(401);
     const device2RefreshAfter = await refreshPost(
@@ -466,7 +466,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     );
     expect(device2RefreshAfter.status).toBe(401);
 
-    // 7. Đăng xuất tất cả thiết bị khác từ Thiết bị 1
+    // 7. Log out all other devices from Device 1
     const revokeAllRes = await revokeAllRoute(
       makeJsonPostRequest('/api/v1/auth/sessions/revoke-all', {
         body: { includeCurrent: false },
@@ -480,16 +480,16 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
       revokedCount: number;
       includeCurrent: boolean;
     };
-    expect(revokeAllJson.revokedCount).toBe(1); // Thiết bị 3
+    expect(revokeAllJson.revokedCount).toBe(1); // Device 3
     expect(revokeAllJson.includeCurrent).toBe(false);
 
-    // Thiết bị 3 bị thu hồi; Thiết bị 1 vẫn hoạt động bình thường.
+    // Device 3 is revoked; Device 1 remains active.
     const device3MeAfter = await meGet(makeGetRequest('/api/v1/auth/me', device3Jar, ip3));
     expect(device3MeAfter.status).toBe(401);
     const device1MeStillOk = await meGet(makeGetRequest('/api/v1/auth/me', device1Jar, ip1));
     expect(device1MeStillOk.status).toBe(200);
 
-    // 8. Đăng xuất Thiết bị 1 qua POST /logout -> xóa phiên & xóa sạch cookie
+    // 8. Log out Device 1 via POST /logout -> revoke session and clear cookies
     const logoutRes = await logoutPost(
       makeJsonPostRequest('/api/v1/auth/logout', {
         jar: device1Jar,
@@ -509,7 +509,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
       logoutSetCookies.some((c) => c.startsWith('tomato_csrf=') && c.includes('Max-Age=0')),
     ).toBe(true);
 
-    // AT cũ của Thiết bị 1 bị từ chối 401 sau khi logout.
+    // Device 1's old AT is rejected with 401 after logout.
     const device1MeAfterLogout = await meGet(makeGetRequest('/api/v1/auth/me', device1Jar, ip1));
     expect(device1MeAfterLogout.status).toBe(401);
   });
@@ -522,7 +522,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     const ip = nextTestIp();
     usedRateLimitIps.add(ip);
 
-    // 1. Login -> nhận RT1
+    // 1. Log in -> receive RT1
     const loginRes = await loginPost(
       makeJsonPostRequest('/api/v1/auth/login', { body: { email, password }, ip }),
     );
@@ -530,7 +530,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     const jar1 = extractCookiesFromResponse(loginRes);
     const rt1 = jar1.rt!;
 
-    // 2. Xoay vòng hợp lệ RT1 -> RT2
+    // 2. Legitimately rotate RT1 -> RT2
     testClockMs += 60_000;
     const rotateRes = await refreshPost(
       makeJsonPostRequest('/api/v1/auth/refresh', {
@@ -544,7 +544,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     const rt2 = jar2.rt!;
     expect(rt2).not.toBe(rt1);
 
-    // 3. Kẻ tấn công tái sử dụng RT1 đã từng dùng trước đó!
+    // 3. Attacker replays the already-used RT1.
     testClockMs += 10_000;
     const attackerIp = nextTestIp();
     usedRateLimitIps.add(attackerIp);
@@ -563,7 +563,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
       true,
     );
 
-    // 4. Xác minh PostgreSQL: TOÀN BỘ phiên cùng family_id (bao gồm cả RT2) đã bị thu hồi ngay lập tức!
+    // 4. Verify in PostgreSQL: ALL sessions in the same family_id (including RT2) are revoked immediately.
     const db = getDb();
     const familyRows = await db.select().from(sessions).where(eq(sessions.userId, seeded.userId));
     expect(familyRows).toHaveLength(2);
@@ -571,7 +571,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     expect(familyRows.every((row) => row.revokedAt !== null)).toBe(true);
     expect(familyRows.some((row) => row.revokeReason === 'token_reuse')).toBe(true);
 
-    // 5. Xác minh Audit Log có bản ghi TOKEN_REUSE_DETECTED và KHÔNG lưu token gốc.
+    // 5. Verify the Audit Log records TOKEN_REUSE_DETECTED without storing the raw token.
     const logs = await db.select().from(auditLogs).where(eq(auditLogs.userId, seeded.userId));
     const reuseLog = logs.find((l) => l.action === 'TOKEN_REUSE_DETECTED');
     expect(reuseLog).toBeDefined();
@@ -579,7 +579,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     expect(serializedLog).not.toContain(rt1);
     expect(serializedLog).not.toContain(rt2);
 
-    // 6. Cả AT2 và RT2 của nạn nhân đều bị chặn 401 ngay lập tức.
+    // 6. Both the victim's AT2 and RT2 are rejected with 401 immediately.
     const victimMe = await meGet(makeGetRequest('/api/v1/auth/me', jar2, ip));
     expect(victimMe.status).toBe(401);
     const victimRefresh = await refreshPost(
@@ -634,7 +634,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     };
     const sessionBPublicId = sessionsBJson.sessions[0]!.public_id;
 
-    // User A cố gắng thu hồi phiên của User B -> phải nhận 404 Not Found.
+    // User A attempts to revoke User B's session -> must return 404 Not Found.
     const idorAttempt = await deleteSessionRoute(
       makeDeleteRequest(`/api/v1/auth/sessions/${sessionBPublicId}`, jarA, ipA),
       { params: Promise.resolve({ sessionPublicId: sessionBPublicId }) },
@@ -643,7 +643,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     const idorJson = (await idorAttempt.json()) as { error: { code: string } };
     expect(idorJson.error.code).toBe('NOT_FOUND');
 
-    // Phiên User B vẫn sống và gọi `/me` thành công 200.
+    // User B's session stays active and `/me` still succeeds with 200.
     const userBStillAlive = await meGet(makeGetRequest('/api/v1/auth/me', jarB, ipB));
     expect(userBStillAlive.status).toBe(200);
   });
@@ -661,7 +661,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     );
     const jar = extractCookiesFromResponse(loginRes);
 
-    // 1. Origin lạ
+    // 1. Untrusted Origin
     const evilOriginLogout = await logoutPost(
       makeJsonPostRequest('/api/v1/auth/logout', {
         jar,
@@ -672,7 +672,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     );
     expect(evilOriginLogout.status).toBe(403);
 
-    // 2. Thiếu header X-CSRF-Token
+    // 2. Missing X-CSRF-Token header
     const missingCsrfLogout = await logoutPost(
       makeJsonPostRequest('/api/v1/auth/logout', {
         jar,
@@ -682,7 +682,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     );
     expect(missingCsrfLogout.status).toBe(403);
 
-    // Phiên người dùng vẫn hoàn toàn nguyên vẹn.
+    // The user's session remains completely intact.
     const meStillOk = await meGet(makeGetRequest('/api/v1/auth/me', jar, ip));
     expect(meStillOk.status).toBe(200);
   });
@@ -711,7 +711,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
       pepperProvider: v1Provider,
     });
 
-    // Nâng Pepper hiện hành lên v2 rồi đăng nhập.
+    // Bump active Pepper to v2, then log in.
     installIsolatedServices({ pepperProvider: v2Provider });
     const ip = nextTestIp();
     usedRateLimitIps.add(ip);
@@ -724,7 +724,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     );
     expect(loginRes.status).toBe(200);
 
-    // Kiểm tra DB: đã tự động nâng cấp lên pepper_version = 2 và hash mới khớp v2.
+    // Verify in DB: automatically upgraded to pepper_version = 2 and the new hash matches v2.
     const db = getDb();
     const [updatedIdentity] = await db
       .select()
@@ -739,7 +739,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     );
     expect(verifiedWithV2).toEqual({ valid: true, needsRehash: false });
 
-    // Kiểm tra 4 trạng thái bị chặn khi đăng nhập đúng mật khẩu.
+    // Verify all 4 blocked account statuses when logging in with the correct password.
     const pendingUser = await seedUser({
       email: makeUniqueEmail('pending'),
       password,
@@ -798,7 +798,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
       'ACCOUNT_SUSPENDED',
     );
 
-    // Tài khoản `deleted` trả 401 INVALID_CREDENTIALS giống hệt sai email/mật khẩu.
+    // A `deleted` account returns 401 INVALID_CREDENTIALS, identical to wrong email/password.
     const deletedRes = await loginPost(
       makeJsonPostRequest('/api/v1/auth/login', {
         body: { email: deletedUser.email, password },
@@ -821,7 +821,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     usedRateLimitIps.add(ip1);
     usedRateLimitIps.add(ip2);
 
-    // 1. Hạn không hoạt động 14 ngày
+    // 1. 14-day idle timeout
     const idleLogin = await loginPost(
       makeJsonPostRequest('/api/v1/auth/login', {
         body: { email: idleUser.email, password },
@@ -840,7 +840,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     );
     expect(idleRefresh.status).toBe(401);
 
-    // 2. Hạn tuyệt đối 30 ngày (dù vẫn refresh đều mỗi 10 ngày để không chạm idle 14 ngày)
+    // 2. 30-day absolute timeout (even when refreshed every 10 days to avoid the 14-day idle limit)
     testClockMs = Date.now();
     const absLogin = await loginPost(
       makeJsonPostRequest('/api/v1/auth/login', {
@@ -850,7 +850,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     );
     let absJar = extractCookiesFromResponse(absLogin);
 
-    // Ngày 10 -> OK
+    // Day 10 -> OK
     testClockMs += 10 * 24 * 60 * 60 * 1000;
     const day10Res = await refreshPost(
       makeJsonPostRequest('/api/v1/auth/refresh', {
@@ -862,7 +862,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     expect(day10Res.status).toBe(200);
     absJar = extractCookiesFromResponse(day10Res, absJar);
 
-    // Ngày 20 -> OK
+    // Day 20 -> OK
     testClockMs += 10 * 24 * 60 * 60 * 1000;
     const day20Res = await refreshPost(
       makeJsonPostRequest('/api/v1/auth/refresh', {
@@ -874,7 +874,7 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     expect(day20Res.status).toBe(200);
     absJar = extractCookiesFromResponse(day20Res, absJar);
 
-    // Ngày 30 + 1 phút -> vượt hạn tuyệt đối 30 ngày -> 401!
+    // Day 30 + 1 minute -> exceeds 30-day absolute timeout -> 401
     testClockMs += SESSION_ABSOLUTE_TTL_MS - 20 * 24 * 60 * 60 * 1000 + 60_000;
     const day31Res = await refreshPost(
       makeJsonPostRequest('/api/v1/auth/refresh', {
@@ -920,8 +920,8 @@ describe('Integration & Security M3: Đăng nhập, Xoay vòng Phiên, Reuse Det
     });
     expect(wrongPassBody).toEqual(wrongEmailBody);
 
-    // Đã dùng 2 lượt từ `ip`, thêm 8 lượt nữa với các email khác nhau (mô phỏng credential stuffing theo IP
-    // mà không chạm backoff cặp `(email + IP)` của M5) -> lượt thứ 11 phải bị chặn 429 bởi `loginByIp` (10/15p).
+    // 2 attempts already used from `ip`; send 8 more with distinct emails (simulating per-IP credential stuffing
+    // without triggering M5's `(email + IP)` backoff) -> the 11th attempt must hit 429 via `loginByIp` (10/15m).
     for (let i = 0; i < 8; i += 1) {
       const attemptRes = await loginPost(
         makeJsonPostRequest('/api/v1/auth/login', {

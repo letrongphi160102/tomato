@@ -21,8 +21,8 @@ interface StoredEntry {
 }
 
 /**
- * Adapter lưu trữ trong bộ nhớ (RAM) dành riêng cho Unit/Security/Integration Tests.
- * Giúp toàn bộ bộ test CI chạy 100% offline không cần `BLOB_READ_WRITE_TOKEN` và không ghi rác ra ổ đĩa.
+ * In-memory (RAM) media storage adapter dedicated to unit, security, and integration tests.
+ * Keeps the entire CI test suite 100% offline without requiring `BLOB_READ_WRITE_TOKEN` or writing temp files to disk.
  */
 export class InMemoryMediaStorageAdapter implements MediaStorageProvider {
   public readonly provider = 'memory' as const;

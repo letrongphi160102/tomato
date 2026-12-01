@@ -11,12 +11,12 @@ const isProduction = process.env.NODE_ENV === 'production';
 
 Sentry.init({
   dsn,
-  // Tự động tắt hoàn toàn khi không cấu hình SENTRY_DSN (dev/test cục bộ không gửi request ra ngoài).
+  // Disable completely when SENTRY_DSN is unset so local dev/test runs make zero outbound requests.
   enabled: Boolean(dsn),
   environment: process.env.NODE_ENV ?? 'development',
-  // Tắt thu thập tự động cookie, header, body, query params, tham số DB và PII theo chuẩn Sentry v11.
+  // Disable automatic collection of cookies, headers, bodies, query params, DB params, and PII (Sentry v11).
   dataCollection: SENTRY_PRIVACY_DATA_COLLECTION,
-  // Lấy mẫu trace nhẹ 10% trên production để giữ trong hạn mức miễn phí Sentry Free.
+  // Sample 10% of production traces to stay within the Sentry Free tier quota.
   tracesSampleRate: isProduction ? 0.1 : 0,
   beforeSend: (event) => scrubSentryEvent(event),
   beforeBreadcrumb: (breadcrumb) => scrubSentryBreadcrumb(breadcrumb),

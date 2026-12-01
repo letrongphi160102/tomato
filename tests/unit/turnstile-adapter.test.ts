@@ -48,12 +48,12 @@ describe('Unit M2: TurnstileAdapter (Cloudflare Turnstile)', () => {
       fetchImpl: fetchMock,
     });
 
-    // Token rỗng bị từ chối ngay mà không gọi mạng.
+    // Empty token is rejected immediately without making a network request.
     const emptyResult = await adapter.verify({ token: '   ' });
     expect(emptyResult.success).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
 
-    // Cloudflare trả success: false.
+    // Cloudflare returns success: false.
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify({ success: false, 'error-codes': ['invalid-input-response'] }), {
         status: 200,
@@ -64,14 +64,14 @@ describe('Unit M2: TurnstileAdapter (Cloudflare Turnstile)', () => {
       errorCodes: ['invalid-input-response'],
     });
 
-    // Lỗi HTTP 500 -> fail-closed.
+    // HTTP 500 error -> fail-closed.
     fetchMock.mockResolvedValueOnce(new Response('Upstream error', { status: 500 }));
     expect(await adapter.verify({ token: 'some-token' })).toEqual({
       success: false,
       errorCodes: ['http-500'],
     });
 
-    // Lỗi mạng / timeout -> fail-closed.
+    // Network error / timeout -> fail-closed.
     fetchMock.mockRejectedValueOnce(new DOMException('Aborted', 'TimeoutError'));
     expect(await adapter.verify({ token: 'some-token' })).toEqual({
       success: false,

@@ -161,13 +161,13 @@ describe('Integration M5: Brute-Force Backoff (1s->2s->4s->8s), Turnstile mốc 
     const ownerIp = '198.51.100.21';
     const attackerIp = '203.0.113.21';
 
-    // 1. Chủ tài khoản đăng nhập thành công lần đầu từ IP/thiết bị quen.
+    // 1. Account owner logs in successfully for the first time from a known IP/device.
     const initialOwnerLogin = await loginPost(
       makePostRequest('/api/v1/auth/login', { email, password }, ownerIp),
     );
     expect(initialOwnerLogin.status).toBe(200);
 
-    // 2. Kẻ tấn công thử sai từ IP lạ: lần 1, 2, 3 -> kích hoạt backoff 1s.
+    // 2. Attacker fails login from an unknown IP: attempts 1, 2, 3 -> triggers 1s backoff.
     for (let i = 1; i <= 3; i += 1) {
       const res = await loginPost(
         makePostRequest('/api/v1/auth/login', { email, password: `bad-${i}` }, attackerIp),
@@ -181,7 +181,7 @@ describe('Integration M5: Brute-Force Backoff (1s->2s->4s->8s), Turnstile mốc 
     expect(wait1.status).toBe(429);
     expect(wait1.headers.get('Retry-After')).toBe('1');
 
-    // Hết 1s -> lần sai 4 -> backoff 2s.
+    // After 1s -> failed attempt 4 -> 2s backoff.
     testClockMs += 1001;
     expect(
       (
@@ -196,7 +196,7 @@ describe('Integration M5: Brute-Force Backoff (1s->2s->4s->8s), Turnstile mốc 
     expect(wait2.status).toBe(429);
     expect(wait2.headers.get('Retry-After')).toBe('2');
 
-    // Hết 2s -> lần sai 5 -> backoff 4s + `requireCaptcha: true`.
+    // After 2s -> failed attempt 5 -> 4s backoff + `requireCaptcha: true`.
     testClockMs += 2001;
     const fail5 = await loginPost(
       makePostRequest('/api/v1/auth/login', { email, password: 'bad-5' }, attackerIp),
@@ -211,8 +211,8 @@ describe('Integration M5: Brute-Force Backoff (1s->2s->4s->8s), Turnstile mốc 
     expect(wait4.status).toBe(429);
     expect(wait4.headers.get('Retry-After')).toBe('4');
 
-    // Hết 4s -> lần 6 có Turnstile dummy pass + mật khẩu sai -> 401 -> kích hoạt backoff 8s
-    // (tổng đúng 10 request trên attackerIp: 6 lần thử + 4 lần probe backoff, vẫn nằm trong ngưỡng loginByIp=10/15p).
+    // After 4s -> attempt 6 with passing dummy Turnstile + wrong password -> 401 -> triggers 8s backoff
+    // (exactly 10 total requests on attackerIp: 6 login attempts + 4 backoff probes, within loginByIp=10/15m).
     testClockMs += 4001;
     const fail6 = await loginPost(
       makePostRequest(
@@ -232,7 +232,7 @@ describe('Integration M5: Brute-Force Backoff (1s->2s->4s->8s), Turnstile mốc 
     expect(wait8.status).toBe(429);
     expect(wait8.headers.get('Retry-After')).toBe('8');
 
-    // Xác minh riêng trên IP kẻ tấn công thứ 2: sau 5 lần sai mà lần 6 thiếu `captchaToken` -> 400 CAPTCHA_REQUIRED.
+    // Verify separately on a second attacker IP: after 5 failures, attempt 6 without `captchaToken` -> 400 CAPTCHA_REQUIRED.
     const attackerIp2 = '203.0.113.22';
     for (let i = 1; i <= 5; i += 1) {
       testClockMs += 10_000;
@@ -252,8 +252,8 @@ describe('Integration M5: Brute-Force Backoff (1s->2s->4s->8s), Turnstile mốc 
     expect(noCaptchaJson.error.code).toBe('CAPTCHA_REQUIRED');
     expect(noCaptchaJson.error.requireCaptcha).toBe(true);
 
-    // 3. Anti-Account-DoS: chủ tài khoản đăng nhập từ IP quen KHÔNG bị làm chậm hay đòi Turnstile,
-    //    đồng thời reset `failed_login_attempts = 0` trong PostgreSQL.
+    // 3. Anti-Account-DoS: account owner logging in from a known IP faces no backoff or Turnstile challenge,
+    // and resets `failed_login_attempts = 0` in PostgreSQL.
     const ownerRes = await loginPost(
       makePostRequest('/api/v1/auth/login', { email, password }, ownerIp),
     );
@@ -274,8 +274,8 @@ describe('Integration M5: Brute-Force Backoff (1s->2s->4s->8s), Turnstile mốc 
     const seeded = await seedActiveUser(email, password);
 
     const db = getDb();
-    // Đưa bộ đếm lên 47 lần sai trước đó để tiết kiệm thời gian băm Argon2id nhưng vẫn kiểm thử
-    // 3 lần sai liên tiếp thực tế từ nhiều IP vượt đúng ngưỡng 50 trên PostgreSQL thật.
+    // Seed the counter to 47 prior failures to save Argon2id hashing time while still exercising
+    // 3 real consecutive failures from multiple IPs crossing the 50-attempt threshold in real PostgreSQL.
     await db
       .update(authIdentities)
       .set({ failedLoginAttempts: ACCOUNT_LOCK_FAILED_ATTEMPTS_THRESHOLD - 3 })
@@ -290,11 +290,11 @@ describe('Integration M5: Brute-Force Backoff (1s->2s->4s->8s), Turnstile mốc 
           attackIps[i]!,
         ),
       );
-      // Ngay cả ở lần sai thứ 50 vẫn trả 401 INVALID_CREDENTIALS (chống User Enumeration).
+      // Even on the 50th failed attempt, still return 401 INVALID_CREDENTIALS (anti-User-Enumeration).
       expect(res.status).toBe(401);
     }
 
-    // Xác minh DB: status === 'locked' và failed_login_attempts === 50.
+    // Verify DB: status === 'locked' and failed_login_attempts === 50.
     const [lockedUser] = await db.select().from(users).where(eq(users.id, seeded.userId));
     const [lockedIdentity] = await db
       .select()
@@ -303,20 +303,20 @@ describe('Integration M5: Brute-Force Backoff (1s->2s->4s->8s), Turnstile mốc 
     expect(lockedUser?.status).toBe('locked');
     expect(lockedIdentity?.failedLoginAttempts).toBe(50);
 
-    // Xác minh Audit Log có bản ghi `ACCOUNT_LOCKED`.
+    // Verify the Audit Log contains an `ACCOUNT_LOCKED` entry.
     const logs = await db.select().from(auditLogs).where(eq(auditLogs.userId, seeded.userId));
     const lockAudit = logs.find((l) => l.action === 'ACCOUNT_LOCKED');
     expect(lockAudit).toBeDefined();
     expect(lockAudit?.ipAddress).toBe('203.0.113.103');
 
-    // Xác minh email cảnh báo khóa tài khoản đã gửi kèm IP và đường dẫn Quên mật khẩu.
+    // Verify the account-locked alert email includes the IP and Forgot Password link.
     const lockAlertEmail = emailCapture.messages.find((m) => m.subject.includes('tạm khóa'));
     expect(lockAlertEmail).toBeDefined();
     expect(lockAlertEmail?.to).toBe(email);
     expect(lockAlertEmail?.html).toContain('203.0.113.103');
     expect(lockAlertEmail?.html).toContain('/forgot-password');
 
-    // Chủ tài khoản nhập đúng mật khẩu cũ -> bị từ chối `403 ACCOUNT_LOCKED`.
+    // Account owner enters the correct old password -> rejected with `403 ACCOUNT_LOCKED`.
     const lockedLogin = await loginPost(
       makePostRequest('/api/v1/auth/login', { email, password }, '198.51.100.55'),
     );
@@ -325,7 +325,7 @@ describe('Integration M5: Brute-Force Backoff (1s->2s->4s->8s), Turnstile mốc 
       'ACCOUNT_LOCKED',
     );
 
-    // Mở khóa qua luồng Quên mật khẩu -> Đặt lại mật khẩu -> Đăng nhập thành công!
+    // Unlock via Forgot Password -> Reset Password -> Login succeeds.
     const forgotRes = await forgotPasswordPost(
       makePostRequest('/api/v1/auth/forgot-password', { email }, '198.51.100.55'),
     );

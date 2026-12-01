@@ -18,14 +18,14 @@ export const MESSAGE_RECALL_WINDOW_MS = 5 * 60 * 1000;
 export const MIN_PIN_BACKUP_PBKDF2_ITERATIONS = 600_000;
 export const MAX_PIN_BACKUP_PBKDF2_ITERATIONS = 2_000_000;
 
-/** Giới hạn dung lượng bản mã đính kèm (ảnh HD <= 10 MB + 64B tag GCM; voice <= 5 MB + 64B tag GCM). */
+/** Maximum encrypted attachment ciphertext size (HD image <= 10 MB + 64B GCM tag; voice <= 5 MB + 64B GCM tag). */
 export const MAX_IMAGE_CIPHERTEXT_BYTES = 10 * 1024 * 1024 + 64;
 export const MAX_VOICE_CIPHERTEXT_BYTES = 5 * 1024 * 1024 + 64;
 export const ATTACHMENT_UPLOAD_TOKEN_TTL_MS = 5 * 60 * 1000;
 export const ATTACHMENT_ORPHAN_EXPIRY_MS = 60 * 60 * 1000;
 export const ATTACHMENT_LAZY_GC_BATCH_LIMIT = 5;
 
-// Chỉ chấp nhận UUIDv4 cho public_id; từ chối UUIDv7 nội bộ để chống nhầm lẫn khóa chính.
+// Accept only UUIDv4 for public_id; reject internal UUIDv7 to prevent primary key confusion.
 const PUBLIC_UUID_V4_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const BASE64URL_REGEX = /^[A-Za-z0-9_-]+$/;

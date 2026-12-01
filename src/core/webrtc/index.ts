@@ -45,8 +45,8 @@ type TurnEnvConfig = Pick<
 >;
 
 export function createTurnCredentialProvider(config: TurnEnvConfig): TurnCredentialProvider {
-  // Trong môi trường test (`NODE_ENV=test`), mặc định dùng STUN fallback offline
-  // để toàn bộ test không bao giờ vô tình gọi mạng thật ra Metered dù `.env.local` có cấu hình.
+  // In test environments (`NODE_ENV=test`), default to the offline STUN fallback
+  // so tests never accidentally make live network calls to Metered even if `.env.local` is configured.
   if (config.NODE_ENV === 'test') {
     return new StunFallbackTurnProvider();
   }

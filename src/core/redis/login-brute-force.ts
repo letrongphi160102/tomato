@@ -35,12 +35,12 @@ export interface LoginBruteForceGuardOptions {
 }
 
 /**
- * Tính thời gian trễ Exponential Backoff (giây) cho cặp `(email + IP)` theo Mục 4.2 & 6.4:
- * - Lần sai 1–2: 0s
- * - Lần sai 3: 1s
- * - Lần sai 4: 2s
- * - Lần sai 5: 4s
- * - Lần sai >= 6: 8s (giới hạn trần 8s)
+ * Computes Exponential Backoff delay (in seconds) for an `(email + IP)` pair per Sections 4.2 & 6.4:
+ * - Failures 1-2: 0s
+ * - Failure 3: 1s
+ * - Failure 4: 2s
+ * - Failure 5: 4s
+ * - Failure >= 6: 8s (capped at 8s)
  */
 export function computeLoginBackoffSeconds(failureCount: number): number {
   if (!Number.isInteger(failureCount) || failureCount < LOGIN_BACKOFF_START_ATTEMPT) {
@@ -54,24 +54,24 @@ export function computeLoginBackoffSeconds(failureCount: number): number {
 }
 
 /**
- * Từ lần sai thứ 5 trở đi trên cùng cặp `(email + IP)`, bắt buộc vượt qua Cloudflare Turnstile.
+ * Starting from the 5th failed attempt on the same `(email + IP)` pair, Cloudflare Turnstile verification is required.
  */
 export function isCaptchaRequiredForFailureCount(failureCount: number): boolean {
   return Number.isInteger(failureCount) && failureCount >= LOGIN_CAPTCHA_REQUIRED_ATTEMPT;
 }
 
 /**
- * Băm cặp `(email + IP)` bằng SHA-256 với ký tự phân cách NUL để:
- * 1. Không lưu email dạng rõ (PII) trong tên khóa Redis.
- * 2. Chống va chạm chuỗi khóa giữa các cặp `(email, IP)` khác nhau.
+ * Hashes the `(email + IP)` pair with SHA-256 using a NUL delimiter to:
+ * 1. Avoid storing plaintext emails (PII) in Redis key names.
+ * 2. Prevent key collisions across distinct `(email, IP)` pairs.
  */
 export function hashLoginPairKey(emailNormalized: string, ipKey: string): string {
   return createHash('sha256').update(`${emailNormalized}\u0000${ipKey}`, 'utf8').digest('hex');
 }
 
-// Đọc nguyên tử số lần sai và thời gian backoff còn lại của cặp `(email + IP)`.
-// Lưu mốc `backoffUntilMs` kết hợp TTL `PX` giúp hoạt động chính xác trên cả đồng hồ thực
-// lẫn đồng hồ giả lập (`now`) trong test tự động, đồng thời không giữ kết nối serverless (chống Slowloris DoS).
+// Atomically read the failure count and remaining backoff duration for an `(email + IP)` pair.
+// Storing `backoffUntilMs` alongside a `PX` TTL keeps timing accurate under both wall-clock time
+// and simulated clocks (`now`) in automated tests without holding serverless connections open (preventing Slowloris DoS).
 const CHECK_PAIR_LUA = `
 local failKey = KEYS[1]
 local backoffKey = KEYS[2]
@@ -93,8 +93,8 @@ end
 return { count, remainingMs }
 `;
 
-// Tăng nguyên tử bộ đếm sai theo cặp `(email + IP)`, làm mới TTL 15 phút và thiết lập khóa
-// Exponential Backoff (1s -> 2s -> 4s -> 8s) trong đúng 1 round-trip Lua tránh race condition.
+// Atomically increment the `(email + IP)` failure counter, refresh the 15-minute TTL, and set the
+// Exponential Backoff lock (1s -> 2s -> 4s -> 8s) in a single Lua round-trip to prevent race conditions.
 const RECORD_FAILURE_LUA = `
 local failKey = KEYS[1]
 local backoffKey = KEYS[2]
@@ -137,11 +137,11 @@ function parsePairTuple(raw: unknown): [number, number] {
 }
 
 /**
- * Bộ bảo vệ chống Brute-Force thông minh theo cặp `(email + IP)` trên Redis (Mục 4.2 & 6.4):
- * - Cô lập hoàn toàn theo `(email + IP)` để kẻ tấn công từ IP lạ không thể làm chậm (DoS)
- *   chủ tài khoản đang đăng nhập từ IP/thiết bị quen.
- * - Dùng Stateless Backoff Lock (`429 Retry-After`) thay cho `sleep()` phía server để không cạn
- *   Serverless concurrency trên Vercel Hobby.
+ * Redis-backed brute-force protector scoped to `(email + IP)` pairs (Sections 4.2 & 6.4):
+ * - Strictly isolated per `(email + IP)` so an attacker from a foreign IP cannot slow down (DoS)
+ *   the legitimate account owner signing in from a familiar IP/device.
+ * - Uses a stateless backoff lock (`429 Retry-After`) instead of server-side `sleep()` to avoid exhausting
+ *   serverless concurrency on Vercel Hobby.
  */
 export class LoginBruteForceGuard implements LoginBruteForceStore {
   private readonly redis: RedisClient;

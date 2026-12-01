@@ -86,7 +86,7 @@ describe('Unit M2: Email Templates & SmtpEmailAdapter', () => {
     await adapter.close();
     expect(close).toHaveBeenCalledTimes(1);
 
-    // Khi SMTP lỗi phải ném EmailDeliveryError và không lộ nội dung OTP trong thông điệp lỗi.
+    // SMTP errors must throw EmailDeliveryError without leaking the OTP in the error message.
     sendMail.mockRejectedValueOnce(
       Object.assign(new Error('Connection refused'), { code: 'ECONNREFUSED' }),
     );

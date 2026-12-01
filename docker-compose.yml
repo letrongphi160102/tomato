@@ -3,8 +3,8 @@ services:
     image: postgres:16-alpine
     container_name: tomato-postgres
     restart: unless-stopped
-    # Chỉ bind về loopback để không mở DB phát triển ra mạng LAN.
-    # Mặc định map sang 5433 để tránh xung đột với PostgreSQL cài sẵn (cổng 5432) trên máy dev.
+    # Bind strictly to loopback so the dev database is never exposed on the LAN.
+    # Maps to host port 5433 by default to avoid colliding with a local PostgreSQL install on 5432.
     ports:
       - '127.0.0.1:${POSTGRES_PORT:-5433}:5432'
     environment:

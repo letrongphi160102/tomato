@@ -121,7 +121,7 @@ describe('Security M6: Chính sách ReBAC, chống Mass Assignment, CSRF 3 lớp
     expect(authorizeProfileAction(actor, 'profile:read', { targetUser: activeTarget })).toBe(true);
     expect(authorizeProfileAction(null, 'profile:read', { targetUser: activeTarget })).toBe(false);
 
-    // Không cho sửa hồ sơ/avatar người khác.
+    // Disallow editing another user's profile or avatar.
     expect(authorizeProfileAction(actor, 'profile:update', { targetUser: activeTarget })).toBe(
       false,
     );
@@ -132,7 +132,7 @@ describe('Security M6: Chính sách ReBAC, chống Mass Assignment, CSRF 3 lớp
       false,
     );
 
-    // Mọi trạng thái không active hoặc null đều bị từ chối với 404 đồng nhất.
+    // Reject any non-active or null status with a uniform 404.
     for (const target of [
       null,
       makeUserRow({ status: 'pending_verification' }),
@@ -163,7 +163,7 @@ describe('Security M6: Chính sách ReBAC, chống Mass Assignment, CSRF 3 lớp
 
   it('cưỡng chế CSRF 3 lớp (Origin + Sec-Fetch-Site + X-CSRF-Token) cho PATCH profile, POST/DELETE avatar', async () => {
     const origin = getTestOrigin();
-    // Thiếu Origin -> 403 CSRF_VALIDATION_FAILED
+    // Missing Origin -> 403 CSRF_VALIDATION_FAILED
     const patchNoOrigin = await ownProfilePatch(
       new Request(`${origin}/api/v1/users/me/profile`, {
         method: 'PATCH',
@@ -186,7 +186,7 @@ describe('Security M6: Chính sách ReBAC, chống Mass Assignment, CSRF 3 lớp
     );
     expect(postBadOrigin.status).toBe(403);
 
-    // Thiếu X-CSRF-Token -> 403
+    // Missing X-CSRF-Token -> 403
     const deleteNoCsrf = await avatarDelete(
       new Request(`${origin}/api/v1/users/me/avatar`, {
         method: 'DELETE',
@@ -226,7 +226,7 @@ describe('Security M6: Chính sách ReBAC, chống Mass Assignment, CSRF 3 lớp
       }),
     );
 
-    // 1. Gửi field lạ (isPrivate / followersCount / role / id) -> 400 VALIDATION_ERROR.
+    // 1. Sending unknown fields (isPrivate / followersCount / role / id) -> 400 VALIDATION_ERROR.
     const boplaRes = await ownProfilePatch(
       new Request(`${origin}/api/v1/users/me/profile`, {
         method: 'PATCH',
@@ -248,7 +248,7 @@ describe('Security M6: Chính sách ReBAC, chống Mass Assignment, CSRF 3 lớp
     const boplaBody = (await boplaRes.json()) as { error: { code: string } };
     expect(boplaBody.error.code).toBe('VALIDATION_ERROR');
 
-    // 2. DTO phản hồi từ GET /users/:handle tuyệt đối không lộ `id`, `avatarStorageKey`, `dateOfBirth`, `email`.
+    // 2. Response DTO from GET /users/:handle must never expose `id`, `avatarStorageKey`, `dateOfBirth`, or `email`.
     const profileRes = await userByHandleGet(
       new Request(`${origin}/api/v1/users/alice_m6`, {
         headers: { cookie: 'tomato_at=synthetic-at' },
@@ -265,7 +265,7 @@ describe('Security M6: Chính sách ReBAC, chống Mass Assignment, CSRF 3 lớp
     expect(profileJson.profile).not.toHaveProperty('dateOfBirth');
     expect(profileJson.profile).not.toHaveProperty('email');
 
-    // 3. DTO phản hồi từ GET /users/search cũng không lộ trường nội bộ.
+    // 3. Response DTO from GET /users/search must also never expose internal fields.
     const searchRes = await searchUsersGet(
       new Request(`${origin}/api/v1/users/search?q=alice`, {
         headers: { cookie: 'tomato_at=synthetic-at' },
@@ -318,7 +318,7 @@ describe('Security M6: Chính sách ReBAC, chống Mass Assignment, CSRF 3 lớp
     const location = anonProfileRes.headers.get('location');
     expect(location).toBe('http://localhost:3000/login?next=%2Fu%2Falice_m6');
 
-    // Kiểm tra chặt chống Open Redirect cho mọi đầu vào `?next=` độc hại.
+    // Strictly enforce Open Redirect protection for all malicious `?next=` inputs.
     expect(sanitizeRedirectPath('/u/alice_m6')).toBe('/u/alice_m6');
     expect(sanitizeRedirectPath('//evil.com')).toBe('/');
     expect(sanitizeRedirectPath('///evil.com')).toBe('/');

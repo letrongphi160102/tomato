@@ -34,29 +34,29 @@ export interface SecurityHeadersContext {
   readonly isHttps: boolean;
   readonly isApiRoute: boolean;
   readonly isAuthApiRoute: boolean;
-  /** Bật `Referrer-Policy: no-referrer` + `Cache-Control: no-store` cho trang mang token nhạy cảm trên URL (ví dụ `/reset-password`). */
+  /** Enables `Referrer-Policy: no-referrer` + `Cache-Control: no-store` for pages carrying sensitive tokens in the URL (e.g. `/reset-password`). */
   readonly isSensitiveTokenPage?: boolean;
-  /** Origin HTTPS duy nhất của Sentry ingest (trích từ `NEXT_PUBLIC_SENTRY_DSN`) để cho phép trong CSP `connect-src`. */
+  /** Exact HTTPS Sentry ingest origin (extracted from `NEXT_PUBLIC_SENTRY_DSN`) to allowlist in CSP `connect-src`. */
   readonly sentryDsnOrigin?: string | null;
-  /** Chỉ mở các origin WSS/HTTPS chính thức của Ably trong `connect-src` khi Ably Realtime được kích hoạt. */
+  /** Only allowlists official Ably WSS/HTTPS origins in `connect-src` when Ably Realtime is enabled. */
   readonly allowAblyRealtime?: boolean;
-  /** Chỉ mở các origin chính thức của Vercel Blob trong `connect-src` khi lưu trữ Vercel Blob được kích hoạt. */
+  /** Only allowlists official Vercel Blob origins in `connect-src` when Vercel Blob storage is enabled. */
   readonly allowVercelBlob?: boolean;
 }
 
 /**
- * Sinh nonce CSP 128-bit ngẫu nhiên mật mã học duy nhất cho mỗi HTTP request.
+ * Generates a unique cryptographically random 128-bit CSP nonce per HTTP request.
  */
 export function generateCspNonce(): string {
   return randomBytes(16).toString('base64');
 }
 
 /**
- * Xây dựng Content-Security-Policy chặt chẽ theo Mục 6.3:
- * - Production: dùng nonce + strict-dynamic, tuyệt đối KHÔNG có `'unsafe-eval'` hay `'unsafe-inline'` trong script-src.
- * - Cho phép `https://challenges.cloudflare.com` cho widget Cloudflare Turnstile.
- * - Chỉ thêm đúng 1 origin HTTPS của Sentry ingest (nếu cấu hình `NEXT_PUBLIC_SENTRY_DSN`).
- * - Chỉ bật `upgrade-insecure-requests` khi chạy Production HTTPS (tránh phá vỡ Local HTTP).
+ * Builds a strict Content-Security-Policy per Section 6.3:
+ * - Production: enforces nonce + strict-dynamic, with NO `'unsafe-eval'` or `'unsafe-inline'` in script-src.
+ * - Allows `https://challenges.cloudflare.com` for the Cloudflare Turnstile widget.
+ * - Adds only the single HTTPS Sentry ingest origin (when `NEXT_PUBLIC_SENTRY_DSN` is configured).
+ * - Enables `upgrade-insecure-requests` only on Production HTTPS (avoiding broken Local HTTP).
  */
 export function buildContentSecurityPolicy(
   context: Pick<
@@ -81,7 +81,7 @@ export function buildContentSecurityPolicy(
     TURNSTILE_ORIGIN,
   ];
   if (!context.isProduction) {
-    // React/Next.js dev mode cần eval cho dev error stack overlay; tuyệt đối cấm ở production.
+    // React/Next.js dev mode requires eval for the dev error stack overlay; strictly forbidden in production.
     scriptSources.push("'unsafe-eval'");
   }
 
@@ -101,7 +101,7 @@ export function buildContentSecurityPolicy(
     connectSources.push(...VERCEL_BLOB_CONNECT_ORIGINS);
   }
   if (!context.isProduction) {
-    // Cho phép WebSocket HMR của Next.js khi phát triển cục bộ.
+    // Allow Next.js HMR WebSockets during local development.
     connectSources.push('ws:', 'wss:');
   }
 
@@ -109,12 +109,12 @@ export function buildContentSecurityPolicy(
     "default-src 'self'",
     `script-src ${scriptSources.join(' ')}`,
     `style-src ${styleSources.join(' ')}`,
-    // Tách tường minh `style-src-elem` (khóa chặt thẻ `<style>` theo nonce/'self') và chỉ mở `style-src-attr` cho thuộc tính `style="..."` động (pan/zoom, Radix, Turnstile).
+    // Explicitly split `style-src-elem` (locking `<style>` elements to nonce/'self') and only open `style-src-attr` for dynamic `style="..."` attributes (pan/zoom, Radix, Turnstile).
     `style-src-elem ${styleSources.join(' ')}`,
     "style-src-attr 'unsafe-inline'",
-    // Giữ `blob:` cho URL.createObjectURL khi hiển thị ảnh HD đã giải mã / cắt ảnh cục bộ và mở đúng domain Vercel Blob.
+    // Keep `blob:` for URL.createObjectURL when rendering decrypted HD images / local image crops, and allowlist only the exact Vercel Blob domain.
     `img-src 'self' data: blob: ${VERCEL_BLOB_IMAGE_ORIGIN}`,
-    // Cho phép phát tin nhắn thoại đã giải mã trong RAM qua ObjectURL (`blob:`).
+    // Allow playback of in-memory decrypted voice messages via ObjectURL (`blob:`).
     "media-src 'self' blob:",
     "font-src 'self'",
     `connect-src ${connectSources.join(' ')}`,
@@ -133,7 +133,7 @@ export function buildContentSecurityPolicy(
 }
 
 /**
- * Tập hợp đầy đủ Security Headers bắt buộc theo Mục 6.3.
+ * Complete set of mandatory HTTP security headers per Section 6.3.
  */
 export function buildSecurityHeaders(context: SecurityHeadersContext): Record<string, string> {
   const headers: Record<string, string> = {
@@ -146,7 +146,7 @@ export function buildSecurityHeaders(context: SecurityHeadersContext): Record<st
     'Permissions-Policy': PERMISSIONS_POLICY_VALUE,
   };
 
-  // Chỉ bật HSTS trên môi trường Production HTTPS để tránh trình duyệt ghim HTTPS ở localhost.
+  // Enable HSTS only on Production HTTPS so browsers do not pin HTTPS on localhost.
   if (context.isProduction && context.isHttps) {
     headers['Strict-Transport-Security'] = HSTS_HEADER_VALUE;
   }

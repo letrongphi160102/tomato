@@ -7,7 +7,7 @@ import type { E2eePublicJwkRecord } from '@/core/db/schema';
 import type { E2eePrivateJwk } from '@/lib/e2ee/types';
 import { computeDeviceKeyFingerprint } from '@/lib/e2ee/utils';
 
-// Bậc (order) n của đường cong NIST P-256 (secp256r1 / prime256v1).
+// Subgroup order n of the NIST P-256 curve (secp256r1 / prime256v1).
 const P256_CURVE_ORDER = BigInt(
   '0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551',
 );
@@ -39,7 +39,7 @@ function deriveP256KeyPairFromSeed(
     ),
   );
 
-  // Ánh xạ 256-bit seed vào khoảng hợp lệ [1, n - 1] của đường cong P-256.
+  // Map the 256-bit seed into the valid scalar range [1, n - 1] of P-256.
   const rawBigInt = BigInt(`0x${rawBytes.toString('hex')}`);
   const scalarBigInt = (rawBigInt % P256_CURVE_ORDER_MINUS_ONE) + BigInt(1);
   const scalarHex = scalarBigInt.toString(16).padStart(64, '0');
@@ -47,7 +47,7 @@ function deriveP256KeyPairFromSeed(
 
   const ecdh = createECDH('prime256v1');
   ecdh.setPrivateKey(dBuffer);
-  // Định dạng uncompressed point: 0x04 || X (32 bytes) || Y (32 bytes).
+  // Uncompressed EC point format: 0x04 || X (32 bytes) || Y (32 bytes).
   const uncompressedPub = ecdh.getPublicKey();
   const xBuffer = uncompressedPub.subarray(1, 33);
   const yBuffer = uncompressedPub.subarray(33, 65);
@@ -73,10 +73,10 @@ function deriveP256KeyPairFromSeed(
 }
 
 /**
- * Sinh cặp khóa P-256 khởi tạo mặc định (Pre-Key Bootstrap) cho tài khoản chưa kịp mở trình duyệt
- * sau khi hệ thống nâng cấp tính năng nhắn tin:
- * - Giúp người gửi luôn có khóa công khai P-256 hợp lệ để mã hóa tin nhắn ngay cả khi người nhận đang ngoại tuyến.
- * - Khi người nhận đăng nhập vào trình duyệt, khóa riêng này được nạp tự động vào IndexedDB ở chế độ `extractable: false`.
+ * Generates a default P-256 bootstrap key pair (Pre-Key Bootstrap) for accounts that have not yet
+ * opened a browser session since the messaging upgrade:
+ * - Ensures senders always have a valid P-256 public key to encrypt messages even while the recipient is offline.
+ * - Once the recipient logs in on a browser, the private key is automatically imported into IndexedDB with `extractable: false`.
  */
 export async function deriveUserBootstrapKeyPairBundle(
   userId: string,

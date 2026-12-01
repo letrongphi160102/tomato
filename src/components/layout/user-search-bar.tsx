@@ -7,6 +7,8 @@ import { Loader2, Search, X } from 'lucide-react';
 
 import { UserAvatar } from '@/components/profile/user-avatar';
 import { authFetch } from '@/lib/auth-client';
+import { translateApiError } from '@/lib/i18n';
+import { useI18n } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 import { SEARCH_QUERY_MIN_LENGTH, normalizeSearchQuery } from '@/modules/profile/handle';
 import type { UserSearchItemDto } from '@/modules/profile/profile.service';
@@ -19,6 +21,12 @@ const SEARCH_DEBOUNCE_MS = 280;
 
 export function UserSearchBar({ className }: UserSearchBarProps) {
   const router = useRouter();
+  const { messages, t } = useI18n();
+  const messagesRef = React.useRef(messages);
+  React.useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
   const searchInputId = React.useId();
   const resultsListId = `${searchInputId}-results`;
   const containerRef = React.useRef<HTMLDivElement | null>(null);
@@ -74,11 +82,18 @@ export function UserSearchBar({ className }: UserSearchBarProps) {
 
         if (!response.ok) {
           const errorBody = (await response.json().catch(() => null)) as {
-            readonly error?: { readonly message?: string };
+            readonly error?: { readonly code?: string; readonly message?: string };
           } | null;
           setItems([]);
           setErrorMessage(
-            errorBody?.error?.message ?? 'Không thể tìm kiếm lúc này. Vui lòng thử lại.',
+            translateApiError(
+              {
+                code: errorBody?.error?.code,
+                message: errorBody?.error?.message,
+                fallbackKey: 'navigation.search.errorLoad',
+              },
+              messagesRef.current,
+            ),
           );
           return;
         }
@@ -89,7 +104,7 @@ export function UserSearchBar({ className }: UserSearchBarProps) {
       } catch {
         if (!controller.signal.aborted) {
           setItems([]);
-          setErrorMessage('Không thể kết nối. Vui lòng thử lại.');
+          setErrorMessage(messagesRef.current.navigation.search.errorNetwork);
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -167,12 +182,12 @@ export function UserSearchBar({ className }: UserSearchBarProps) {
           type="search"
           autoComplete="off"
           role="combobox"
-          aria-label="Tìm kiếm người dùng theo tên hoặc ID tài khoản"
+          aria-label={t('navigation.search.inputAria')}
           aria-expanded={open}
           aria-controls={resultsListId}
           aria-autocomplete="list"
           value={query}
-          placeholder="Tìm kiếm người dùng"
+          placeholder={t('navigation.search.placeholder')}
           onFocus={() => setOpen(true)}
           onChange={(event) => handleQueryChange(event.target.value)}
           onKeyDown={handleKeyDown}
@@ -181,7 +196,7 @@ export function UserSearchBar({ className }: UserSearchBarProps) {
         {query.length > 0 ? (
           <button
             type="button"
-            aria-label="Xóa từ khóa tìm kiếm"
+            aria-label={t('common.actions.clearSearch')}
             onClick={() => {
               handleQueryChange('');
               inputRef.current?.focus();
@@ -197,23 +212,23 @@ export function UserSearchBar({ className }: UserSearchBarProps) {
         <div
           id={resultsListId}
           role="listbox"
-          aria-label="Kết quả tìm kiếm người dùng"
+          aria-label={t('navigation.search.resultsAria')}
           className="absolute left-0 right-0 z-50 mt-2 max-h-96 overflow-y-auto rounded-2xl border bg-background p-1.5 shadow-xl"
         >
           {!hasMinChars ? (
             <p className="px-3 py-4 text-center text-xs text-muted-foreground">
-              Nhập ít nhất 2 ký tự để tìm kiếm người dùng.
+              {t('navigation.search.minCharsHint')}
             </p>
           ) : displayedLoading ? (
             <div className="flex items-center justify-center gap-2 px-3 py-5 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
-              <span>Đang tìm kiếm...</span>
+              <span>{t('navigation.search.searching')}</span>
             </div>
           ) : displayedError ? (
             <p className="px-3 py-4 text-center text-xs text-destructive">{displayedError}</p>
           ) : displayedItems.length === 0 ? (
             <p className="px-3 py-5 text-center text-sm text-muted-foreground">
-              Không tìm thấy người dùng phù hợp.
+              {t('navigation.search.empty')}
             </p>
           ) : (
             <ul className="space-y-0.5">
@@ -242,11 +257,11 @@ export function UserSearchBar({ className }: UserSearchBarProps) {
                           </p>
                           {item.followStatus === 'following' ? (
                             <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
-                              · Đang theo dõi
+                              {t('navigation.search.statusFollowing')}
                             </span>
                           ) : item.followStatus === 'requested' ? (
                             <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
-                              · Đã gửi yêu cầu
+                              {t('navigation.search.statusRequested')}
                             </span>
                           ) : null}
                         </div>

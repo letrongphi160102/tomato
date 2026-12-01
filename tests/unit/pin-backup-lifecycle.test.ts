@@ -38,7 +38,7 @@ function makeDummyDeviceKey(seed: number, isSyncKey = false): E2eeTargetDevicePu
     devicePublicId: `00000000-0000-4000-8000-${seed.toString(16).padStart(12, '0')}`,
     keyFingerprint: hex,
     isSyncKey,
-    // Tạo tọa độ P-256 hợp lệ từ cặp khóa sinh thật ở helper bên dưới khi cần mã hóa thật.
+    // Generate valid P-256 coordinates from a real key pair in the helper below when real encryption is required.
     identityPublicKeyJwk: {
       kty: 'EC',
       crv: 'P-256',
@@ -155,7 +155,7 @@ describe('Unit: Chia sẻ trang cá nhân, OTP Redis & Che dữ liệu nhạy c�
     await store.issueOtp('user-1', hash, 600);
     expect(await store.getOtpRecord('user-1')).toEqual({ otpHashHex: hash, attempts: 0 });
 
-    // 4 lần sai -> giảm dần lượt còn lại; lần thứ 5 -> tự hủy OTP.
+    // 4 wrong attempts -> decrement remaining tries; 5th attempt -> auto-invalidate OTP.
     for (let i = 1; i <= 4; i += 1) {
       const outcome = await store.recordFailedAttempt('user-1', hash, 5);
       expect(outcome).toEqual({ exhausted: false, remainingAttempts: 5 - i });
@@ -164,12 +164,12 @@ describe('Unit: Chia sẻ trang cá nhân, OTP Redis & Che dữ liệu nhạy c�
     expect(fifth).toEqual({ exhausted: true, remainingAttempts: 0 });
     expect(await store.getOtpRecord('user-1')).toBeNull();
 
-    // Cấp lại và kiểm tra CAS+DEL dùng 1 lần duy nhất.
+    // Re-issue and verify single-use CAS+DEL semantics.
     await store.issueOtp('user-1', hash, 600);
     expect(await store.consumeOtpIfMatches('user-1', hash)).toBe(true);
     expect(await store.consumeOtpIfMatches('user-1', hash)).toBe(false);
 
-    // Kiểm tra TTL hết hạn.
+    // Verify TTL expiration.
     await store.issueOtp('user-1', hash, 600);
     clockMs += 601_000;
     expect(await store.getOtpRecord('user-1')).toBeNull();
@@ -213,7 +213,7 @@ describe('Unit: Vòng đời Mã PIN 6 số, ưu tiên bọc Khóa Đồng bộ 
     const recipientDevices: E2eeTargetDevicePublicKey[] = [];
     const senderOtherDevices: E2eeTargetDevicePublicKey[] = [];
 
-    // 12 thiết bị thường cho mỗi phía + 1 Khóa Đồng bộ đặt ở cuối mảng.
+    // 12 regular devices per side + 1 Sync Key placed at the end of the array.
     for (let i = 0; i < 12; i += 1) {
       recipientDevices.push(await generateRealTargetDevice(`bob-dev-${i}`, false));
       senderOtherDevices.push(await generateRealTargetDevice(`alice-dev-${i}`, false));
@@ -272,7 +272,7 @@ describe('Unit: Vòng đời Mã PIN 6 số, ưu tiên bọc Khóa Đồng bộ 
       signingPublicKeyJwk: bobSync.publicRegistration.signingPublicKeyJwk,
     };
 
-    // Gửi 1 tin nhắn gốc (M9) và 1 tin đã chỉnh sửa (M10) TRƯỚC khi đổi PIN.
+    // Send 1 original message (M9) and 1 edited message (M10) BEFORE changing the PIN.
     const msg1 = await encryptDirectMessage({
       conversationPublicId: convId,
       senderPublicId: aliceId,
@@ -293,7 +293,7 @@ describe('Unit: Vòng đời Mã PIN 6 số, ưu tiên bọc Khóa Đồng bộ 
       previousIv: msg1.cryptoHeader.iv,
     });
 
-    // Sai PIN cũ -> bị từ chối rõ ràng.
+    // Wrong current PIN -> rejected explicitly.
     await expect(
       reEncryptPinProtectedKeyBackup({
         userPublicId: aliceId,
@@ -304,7 +304,7 @@ describe('Unit: Vòng đời Mã PIN 6 số, ưu tiên bọc Khóa Đồng bộ 
       }),
     ).rejects.toThrow('Mã PIN hiện tại không đúng.');
 
-    // PIN mới trùng PIN cũ -> bị từ chối.
+    // New PIN identical to current PIN -> rejected.
     await expect(
       reEncryptPinProtectedKeyBackup({
         userPublicId: aliceId,
@@ -315,7 +315,7 @@ describe('Unit: Vòng đời Mã PIN 6 số, ưu tiên bọc Khóa Đồng bộ 
       }),
     ).rejects.toThrow('Mã PIN mới phải khác mã PIN hiện tại.');
 
-    // Đúng PIN cũ -> đổi sang PIN mới `246810`, giữ nguyên keyFingerprint nhưng đổi kdfSalt & iv mới.
+    // Valid current PIN -> change to new PIN `246810`, preserving keyFingerprint while rotating kdfSalt & iv.
     const changed = await reEncryptPinProtectedKeyBackup({
       userPublicId: aliceId,
       currentPin: '123456',
@@ -328,10 +328,10 @@ describe('Unit: Vòng đời Mã PIN 6 số, ưu tiên bọc Khóa Đồng bộ 
     expect(changed.backup.iv).not.toBe(aliceBackup1.backup.iv);
     expect(changed.backup.version).toBe(2);
 
-    // Mô phỏng Trình duyệt B hoàn toàn mới (IndexedDB rỗng):
+    // Simulate a brand-new Browser B (empty IndexedDB):
     clearMemoryKeystoreForTesting();
     const browserBPrimary = await getOrCreatePrimaryDeviceKeyMaterial(aliceId);
-    // Trước khi nhập PIN: tin cũ không giải mã được.
+    // Before entering the PIN: old messages cannot be decrypted.
     await expect(
       decryptDirectMessage({
         conversationPublicId: convId,
@@ -343,7 +343,7 @@ describe('Unit: Vòng đời Mã PIN 6 số, ưu tiên bọc Khóa Đồng bộ 
       }),
     ).rejects.toThrow();
 
-    // Nhưng trình duyệt B vẫn gửi được tin mới bọc kèm Khóa Đồng bộ.
+    // Browser B can still send new messages wrapped for the Sync Key.
     const newMsgFromB = await encryptDirectMessage({
       conversationPublicId: convId,
       senderPublicId: aliceId,
@@ -354,7 +354,7 @@ describe('Unit: Vòng đời Mã PIN 6 số, ưu tiên bọc Khóa Đồng bộ 
       senderOtherDevices: [aliceSyncTarget],
     });
 
-    // Nhập mã PIN mới `246810` trên trình duyệt B -> giải mã 100% tin cũ + tin sửa + tin mới!
+    // Enter the new PIN `246810` on Browser B -> decrypts 100% of old, edited, and new messages.
     const restored = await restorePinProtectedKeyBackup({
       userPublicId: aliceId,
       pin: '246810',
@@ -405,17 +405,17 @@ describe('Unit: Vòng đời Mã PIN 6 số, ưu tiên bọc Khóa Đồng bộ 
       makeMessageItem({ seq: 4, decryptionFailed: false, sending: true, plaintext: 'Đang gửi' }),
     ];
 
-    // Chỉ tính seq lớn nhất của tin thực sự hiển thị được (seq = 3).
+    // Only count the highest seq among actually renderable messages (seq = 3).
     expect(computeHighestVisibleMessageSeq(items)).toBe(3);
 
-    // Nếu toàn bộ tin trong đoạn chat đều đang bị ẩn chờ nhập PIN -> trả 0 (TUYỆT ĐỐI không gửi POST .../read).
+    // If every message in the thread is hidden awaiting PIN entry -> return 0 (NEVER send POST .../read).
     const allLocked = [
       makeMessageItem({ seq: 5, decryptionFailed: true }),
       makeMessageItem({ seq: 6, decryptionFailed: true }),
     ];
     expect(computeHighestVisibleMessageSeq(allLocked)).toBe(0);
 
-    // Kiểm tra trạng thái đồng bộ PIN và preview không gây vòng lặp sau khi đã reset PIN.
+    // Verify PIN sync state and previews do not trigger loops after a PIN reset.
     const noBackupBundle: UserE2eeKeyBundleDto = {
       userPublicId: aliceId,
       devices: [],

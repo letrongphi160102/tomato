@@ -9,15 +9,15 @@ export const SEARCH_RESULT_MAX_LIMIT = 20;
 export const HANDLE_ALLOWED_REGEX = /^[a-z0-9._]+$/;
 const WHITESPACE_REGEX = /\s/;
 
-// Chặn ký tự điều khiển ASCII và ký tự đổi chiều văn bản Bidi/RTL override nguy hiểm (OWASP XSS / UI spoofing).
+// Reject ASCII control characters and dangerous Bidi/RTL override characters (OWASP XSS / UI spoofing).
 export const UNSAFE_SINGLE_LINE_CHARS_REGEX =
   /[\u0000-\u001F\u007F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
 export const UNSAFE_MULTILINE_CHARS_REGEX =
   /[\u0000-\u0009\u000B-\u001F\u007F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
 
 /**
- * Danh sách từ khóa hệ thống dành riêng (hợp nhất Giai đoạn 1 + Giai đoạn 2)
- * nhằm chống giả mạo và tránh xung đột đường dẫn ứng dụng.
+ * Reserved system handles (merged Phase 1 + Phase 2)
+ * to prevent impersonation and route collisions.
  */
 export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
   'admin',
@@ -74,8 +74,8 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Chuẩn hóa `@user_id`: NFKC -> gỡ tối đa 1 dấu `@` đầu -> chữ thường.
- * Không tự ý xóa khoảng trắng bên trong để tầng validation báo lỗi rõ ràng.
+ * Normalizes `@user_id`: NFKC -> strip at most one leading `@` -> lowercase.
+ * Preserves internal whitespace so the validation layer reports a clear error.
  */
 export function normalizeHandle(rawHandle: string): string {
   const nfkc = rawHandle.normalize('NFKC');
@@ -127,14 +127,14 @@ export function isReservedHandle(rawHandle: string): boolean {
 }
 
 /**
- * Chuẩn hóa chuỗi tiểu sử (`bio`): NFKC, chuẩn hóa xuống dòng `\r\n`/`\r` -> `\n` và trim đầu/cuối.
+ * Normalizes profile `bio`: NFKC, canonicalizes `\r\n`/`\r` line breaks to `\n`, and trims leading/trailing whitespace.
  */
 export function normalizeBio(rawBio: string): string {
   return rawBio.normalize('NFKC').replace(/\r\n?/g, '\n').trim();
 }
 
 /**
- * Chuẩn hóa từ khóa tìm kiếm: NFKC, xóa ký tự điều khiển/Bidi, trim, gỡ dấu `@` ở đầu (nếu có).
+ * Normalizes search query: NFKC, strips control/Bidi chars, trims, and removes a leading `@` if present.
  */
 export function normalizeSearchQuery(rawQuery: string): string {
   const cleaned = rawQuery
@@ -146,7 +146,7 @@ export function normalizeSearchQuery(rawQuery: string): string {
 }
 
 /**
- * Escape ký tự đại diện SQL `LIKE`/`ILIKE` (`\`, `%`, `_`) để chống wildcard injection / DoS.
+ * Escapes SQL `LIKE`/`ILIKE` wildcards (`\`, `%`, `_`) to prevent wildcard injection / DoS.
  */
 export function escapeSqlLikePattern(raw: string): string {
   return raw.replace(/[\\%_]/g, (ch) => `\\${ch}`);

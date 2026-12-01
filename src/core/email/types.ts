@@ -10,7 +10,7 @@ export interface EmailMessage {
 }
 
 /**
- * Port trừu tượng gửi email (Mục 1.1) tách biệt tầng nghiệp vụ Auth khỏi Mailpit/Gmail SMTP/Brevo/SES.
+ * Abstract email delivery port (Section 1.1) decoupling Auth domain logic from Mailpit, Gmail SMTP, Brevo, or SES.
  */
 export interface EmailProvider {
   readonly provider: EmailProviderType;

@@ -81,7 +81,7 @@ describe('Unit M11: WebCrypto Media Cipher (Ảnh HD & Tin nhắn thoại E2EE +
     });
     expect(Array.from(decrypted)).toEqual(Array.from(sampleImageBytes));
 
-    // Kiểm tra thêm cho voice
+    // Additional checks for voice media
     const sampleVoiceBytes = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4, 5, 6, 7, 8]);
     const encVoice = await encryptMediaBinary({
       plainBytes: sampleVoiceBytes,
@@ -113,7 +113,7 @@ describe('Unit M11: WebCrypto Media Cipher (Ảnh HD & Tin nhắn thoại E2EE +
       mediaKind: 'image',
     });
 
-    // 1. Sửa 1 bit bản mã -> phải ném MEDIA_INTEGRITY_MISMATCH trước cả khi giải mã.
+    // 1. Flipping 1 ciphertext bit must throw MEDIA_INTEGRITY_MISMATCH before decryption.
     const tampered = new Uint8Array(encrypted.ciphertextBytes);
     tampered[0] = (tampered[0] ?? 0) ^ 0x01;
 
@@ -130,7 +130,7 @@ describe('Unit M11: WebCrypto Media Cipher (Ảnh HD & Tin nhắn thoại E2EE +
       }),
     ).rejects.toMatchObject({ code: 'MEDIA_INTEGRITY_MISMATCH' });
 
-    // 2. Tráo ngữ cảnh AAD (sai conversationPublicId / clientMsgId / mediaKind) -> MEDIA_DECRYPT_FAILED.
+    // 2. Swapping AAD context (mismatched conversationPublicId / clientMsgId / mediaKind) -> MEDIA_DECRYPT_FAILED.
     await expect(
       decryptMediaBinary({
         ciphertextBytes: encrypted.ciphertextBytes,
@@ -180,7 +180,7 @@ describe('Unit M11: WebCrypto Media Cipher (Ảnh HD & Tin nhắn thoại E2EE +
       E2eeCryptoError,
     );
 
-    // Ảnh vượt 10 MB bị chặn
+    // Images exceeding 10 MB are rejected
     await expect(
       encryptMediaBinary({
         plainBytes: new Uint8Array(MAX_CHAT_IMAGE_INPUT_BYTES + 1),
@@ -191,7 +191,7 @@ describe('Unit M11: WebCrypto Media Cipher (Ảnh HD & Tin nhắn thoại E2EE +
       }),
     ).rejects.toMatchObject({ code: 'MEDIA_TOO_LARGE' });
 
-    // Voice vượt 5 MB hoặc ngoài [500ms, 120_000ms] hoặc MIME lạ bị chặn
+    // Voice messages exceeding 5 MB, outside [500ms, 120_000ms], or with unsupported MIME types are rejected
     expect(() =>
       validateVoiceBinaryInput({
         bytes: new Uint8Array(MAX_CHAT_VOICE_INPUT_BYTES + 1),
@@ -232,7 +232,7 @@ describe('Unit M11: WebCrypto Media Cipher (Ảnh HD & Tin nhắn thoại E2EE +
       '20000000-0000-4000-8000-000000000002',
     );
 
-    // Alice tạo bản sao lưu mã PIN 6 số từ khóa đồng bộ.
+    // Alice creates a 6-digit PIN backup from the sync key.
     const createdPin = await createPinProtectedKeyBackup({
       userPublicId: alicePublicId,
       pin: '654321',
@@ -288,7 +288,7 @@ describe('Unit M11: WebCrypto Media Cipher (Ảnh HD & Tin nhắn thoại E2EE +
       senderOtherDevices: [aliceSyncTarget],
     });
 
-    // Mô phỏng Alice chuyển sang trình duyệt hoàn toàn mới (xóa sạch RAM keystore, sinh khóa thiết bị mới).
+    // Simulate Alice switching to a brand-new browser (wipe in-memory keystore, generate a new device key).
     clearMemoryKeystoreForTesting();
     const aliceDevice2 = await getOrCreatePrimaryDeviceKeyMaterial(
       alicePublicId,
@@ -296,7 +296,7 @@ describe('Unit M11: WebCrypto Media Cipher (Ảnh HD & Tin nhắn thoại E2EE +
     );
     expect(aliceDevice2.keyFingerprint).not.toBe(aliceDevice1.keyFingerprint);
 
-    // Trước khi nhập PIN: thiết bị mới KHÔNG giải mã được phong bì media.
+    // Before entering the PIN, the new device cannot decrypt the media envelope.
     await expect(
       decryptDirectMessage({
         conversationPublicId: convPublicId,
@@ -308,7 +308,7 @@ describe('Unit M11: WebCrypto Media Cipher (Ảnh HD & Tin nhắn thoại E2EE +
       }),
     ).rejects.toThrow(E2eeCryptoError);
 
-    // Sau khi nhập đúng mã PIN 6 số -> khôi phục Khóa Đồng bộ -> giải mã thành công cả phong bì lẫn tệp ảnh!
+    // After entering the valid 6-digit PIN -> restores the sync key -> decrypts both the envelope and image payload.
     await restorePinProtectedKeyBackup({
       userPublicId: alicePublicId,
       pin: '654321',
@@ -360,7 +360,7 @@ describe('Unit M11: WebCrypto Media Cipher (Ảnh HD & Tin nhắn thoại E2EE +
       'tomato-photo-20261124-090507.png',
     );
 
-    // Kiểm tra LRU cache ObjectURL tự revoke khi vượt ngưỡng 60 và khi xóa/thu hồi.
+    // Verify ObjectURL LRU cache revokes URLs when exceeding 60 entries and on delete/recall.
     const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
     const cache = new Map<string, DecryptedMediaObjectUrlCacheEntry>();
 
@@ -385,7 +385,7 @@ describe('Unit M11: WebCrypto Media Cipher (Ảnh HD & Tin nhắn thoại E2EE +
       expect(entry.conversationPublicId).toBe('conv_b');
     }
 
-    // Kiểm tra preview danh sách hội thoại cho ảnh & thoại.
+    // Verify conversation list previews for image and voice messages.
     const baseDto: ChatMessageDto = {
       public_id: 'msg-preview-1',
       conversationPublicId: convPublicId,

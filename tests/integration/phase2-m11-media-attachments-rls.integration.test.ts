@@ -313,7 +313,7 @@ describe('Integration M11: PostgreSQL RLS `message_attachments` (Non-BYPASSRLS),
     const bob = await seedAndLoginUser('m11_b', 'Bob M11');
     const david = await seedAndLoginUser('m11_d', 'David M11');
 
-    // Cấp quyền cho role kiểm thử RLS không BYPASSRLS trên bảng `message_attachments` (tuần tự hóa bằng advisory lock).
+    // Grant privileges on `message_attachments` to the non-BYPASSRLS test role (serialized via advisory lock).
     await db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(727012)`);
       await tx.execute(sql`
@@ -334,7 +334,7 @@ describe('Integration M11: PostgreSQL RLS `message_attachments` (Non-BYPASSRLS),
       );
     });
 
-    // Bob follow Alice để hội thoại A-B vào thẳng `primary` (cho phép gửi ảnh/thoại).
+    // Bob follows Alice so the A-B conversation enters `primary` directly (allowing image/voice messages).
     const followRes = await followPost(
       new Request(`${origin}/api/v1/social/follow/${alice.publicId}`, {
         method: 'POST',
@@ -344,7 +344,7 @@ describe('Integration M11: PostgreSQL RLS `message_attachments` (Non-BYPASSRLS),
     );
     expect([200, 201]).toContain(followRes.status);
 
-    // Đăng ký thiết bị E2EE cho Alice & Bob.
+    // Register E2EE devices for Alice & Bob.
     const aliceMat = await getOrCreatePrimaryDeviceKeyMaterial(alice.publicId);
     const bobMat = await getOrCreatePrimaryDeviceKeyMaterial(bob.publicId);
     for (const [u, mat] of [
@@ -368,7 +368,7 @@ describe('Integration M11: PostgreSQL RLS `message_attachments` (Non-BYPASSRLS),
       expect(regRes.status).toBe(200);
     }
 
-    // Tạo hội thoại A-B.
+    // Create the A-B conversation.
     const convRes = await directConversationPost(
       new Request(`${origin}/api/v1/conversations/direct`, {
         method: 'POST',
@@ -383,8 +383,8 @@ describe('Integration M11: PostgreSQL RLS `message_attachments` (Non-BYPASSRLS),
     const convId = ((await convRes.json()) as { conversation: { public_id: string } }).conversation
       .public_id;
 
-    // 1. Kiểm thử Dọn rác Lười (Lazy Orphan Cleanup):
-    //    Cấy 1 bản ghi đính kèm mồ côi đã quá hạn > 60 phút trong DB & InMemoryStorage.
+    // 1. Lazy Orphan Cleanup test:
+    //    Seed an orphaned attachment record expired > 60 minutes ago in the DB & InMemoryStorage.
     const [convRow] = await db
       .select({ id: conversations.id })
       .from(conversations)
@@ -414,7 +414,7 @@ describe('Integration M11: PostgreSQL RLS `message_attachments` (Non-BYPASSRLS),
     });
     expect(memoryStorage.has(orphanStorageKey)).toBe(true);
 
-    // Helper tải & gửi tin nhắn media E2EE.
+    // Helper to upload and send an E2EE media message.
     async function sendEncryptedMedia(params: {
       readonly sender: SeededUser;
       readonly senderMat: typeof aliceMat;
@@ -454,7 +454,7 @@ describe('Integration M11: PostgreSQL RLS `message_attachments` (Non-BYPASSRLS),
         uploadUrl: string;
       };
 
-      // Gửi lệch byte phải bị chặn (400 SHA-256 mismatch).
+      // Uploading mismatched bytes must be rejected (400 SHA-256 mismatch).
       const tamperedBytes = new Uint8Array(encBin.ciphertextBytes);
       tamperedBytes[0] = (tamperedBytes[0] ?? 0) ^ 0xff;
       const badPutRes = await localChatMediaPut(
@@ -470,7 +470,7 @@ describe('Integration M11: PostgreSQL RLS `message_attachments` (Non-BYPASSRLS),
       );
       expect(badPutRes.status).toBe(400);
 
-      // Gửi đúng bản mã -> 200.
+      // Uploading the exact ciphertext -> 200.
       const okPutRes = await localChatMediaPut(
         new Request(`${origin}${grant.uploadUrl}`, {
           method: 'PUT',
@@ -532,7 +532,7 @@ describe('Integration M11: PostgreSQL RLS `message_attachments` (Non-BYPASSRLS),
       return { message: body.message, grant, encBin };
     }
 
-    // 2. Alice gửi Ảnh #1 -> kích hoạt Lazy Orphan GC dọn sạch orphan cũ!
+    // 2. Alice sends Image #1 -> triggers Lazy Orphan GC to purge the stale orphan.
     const photo1Bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 11, 22, 33, 44, 55, 66, 77, 88]);
     const sentImg1 = await sendEncryptedMedia({
       sender: alice,
@@ -544,7 +544,7 @@ describe('Integration M11: PostgreSQL RLS `message_attachments` (Non-BYPASSRLS),
       mimeType: 'image/png',
     });
 
-    // Kiểm tra bản ghi mồ côi đã được đánh dấu xóa trong DB và xóa khỏi Storage!
+    // Verify the orphan record is marked deleted in the DB and removed from Storage.
     const [orphanAfter] = await db
       .select()
       .from(messageAttachments)
@@ -553,7 +553,7 @@ describe('Integration M11: PostgreSQL RLS `message_attachments` (Non-BYPASSRLS),
     expect(memoryStorage.has(orphanStorageKey)).toBe(false);
     expect(memoryStorage.deletedKeys).toContain(orphanStorageKey);
 
-    // 3. Chống tái sử dụng cùng 1 `attachmentPublicId` cho tin thứ hai -> 409 CONFLICT.
+    // 3. Prevent reusing the same `attachmentPublicId` for a second message -> 409 CONFLICT.
     const dupEnvelope = await encryptDirectMessage({
       conversationPublicId: convId,
       senderPublicId: alice.publicId,
@@ -588,9 +588,9 @@ describe('Integration M11: PostgreSQL RLS `message_attachments` (Non-BYPASSRLS),
     );
     expect(reuseRes.status).toBe(409);
 
-    // 4. Kiểm chứng PostgreSQL RLS trên bảng `message_attachments` dưới role NOBYPASSRLS:
-    //    - Người ngoài (David) đọc 0 dòng và bị từ chối khi chèn vào hội thoại A-B.
-    //    - Thành viên (Bob) đọc thấy đúng dòng đính kèm.
+    // 4. Verify PostgreSQL RLS on `message_attachments` under a NOBYPASSRLS role:
+    //    - Outsider (David) reads 0 rows and is blocked from inserting into the A-B conversation.
+    //    - Participant (Bob) reads the attachment row as expected.
     const davidSeenCount = await withRlsContext(david.id, async (tx) => {
       await tx.execute(sql`SET LOCAL ROLE tomato_rls_verify_role`);
       const rows = await tx
@@ -629,7 +629,7 @@ describe('Integration M11: PostgreSQL RLS `message_attachments` (Non-BYPASSRLS),
     });
     expect(bobSeenCount).toBe(1);
 
-    // 5. Bob tải & giải mã Ảnh #1 byte-for-byte chính xác!
+    // 5. Bob downloads and decrypts Image #1 byte-for-byte accurately.
     const decryptedEnv = await decryptDirectMessage({
       conversationPublicId: convId,
       senderPublicId: alice.publicId,
@@ -673,8 +673,8 @@ describe('Integration M11: PostgreSQL RLS `message_attachments` (Non-BYPASSRLS),
     });
     expect(Array.from(bobPlainPhoto)).toEqual(Array.from(photo1Bytes));
 
-    // 6. Thu hồi Ảnh #1 trong 5 phút -> xóa mềm `message_attachments`, xóa file vật lý trong Storage,
-    //    xóa sạch `messages.attachment_storage_key = NULL`, và tải lại trả 404 cho cả hai!
+    // 6. Recall Image #1 within 5 minutes -> soft-deletes `message_attachments`, removes the object from Storage,
+    //    clears `messages.attachment_storage_key = NULL`, and subsequent downloads return 404 for both users.
     const recallImg1Res = await messageRecallPost(
       new Request(`${origin}/api/v1/messages/${sentImg1.message.public_id}/recall`, {
         method: 'POST',
@@ -704,7 +704,7 @@ describe('Integration M11: PostgreSQL RLS `message_attachments` (Non-BYPASSRLS),
     );
     expect(bobAfterRecallRes.status).toBe(404);
 
-    // 7. Alice gửi Ảnh #2 và Voice #3 -> kiểm chứng Xóa 1 phía & Xóa đoạn chat giữ nguyên quyền tải của Bob.
+    // 7. Alice sends Image #2 and Voice #3 -> verify delete-for-me and delete-conversation preserve Bob's download access.
     const sentImg2 = await sendEncryptedMedia({
       sender: alice,
       senderMat: aliceMat,
@@ -725,7 +725,7 @@ describe('Integration M11: PostgreSQL RLS `message_attachments` (Non-BYPASSRLS),
       mimeType: 'audio/webm;codecs=opus',
     });
 
-    // Alice xóa 1 phía Ảnh #2 -> Alice nhận 404, Bob vẫn tải được 200!
+    // Alice deletes Image #2 for herself -> Alice gets 404, Bob still downloads with 200.
     const aliceDelImg2 = await messageDeleteForMe(
       new Request(`${origin}/api/v1/messages/${sentImg2.message.public_id}/for-me`, {
         method: 'DELETE',
@@ -752,7 +752,7 @@ describe('Integration M11: PostgreSQL RLS `message_attachments` (Non-BYPASSRLS),
     expect(aliceGetImg2.status).toBe(404);
     expect(bobGetImg2.status).toBe(200);
 
-    // Alice xóa cả đoạn chat -> Alice nhận 404 khi tải Voice #3 (`seq <= cleared_before_seq`), Bob vẫn tải & giải mã bình thường!
+    // Alice deletes the entire conversation -> Alice gets 404 downloading Voice #3 (`seq <= cleared_before_seq`), while Bob still downloads and decrypts normally.
     const aliceDelConv = await conversationDelete(
       new Request(`${origin}/api/v1/conversations/${convId}`, {
         method: 'DELETE',

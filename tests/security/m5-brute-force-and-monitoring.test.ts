@@ -60,7 +60,7 @@ function makeAllowRateLimiter(): RateLimiter {
 }
 
 /**
- * In-memory LoginBruteForceStore tuân thủ chính xác hợp đồng Redis Lua script (1s->2s->4s->8s, Turnstile mốc 5).
+ * In-memory LoginBruteForceStore matching the exact Redis Lua script contract (1s->2s->4s->8s backoff, Turnstile at attempt 5).
  */
 function createMemoryLoginProtection(now: () => number): LoginBruteForceStore {
   const counts = new Map<string, number>();
@@ -281,7 +281,7 @@ describe('Security M5: Chống Brute-Force thông minh, Anti-Account-DoS, Lockou
     const attackerIp = '203.0.113.77';
     const ownerIp = '198.51.100.10';
 
-    // 1. Sai lần 1, 2, 3 từ IP kẻ tấn công -> đều trả 401 chưa đòi Turnstile.
+    // 1. Failed attempts 1, 2, and 3 from the attacker IP -> all return 401 without requiring Turnstile.
     for (let i = 1; i <= 3; i += 1) {
       const res = await loginPost(
         makeLoginReq({ email: 'owner@tomato.test', password: `wrong-pass-${i}` }, attackerIp),
@@ -291,7 +291,7 @@ describe('Security M5: Chống Brute-Force thông minh, Anti-Account-DoS, Lockou
       expect(body.error.requireCaptcha).toBeUndefined();
     }
 
-    // Ngay sau lần sai thứ 3 -> bị chặn Exponential Backoff 1s TRƯỚC khi chạm DB!
+    // Right after the 3rd failure -> blocked by 1s exponential backoff BEFORE hitting the DB.
     const callsBeforeBackoff1 = findIdentitySpy.mock.calls.length;
     const blocked1 = await loginPost(
       makeLoginReq({ email: 'owner@tomato.test', password: 'wrong-retry' }, attackerIp),
@@ -301,7 +301,7 @@ describe('Security M5: Chống Brute-Force thông minh, Anti-Account-DoS, Lockou
     expect(blocked1.headers.get('Cache-Control')).toBe(AUTH_CACHE_CONTROL_HEADER);
     expect(findIdentitySpy.mock.calls.length).toBe(callsBeforeBackoff1);
 
-    // Chờ hết 1s -> sai lần 4 -> kích hoạt backoff 2s.
+    // After 1s elapses -> 4th failure triggers a 2s backoff.
     clockMs += 1001;
     const fail4 = await loginPost(
       makeLoginReq({ email: 'owner@tomato.test', password: 'wrong-pass-4' }, attackerIp),
@@ -314,7 +314,7 @@ describe('Security M5: Chống Brute-Force thông minh, Anti-Account-DoS, Lockou
     expect(blocked2.status).toBe(429);
     expect(blocked2.headers.get('Retry-After')).toBe('2');
 
-    // Chờ hết 2s -> sai lần 5 -> kích hoạt backoff 4s VÀ trả `requireCaptcha: true` cho Frontend.
+    // After 2s elapses -> 5th failure triggers a 4s backoff AND returns `requireCaptcha: true` to the frontend.
     clockMs += 2001;
     const fail5 = await loginPost(
       makeLoginReq({ email: 'owner@tomato.test', password: 'wrong-pass-5' }, attackerIp),
@@ -326,7 +326,7 @@ describe('Security M5: Chống Brute-Force thông minh, Anti-Account-DoS, Lockou
     expect(fail5Json.error.code).toBe('INVALID_CREDENTIALS');
     expect(fail5Json.error.requireCaptcha).toBe(true);
 
-    // Thử ngay trong lúc backoff 4s -> 429 + Retry-After: 4 + giữ nguyên requireCaptcha: true.
+    // Retrying during the 4s backoff -> returns 429 + Retry-After: 4 while preserving requireCaptcha: true.
     const blocked4 = await loginPost(
       makeLoginReq({ email: 'owner@tomato.test', password: 'wrong-retry-4' }, attackerIp),
     );
@@ -335,7 +335,7 @@ describe('Security M5: Chống Brute-Force thông minh, Anti-Account-DoS, Lockou
     const blocked4Json = (await blocked4.json()) as { error: { requireCaptcha?: boolean } };
     expect(blocked4Json.error.requireCaptcha).toBe(true);
 
-    // Chờ hết 4s -> thử lần 6 KHÔNG kèm captchaToken -> 400 CAPTCHA_REQUIRED TRƯỚC khi truy DB!
+    // After 4s elapses -> 6th attempt WITHOUT captchaToken returns 400 CAPTCHA_REQUIRED BEFORE querying the DB.
     clockMs += 4001;
     const callsBeforeCaptcha = findIdentitySpy.mock.calls.length;
     const missingCaptcha = await loginPost(
@@ -349,7 +349,7 @@ describe('Security M5: Chống Brute-Force thông minh, Anti-Account-DoS, Lockou
     expect(missingJson.error.requireCaptcha).toBe(true);
     expect(findIdentitySpy.mock.calls.length).toBe(callsBeforeCaptcha);
 
-    // Gửi captchaToken sai -> 400 CAPTCHA_INVALID TRƯỚC khi truy DB!
+    // Sending an invalid captchaToken returns 400 CAPTCHA_INVALID BEFORE querying the DB.
     const badCaptcha = await loginPost(
       makeLoginReq(
         { email: 'owner@tomato.test', password: 'wrong-pass-6', captchaToken: 'bad-token' },
@@ -362,7 +362,7 @@ describe('Security M5: Chống Brute-Force thông minh, Anti-Account-DoS, Lockou
     );
     expect(findIdentitySpy.mock.calls.length).toBe(callsBeforeCaptcha);
 
-    // Gửi captchaToken hợp lệ nhưng sai mật khẩu (lần sai 6) -> 401 + requireCaptcha: true + backoff 8s!
+    // Valid captchaToken with wrong password (6th failure) -> returns 401 + requireCaptcha: true + 8s backoff.
     const fail6 = await loginPost(
       makeLoginReq(
         {
@@ -387,8 +387,8 @@ describe('Security M5: Chống Brute-Force thông minh, Anti-Account-DoS, Lockou
     expect(blocked8.status).toBe(429);
     expect(blocked8.headers.get('Retry-After')).toBe('8');
 
-    // CHỐNG DoS TÀI KHOẢN CHỦ: Ngay trong lúc IP kẻ tấn công đang bị khóa 8s + ép Turnstile,
-    // chủ tài khoản từ IP quen đăng nhập KHÔNG CẦN Turnstile và KHÔNG bị làm chậm!
+    // ANTI-ACCOUNT-DOS: Even while the attacker IP is throttled for 8s + forced onto Turnstile,
+    // the account owner logging in from a trusted IP does NOT need Turnstile and faces NO delay.
     const ownerLoginRes = await loginPost(
       makeLoginReq({ email: 'owner@tomato.test', password: validPassword }, ownerIp),
     );
@@ -609,8 +609,8 @@ describe('Security M5: Chống Brute-Force thông minh, Anti-Account-DoS, Lockou
       }),
     );
 
-    // Lần sai thứ 50 -> khóa tài khoản + ghi Audit Log ACCOUNT_LOCKED + gửi email cảnh báo,
-    // NHƯNG vẫn trả 401 INVALID_CREDENTIALS cho mật khẩu sai để chống dò trạng thái tài khoản!
+    // 50th failure -> locks the account, writes an ACCOUNT_LOCKED audit log, and sends an alert email,
+    // BUT still returns 401 INVALID_CREDENTIALS for a wrong password to prevent account-state enumeration.
     const fail50Res = await loginPost(
       makeLoginReq(
         { email: 'lock-target@tomato.test', password: 'wrong-50th-password' },
@@ -640,7 +640,7 @@ describe('Security M5: Chống Brute-Force thông minh, Anti-Account-DoS, Lockou
     expect(sentEmails[0]!.html).toContain('203.0.113.50');
     expect(sentEmails[0]!.html).toContain('https://tomato.example.com/forgot-password');
 
-    // Lần sai thứ 51 (khi tài khoản ĐÃ locked) -> KHÔNG gửi trùng email cảnh báo!
+    // 51st failure (account ALREADY locked) -> does NOT send duplicate alert emails.
     const fail51Res = await loginPost(
       makeLoginReq(
         { email: 'lock-target@tomato.test', password: 'wrong-51st-password' },
@@ -650,7 +650,7 @@ describe('Security M5: Chống Brute-Force thông minh, Anti-Account-DoS, Lockou
     expect(fail51Res.status).toBe(401);
     expect(sentEmails).toHaveLength(1);
 
-    // Khi chủ tài khoản nhập ĐÚNG mật khẩu -> nhận 403 ACCOUNT_LOCKED hướng dẫn mở khóa qua Quên mật khẩu.
+    // When the account owner enters the CORRECT password -> receives 403 ACCOUNT_LOCKED instructing them to unlock via password reset.
     const correctPassRes = await loginPost(
       makeLoginReq({ email: 'lock-target@tomato.test', password: validPassword }, '198.51.100.10'),
     );
@@ -659,7 +659,7 @@ describe('Security M5: Chống Brute-Force thông minh, Anti-Account-DoS, Lockou
       'ACCOUNT_LOCKED',
     );
 
-    // Xác minh cơ chế fail-safe khi dịch vụ SMTP tạm lỗi ở lần sai thứ 50: vẫn trả 401 sạch.
+    // Verify fail-safe handling if SMTP temporarily fails on the 50th failure: still returns a clean 401.
     currentStatus = 'active';
     currentFailedAttempts = ACCOUNT_LOCK_FAILED_ATTEMPTS_THRESHOLD - 1;
     (emailProvider.send as ReturnType<typeof vi.fn>).mockRejectedValueOnce(

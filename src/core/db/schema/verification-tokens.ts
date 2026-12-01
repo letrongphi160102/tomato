@@ -11,7 +11,7 @@ export const verificationTokens = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     purpose: verificationTokenPurposeEnum('purpose').notNull(),
-    // SHA-256 hex (64 ký tự) cho token >= 256-bit hoặc HMAC-SHA256 hex (OTP_SECRET) cho mã OTP 6 số.
+    // 64-character SHA-256 hex for >= 256-bit tokens, or HMAC-SHA256 hex (`OTP_SECRET`) for 6-digit OTPs.
     tokenHash: char('token_hash', { length: 64 }).notNull(),
     attemptCount: smallint('attempt_count').notNull().default(0),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),

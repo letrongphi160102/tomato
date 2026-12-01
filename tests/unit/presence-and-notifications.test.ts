@@ -72,7 +72,7 @@ describe('Presence: làm tròn thời gian thô & Policy đối xứng', () => {
   it('làm tròn mốc thời gian thô đúng ngưỡng 105 giây và không lộ timestamp chính xác từng giây', () => {
     expect(PRESENCE_ONLINE_THRESHOLD_MS).toBe(105_000);
 
-    // Trong ngưỡng 105 giây -> đang hoạt động.
+    // Within the 105-second threshold -> online.
     const activeNow = formatCoarsePresenceStatus(NOW - 60_000, NOW);
     expect(activeNow).toEqual({
       isOnline: true,
@@ -81,17 +81,17 @@ describe('Presence: làm tròn thời gian thô & Policy đối xứng', () => {
     });
     expect(Object.keys(activeNow ?? {}).sort()).toEqual(['bucket', 'isOnline', 'label']);
 
-    // Đúng ranh giới 105 giây vẫn là đang hoạt động.
+    // Exactly at the 105-second boundary -> still online.
     expect(formatCoarsePresenceStatus(NOW - 105_000, NOW)?.isOnline).toBe(true);
 
-    // Quá 105 giây và dưới 5 phút -> vài phút trước.
+    // Over 105 seconds and under 5 minutes -> "a few minutes ago".
     expect(formatCoarsePresenceStatus(NOW - 106_000, NOW)).toEqual({
       isOnline: false,
       bucket: 'few_minutes',
       label: 'Hoạt động vài phút trước',
     });
 
-    // 5 phút .. 59 phút -> làm tròn xuống bội số 5 phút.
+    // 5 minutes .. 59 minutes -> floor to the nearest 5-minute multiple.
     expect(formatCoarsePresenceStatus(NOW - 9 * 60_000 - 59_000, NOW)).toEqual({
       isOnline: false,
       bucket: 'minutes',
@@ -108,7 +108,7 @@ describe('Presence: làm tròn thời gian thô & Policy đối xứng', () => {
       label: 'Hoạt động 55 phút trước',
     });
 
-    // 1 giờ .. 23 giờ -> làm tròn xuống giờ nguyên.
+    // 1 hour .. 23 hours -> floor to whole hours.
     expect(formatCoarsePresenceStatus(NOW - 65 * 60_000, NOW)).toEqual({
       isOnline: false,
       bucket: 'hours',
@@ -120,7 +120,7 @@ describe('Presence: làm tròn thời gian thô & Policy đối xứng', () => {
       label: 'Hoạt động 23 giờ trước',
     });
 
-    // 1 .. 7 ngày -> làm tròn xuống ngày nguyên; > 7 ngày -> null.
+    // 1 .. 7 days -> floor to whole days; > 7 days -> null.
     expect(formatCoarsePresenceStatus(NOW - 2 * 86_400_000 - 300_000, NOW)).toEqual({
       isOnline: false,
       bucket: 'days',
@@ -158,7 +158,7 @@ describe('Presence: làm tròn thời gian thô & Policy đối xứng', () => {
       }),
     ).toBe(true);
 
-    // Tắt ở phía người xem -> chặn đối xứng.
+    // Disabled by the viewer -> symmetric deny.
     expect(
       canViewTargetPresence({
         viewer: { ...viewer, showActiveStatus: false },
@@ -169,7 +169,7 @@ describe('Presence: làm tròn thời gian thô & Policy đối xứng', () => {
       }),
     ).toBe(false);
 
-    // Tắt ở phía người được xem -> chặn đối xứng.
+    // Disabled by the target user -> symmetric deny.
     expect(
       canViewTargetPresence({
         viewer,
@@ -180,7 +180,7 @@ describe('Presence: làm tròn thời gian thô & Policy đối xứng', () => {
       }),
     ).toBe(false);
 
-    // Bị chặn hai chiều -> từ chối tuyệt đối.
+    // Bidirectional block -> unconditional deny.
     expect(
       canViewTargetPresence({
         viewer,
@@ -191,7 +191,7 @@ describe('Presence: làm tròn thời gian thô & Policy đối xứng', () => {
       }),
     ).toBe(false);
 
-    // Chưa mutual & chưa có hội thoại chính -> từ chối.
+    // Neither mutual followers nor an existing primary conversation -> deny.
     expect(
       canViewTargetPresence({
         viewer,
@@ -202,7 +202,7 @@ describe('Presence: làm tròn thời gian thô & Policy đối xứng', () => {
       }),
     ).toBe(false);
 
-    // Không tự trả presence cho chính mình.
+    // Never return presence for oneself.
     expect(
       canViewTargetPresence({
         viewer,
@@ -273,7 +273,7 @@ describe('Notifications Policy & Strict Zod Schemas (M8)', () => {
     ).toBe(false);
     expect(markNotificationsReadInputSchema.safeParse({ markAll: true }).success).toBe(true);
 
-    // Schema xóa 1 thông báo: chỉ chấp nhận UUIDv4 hợp lệ và query rỗng (.strict()).
+    // Single-notification delete schema: accepts only a valid UUIDv4 and an empty query (.strict()).
     expect(
       notificationPublicIdParamSchema.safeParse('11111111-1111-4111-8111-111111111111').success,
     ).toBe(true);
@@ -295,11 +295,11 @@ describe('Notifications Policy & Strict Zod Schemas (M8)', () => {
     ).toBe(false);
     expect(
       presenceQueryInputSchema.safeParse({
-        userPublicIds: ['0195a000-0000-7000-8000-000000000001'], // UUIDv7 bị từ chối
+        userPublicIds: ['0195a000-0000-7000-8000-000000000001'], // UUIDv7 is rejected
       }).success,
     ).toBe(false);
 
-    // Privacy PATCH: cho phép cập nhật từng cờ riêng lẻ nhưng từ chối rỗng hoặc trường lạ.
+    // Privacy PATCH: allows updating individual flags while rejecting empty payloads or unknown fields.
     expect(updatePrivacyInputSchema.safeParse({}).success).toBe(false);
     expect(updatePrivacyInputSchema.safeParse({ showActiveStatus: false }).success).toBe(true);
     expect(updatePrivacyInputSchema.safeParse({ showReadReceipts: false }).success).toBe(true);

@@ -1,39 +1,39 @@
 ---
 trigger: glob
 globs: 'src/app/(auth)/**, src/app/(dashboard)/**, src/components/**, src/lib/e2ee/**, src/lib/webrtc/**'
-description: 'Quy chuẩn UI/UX thương mại 0% thuật ngữ kỹ thuật, AppShell/ChatStore/FloatingMessagesWidget, Client E2EE WebCrypto và WebRTC P2P'
+description: 'Commercial UI/UX standards with 0% technical jargon in Vietnamese UI copy, AppShell/ChatStore/FloatingMessagesWidget, WebCrypto E2EE, and WebRTC P2P'
 ---
 
-# Quy Chuẩn Giao Diện Thương Mại, Client E2EE & WebRTC (TOMATO)
+# Commercial UI/UX, Client E2EE & WebRTC Standards (TOMATO)
 
-## 1. Luật Bất Biến Giao Diện Thương Mại (0% Thuật Ngữ Kỹ Thuật)
+## 1. Commercial UI Invariant (Natural Vietnamese Copy & 0% Technical Jargon)
 
-- Bố cục tinh gọn, thoáng, phản hồi tức thì (Optimistic UI) chuẩn Instagram & Messenger; không đặt nút dev hay banner GDPR.
-- **CẤM hiển thị thuật ngữ kỹ thuật, mật mã, tên nhà cung cấp hạ tầng hay nhãn nội bộ** trên UI và `aria-label` (_E2EE, AES-256-GCM, ECDH, ECDSA, PBKDF2, ciphertext, WebRTC, DTLS-SRTP, STUN/TURN, Cloudflare Turnstile, chống bot, Ably, Upstash, Vercel Blob, BOLA, IDOR, RLS, Drizzle, Giai đoạn 1/2, M0–M13..._). Dùng tiếng Việt tự nhiên (_"Xác nhận bảo mật"_, _"Tin nhắn được bảo vệ riêng tư"_, _"Mã PIN đồng bộ tin nhắn"_, _"Mã an toàn"_).
+- Keep layouts clean, spacious, and responsive with instant Optimistic UI inspired by Instagram & Messenger; never render developer debug buttons or GDPR banners.
+- **All end-user UI copy and `aria-label`s MUST remain natural, friendly Vietnamese with 0% technical jargon** — **NEVER display cryptographic, protocol, infrastructure-vendor, or internal milestone terms** (_E2EE, AES-256-GCM, ECDH, ECDSA, PBKDF2, ciphertext, WebRTC, DTLS-SRTP, STUN/TURN, Cloudflare Turnstile, anti-bot, Ably, Upstash, Vercel Blob, BOLA, IDOR, RLS, Drizzle, Phase 1/2, M0–M13..._). Use plain Vietnamese phrasing instead (e.g., _"Xác nhận bảo mật"_, _"Tin nhắn được bảo vệ riêng tư"_, _"Mã PIN đồng bộ tin nhắn"_, _"Mã an toàn"_).
 
-## 2. `AppShell`, Khung Nhìn `100dvh`, Cuộn Chat & `ChatStoreProvider`
+## 2. `AppShell`, `100dvh` Viewport, Chat Scrolling & `ChatStoreProvider`
 
-- Mọi trang sau đăng nhập (gồm Trang chủ `src/app/(dashboard)/page.tsx`, không tạo lại `src/app/page.tsx`) đặt chung dưới `src/app/(dashboard)/layout.tsx` (`resolveServerAuthState()` bọc `React.cache`, `SilentSessionGate`, `/` chưa đăng nhập chuyển thẳng `/login` không kèm `?next=%2F`) để chuyển trang không làm ngắt Realtime hay rớt cuộc gọi.
-- Thứ tự Provider trong `AppShell` (`flex min-h-dvh flex-col` + thân `flex-1`): `RealtimePresenceProvider` → `ChatStoreProvider` → `CallProvider`, kèm `AppTopBar`, `AppLeftSidebar` (đệm `w-[72px]` desktop) và `FloatingMessagesLauncher` (tách `next/dynamic` cho `FloatingMessagesWidget`).
-- **Khung `100dvh`, Thang `z-index` & Cuộn tự động**:
-  - Khung toàn trang `/messages` (`MessagesView`) dùng `min-h-0` + `100dvh` trừ đúng chiều cao `AppTopBar` (kể cả `border-b`) và padding `<main>` ở từng breakpoint — **cấm ép cứng `min-h-[540px]`** gây thanh cuộn dọc ngoài trên màn hình Laptop scale `125%–150%`.
-  - Thang `z-index` 5 tầng: `z-30` (sidebar/floating widget) → `z-40` (`AppTopBar`) → `z-50` (modal chuẩn) → `z-[60]` (dropdown/tooltip/confirm/lightbox/`EmojiPickerPopover` qua `createPortal` kèm kẹp biên `360px`) → `z-[70]` (overlay cuộc gọi). Tách `next/dynamic(..., { ssr: false })` cho modal/editor nặng; giữ state gõ phím cục bộ trong `ChatComposerWithMedia`.
-  - Cuộn khung tin nhắn bắt buộc qua `evaluateConversationAutoScroll` (`src/components/messages/scroll-position.ts`): reset khi `convId = null` và so sánh **cả `convId` lẫn DOM `container`** để bấm Quay lại (`<-`) rồi mở lại cùng đoạn chat luôn về đáy; khóa `loadOlderMessages` trước khi cuộn đáy lần đầu hoàn tất.
-- Dùng chung `useChatStore()` (`ChatUnreadContext` riêng cho badge chưa đọc) và `authFetch` (`src/lib/auth-client.ts`, cấm lưu token/PII vào `localStorage`/`sessionStorage` ngoài mốc `tomato_auth_at_freshness_v1`). Kiểm tra `getChatRamCacheEpoch()` sau mọi `await` nạp dữ liệu/media; khi đăng xuất hoặc thu hồi phiên hiện tại (`SecuritySessionsPanel`), gọi đủ `call.cleanupOnLogout()`, `chatStore.clearAllChatCache()`, `realtime.disconnectAll()`, `clearE2eeClientBootstrapState()`.
+- Place all authenticated pages (including Homepage `src/app/(dashboard)/page.tsx`; never recreate `src/app/page.tsx`) under `src/app/(dashboard)/layout.tsx` (`resolveServerAuthState()` wrapped in `React.cache`, `SilentSessionGate`, unauthenticated `/` redirected straight to `/login` without `?next=%2F`) so route transitions never drop Realtime connections or active calls.
+- Provider hierarchy inside `AppShell` (`flex min-h-dvh flex-col` + `flex-1` body): `RealtimePresenceProvider` → `ChatStoreProvider` → `CallProvider`, paired with `AppTopBar`, `AppLeftSidebar` (`w-[72px]` desktop rail), and `FloatingMessagesLauncher` (`next/dynamic` split for `FloatingMessagesWidget`).
+- **`100dvh` Framing, `z-index` Scale & Auto-Scroll**:
+  - Full-bleed `/messages` (`MessagesView`) must use `min-h-0` + `100dvh` minus the exact `AppTopBar` height (including `border-b`) and `<main>` padding at each breakpoint — **never hardcode `min-h-[540px]`**, which triggers outer vertical scrollbars on `125%–150%` scaled laptop screens.
+  - 5-tier `z-index` scale: `z-30` (sidebar/floating widget) → `z-40` (`AppTopBar`) → `z-50` (standard modals) → `z-[60]` (portaled dropdowns/tooltips/confirm dialogs/lightboxes/`EmojiPickerPopover` clamped within `360px` viewports) → `z-[70]` (active/incoming call overlays). Lazy-load heavy modals/editors via `next/dynamic(..., { ssr: false })`; keep keystroke state local inside `ChatComposerWithMedia`.
+  - Drive message list scrolling through `evaluateConversationAutoScroll` (`src/components/messages/scroll-position.ts`): reset when `convId = null` and compare **both `convId` and the DOM `container`** so navigating Back (`<-`) and reopening the same thread always scrolls to the bottom; gate `loadOlderMessages` until the initial bottom scroll completes.
+- Share state through `useChatStore()` (with dedicated `ChatUnreadContext` for unread badges) and `authFetch` (`src/lib/auth-client.ts`; never store tokens or PII in `localStorage`/`sessionStorage` beyond `tomato_auth_at_freshness_v1` and non-sensitive UI preferences). Re-check `getChatRamCacheEpoch()` after every async data/media `await`; on logout or current-session revocation (`SecuritySessionsPanel`), invoke `call.cleanupOnLogout()`, `chatStore.clearAllChatCache()`, `realtime.disconnectAll()`, and `clearE2eeClientBootstrapState()`.
 
-## 3. Biểu Mẫu, A11y, Chống XSS & Giải Phóng Bộ Nhớ
+## 3. Forms, Accessibility, XSS Prevention & Memory Cleanup
 
-- Biểu mẫu đủ 4 trạng thái (`Idle`, `Loading` khóa nút, `Success`, `Error` đếm ngược `429`), gắn `<label>`, hỗ trợ `Tab`/`Enter`/`Escape`, `role="alert"`; `PasswordInput` cho phép paste.
-- **Cấm `dangerouslySetInnerHTML`** và inline script. Lọc BiDi/control qua `sanitizeChatPlaintext`, `sanitizeReplyTextExcerpt`; kiểm emoji qua `normalizeAndValidateSingleEmoji` (`src/lib/chat/emoji.ts`).
-- Thu hồi cả `mediaObjectUrlsByMsgId` lẫn `localPreviewUrl` (`URL.revokeObjectURL`, `revokeThreadLocalPreviewUrls`, `revokeMediaObjectUrlsByConversationId`) khi đuổi LRU (`putLruConversationThreadCache`), gửi lỗi, xóa tin, từ chối hoặc chặn; gắn `AbortController` khi đổi chat/tìm kiếm và giải phóng `<canvas>` / `AudioContext`.
+- Implement all 4 form states (`Idle`, `Loading` with disabled submit, `Success`, `Error` with `429` countdown), bind `<label>` elements, support `Tab`/`Enter`/`Escape` keyboard flows and `role="alert"`, and allow paste in `PasswordInput`.
+- **Forbid `dangerouslySetInnerHTML`** and un-nonced inline scripts. Strip BiDi/control characters via `sanitizeChatPlaintext` and `sanitizeReplyTextExcerpt`; validate single-grapheme emojis via `normalizeAndValidateSingleEmoji` (`src/lib/chat/emoji.ts`).
+- Revoke both `mediaObjectUrlsByMsgId` and `localPreviewUrl` (`URL.revokeObjectURL`, `revokeThreadLocalPreviewUrls`, `revokeMediaObjectUrlsByConversationId`) on LRU eviction (`putLruConversationThreadCache`), send failure, message deletion, decline, or block; cancel stale requests with `AbortController` when switching threads/search queries and release `<canvas>` / `AudioContext` resources on unmount.
 
-## 4. Mã Hóa Đầu Cuối E2EE (`src/lib/e2ee/`)
+## 4. Client-Side End-to-End Encryption (`src/lib/e2ee/`)
 
-- Dùng **Web Crypto API gốc**, lưu khóa riêng `ECDH`/`ECDSA P-256` với `extractable: false` trong `src/lib/e2ee/keystore.ts` (tái sử dụng 1 `IDBDatabase` + read-through `memoryKeystore` và LRU khóa ECDSA, xóa qua `clearInMemoryKeystore()` / `clearCachedE2eeCryptoHelpers()` khi đăng xuất).
-- Tin nhắn (`cipher.ts`): `encryptDirectMessage`, `decryptDirectMessage`, `reEncryptEditedDirectMessage` (`AES-256-GCM`) kèm AAD `buildMessageAadString` + chữ ký `buildMessageSignatureTranscript`, bọc đủ thiết bị và `is_sync_key`.
-- Mã PIN (`pin-backup.ts`): `createPinProtectedKeyBackup` (`PBKDF2-SHA256` `MIN_PIN_PBKDF2_ITERATIONS = 600_000`), xóa JWK tạm trong RAM sau import. Media (`media-cipher.ts`): `prepareHdImageForEncryption`, `validateVoiceBinaryInput`, `encryptMediaBinary`/`decryptMediaBinary` (kiểm `SHA-256`).
+- Use the native **Web Crypto API**, storing `ECDH`/`ECDSA P-256` private keys with `extractable: false` in `src/lib/e2ee/keystore.ts` (reusing a single `IDBDatabase` handle + read-through `memoryKeystore` and ECDSA key LRU cache, cleared via `clearInMemoryKeystore()` / `clearCachedE2eeCryptoHelpers()` on logout).
+- Messages (`cipher.ts`): `encryptDirectMessage`, `decryptDirectMessage`, `reEncryptEditedDirectMessage` (`AES-256-GCM`) bound to `buildMessageAadString` AAD + `buildMessageSignatureTranscript` signature, wrapping keys for all active devices plus `is_sync_key`.
+- PIN Backup (`pin-backup.ts`): `createPinProtectedKeyBackup` (`PBKDF2-SHA256` with `MIN_PIN_PBKDF2_ITERATIONS = 600_000`), wiping temporary JWK material from RAM after import. Media (`media-cipher.ts`): `prepareHdImageForEncryption`, `validateVoiceBinaryInput`, `encryptMediaBinary`/`decryptMediaBinary` (verifying `SHA-256` integrity).
 
-## 5. Gọi Thoại & Video 1-1 WebRTC (`src/lib/webrtc/`, `src/components/calls/`)
+## 5. 1-on-1 Voice & Video Calls via WebRTC (`src/lib/webrtc/`, `src/components/calls/`)
 
-- Điều phối `DTLS-SRTP` qua `PeerCallEngine` (`call-engine.ts`), `IncomingCallDialog`, `ActiveCallScreen`, `GlobalCallOverlay`: lấy `iceServers`, đệm ICE trước `remoteDescription`, heartbeat 30s, `keepalive` khi `pagehide`, dịch lỗi qua `mapMediaDeviceErrorToFriendlyVi`.
-- Khi tắt cam (`setCameraEnabled(false)`), gọi `sender.replaceTrack(null)` + `track.stop()` chỉ trên video track (giữ nguyên audio) kèm `recvonly` để tắt đèn LED phần cứng và chuyển đối phương về avatar. Sau mọi `await` trong `CallProvider`, kiểm `mountedRef` + `callAttemptSeqRef` để `stopAllMediaStreamTracks` nếu cuộc gọi đã hủy; đặt bộ đếm giây cục bộ trong `ActiveCallScreen` (dừng khi ẩn tab).
+- Orchestrate `DTLS-SRTP` calls via `PeerCallEngine` (`call-engine.ts`), `IncomingCallDialog`, `ActiveCallScreen`, and `GlobalCallOverlay`: fetch ephemeral `iceServers`, buffer ICE candidates prior to `remoteDescription`, run 30s heartbeats, send `keepalive` teardown on `pagehide`, and map hardware errors to friendly Vietnamese copy via `mapMediaDeviceErrorToFriendlyVi`.
+- When toggling camera off (`setCameraEnabled(false)`), call `sender.replaceTrack(null)` + `track.stop()` strictly on the video track (preserving audio) and switch direction to `recvonly` so the hardware camera LED turns off immediately and the peer view falls back to the user's avatar. After every `await` in `CallProvider`, verify `mountedRef` + `callAttemptSeqRef` and call `stopAllMediaStreamTracks` if the attempt was cancelled; keep the elapsed-seconds timer local inside `ActiveCallScreen` (paused while the tab is hidden).

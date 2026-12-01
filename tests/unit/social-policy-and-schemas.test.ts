@@ -103,7 +103,7 @@ describe('Unit M7: social.policy.ts (ReBAC Deny-by-default & Fail-closed)', () =
   });
 
   it('fail-closed khi thiếu relationship snapshot cho tài khoản khác và chặn hai chiều', () => {
-    // Thiếu relationship -> fail-closed
+    // Missing relationship -> fail-closed
     expect(authorizeSocialAction(actorA, 'profile:view', { targetUser: publicB })).toBe(false);
     expect(
       authorizeSocialAction(actorA, 'profile:view', { targetUser: publicB, relationship: null }),
@@ -149,7 +149,7 @@ describe('Unit M7: social.policy.ts (ReBAC Deny-by-default & Fail-closed)', () =
   it('cưỡng chế chính xác quyền xem danh sách Followers/Following của tài khoản Riêng tư', () => {
     const ownPrivate = makePrincipal({ isPrivate: true });
 
-    // Chính chủ luôn được xem danh sách của chính mình.
+    // Account owner can always view their own list.
     expect(
       authorizeSocialAction(ownPrivate, 'profile:view_connections', {
         targetUser: ownPrivate.user,
@@ -157,7 +157,7 @@ describe('Unit M7: social.policy.ts (ReBAC Deny-by-default & Fail-closed)', () =
       }),
     ).toBe(true);
 
-    // Người lạ (none) và người mới gửi yêu cầu (requested) xem danh sách Private -> bị từ chối 404.
+    // Strangers (none) and pending requesters (requested) viewing a Private list -> rejected with 404.
     expect(
       canViewTargetConnections(actorA.user.id, privateP, {
         ...EMPTY_SOCIAL_RELATIONSHIP,
@@ -177,7 +177,7 @@ describe('Unit M7: social.policy.ts (ReBAC Deny-by-default & Fail-closed)', () =
       }),
     ).toThrowError(expect.objectContaining({ status: 404, code: 'NOT_FOUND' }));
 
-    // Follower đã được duyệt (following) và không bị chặn -> được phép.
+    // Approved follower (following) who is not blocked -> allowed.
     expect(
       authorizeSocialAction(actorA, 'profile:view_connections', {
         targetUser: privateP,
@@ -193,7 +193,7 @@ describe('Unit M7: social.policy.ts (ReBAC Deny-by-default & Fail-closed)', () =
       status: 'suspended',
     });
 
-    // Đang có bản ghi chặn do actor tạo -> cho phép bỏ chặn dù tài khoản kia suspended/locked.
+    // Existing block created by the actor -> allow unblocking even if the target account is suspended/locked.
     expect(
       authorizeSocialAction(actorA, 'social:unblock', {
         targetUser: suspendedTarget,
@@ -201,7 +201,7 @@ describe('Unit M7: social.policy.ts (ReBAC Deny-by-default & Fail-closed)', () =
       }),
     ).toBe(true);
 
-    // Chưa chặn tài khoản suspended -> từ chối 404.
+    // Target account is suspended and not yet blocked -> reject with 404.
     expect(
       authorizeSocialAction(actorA, 'social:unblock', {
         targetUser: suspendedTarget,
@@ -209,7 +209,7 @@ describe('Unit M7: social.policy.ts (ReBAC Deny-by-default & Fail-closed)', () =
       }),
     ).toBe(false);
 
-    // B đã chặn A trước (A chưa chặn B) -> A cố gọi block hoặc unblock đều bị từ chối 404 (chống dò).
+    // B already blocked A (A has not blocked B) -> A attempting to block or unblock is rejected with 404 (anti-enumeration).
     const blockedByTargetOnly: SocialRelationshipSnapshot = {
       ...EMPTY_SOCIAL_RELATIONSHIP,
       blockedByTarget: true,
@@ -240,7 +240,7 @@ describe('Unit M7: Cursor keyset & Zod .strict() schemas', () => {
       publicId: '22222222-2222-4222-8222-222222222222',
     });
 
-    // Từ chối UUIDv7 (không phải UUIDv4 public_id).
+    // Reject UUIDv7 (not a UUIDv4 public_id).
     const uuidV7Cursor = Buffer.from(
       JSON.stringify({
         t: '2026-11-23T11:22:33.456789Z',
@@ -250,7 +250,7 @@ describe('Unit M7: Cursor keyset & Zod .strict() schemas', () => {
     ).toString('base64url');
     expect(decodeSocialCursor(uuidV7Cursor)).toBeNull();
 
-    // Từ chối payload chứa field thừa.
+    // Reject payloads containing extra fields.
     const extraFieldCursor = Buffer.from(
       JSON.stringify({
         t: '2026-11-23T11:22:33.456789Z',
@@ -278,10 +278,10 @@ describe('Unit M7: Cursor keyset & Zod .strict() schemas', () => {
     expect(maxParsed.limit).toBe(30);
     expect(maxParsed.q).toBe('alice_01');
 
-    // Limit > 30 hoặc <= 0 bị từ chối.
+    // Reject limit > 30 or <= 0.
     expect(socialConnectionListQuerySchema.safeParse({ limit: '31' }).success).toBe(false);
     expect(socialConnectionListQuerySchema.safeParse({ limit: '0' }).success).toBe(false);
-    // Field lạ bị từ chối bởi .strict().
+    // Unknown fields are rejected by .strict().
     expect(socialConnectionListQuerySchema.safeParse({ limit: '10', userId: 'abc' }).success).toBe(
       false,
     );
@@ -289,7 +289,7 @@ describe('Unit M7: Cursor keyset & Zod .strict() schemas', () => {
       false,
     );
 
-    // Privacy PATCH từ chối field lạ.
+    // Privacy PATCH rejects unknown fields.
     expect(updatePrivacyInputSchema.safeParse({ isPrivate: true }).success).toBe(true);
     expect(
       updatePrivacyInputSchema.safeParse({ isPrivate: false, acceptPendingRequests: false })
@@ -299,7 +299,7 @@ describe('Unit M7: Cursor keyset & Zod .strict() schemas', () => {
       updatePrivacyInputSchema.safeParse({ isPrivate: false, followersCount: 999 }).success,
     ).toBe(false);
 
-    // Path param chỉ chấp nhận UUIDv4.
+    // Path param accepts UUIDv4 only.
     expect(publicIdRouteParamSchema.safeParse('22222222-2222-4222-8222-222222222222').success).toBe(
       true,
     );

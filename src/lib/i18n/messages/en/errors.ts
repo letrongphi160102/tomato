@@ -1,0 +1,212 @@
+import type { viErrors } from '@/lib/i18n/messages/vi/errors';
+import type { DeepMessageShape } from '@/lib/i18n/types';
+
+export const enErrors: DeepMessageShape<typeof viErrors> = {
+  api: {
+    VALIDATION_ERROR: 'Some entered details are invalid. Please check and try again.',
+    INVALID_CREDENTIALS: 'Incorrect email address or password.',
+    EMAIL_NOT_VERIFIED:
+      'Your email address has not been verified yet. Enter your verification code or request a new one.',
+    ACCOUNT_LOCKED:
+      'Your account is temporarily locked for safety. Use Forgot password to unlock it via email.',
+    ACCOUNT_SUSPENDED:
+      'Your account has been temporarily suspended for violating Tomato’s usage policies.',
+    UNAUTHORIZED: 'Your session is invalid or has expired. Please log in again.',
+    FORBIDDEN: 'You don’t have permission to perform this action.',
+    CSRF_VALIDATION_FAILED: 'Your session expired. Please refresh the page and try again.',
+    NOT_FOUND: 'The requested item could not be found.',
+    CONFLICT: 'This information is already in use or conflicted. Please double-check.',
+    RATE_LIMITED: 'You’re doing that too fast. Please wait a moment and try again.',
+    CAPTCHA_REQUIRED: 'Please complete the security check.',
+    CAPTCHA_INVALID: 'Security check is invalid or expired. Please try again.',
+    TOKEN_INVALID: 'This link or verification code is invalid or has already been used.',
+    TOKEN_EXPIRED: 'This link or verification code has expired. Please request a new one.',
+    CHAT_PENDING_TEXT_ONLY:
+      'While a conversation request is pending, you can only send text messages.',
+    CHAT_PENDING_LIMIT_REACHED:
+      'You can send up to 3 messages before the recipient accepts the conversation.',
+    CHAT_SELF_CONVERSATION_FORBIDDEN: 'You cannot start a conversation with yourself.',
+    CHAT_MESSAGE_EDIT_WINDOW_EXPIRED: 'The 5-minute window to edit this message has expired.',
+    CHAT_MESSAGE_RECALL_WINDOW_EXPIRED: 'The 5-minute window to unsend this message has expired.',
+    CHAT_MESSAGE_EDIT_LIMIT_REACHED: 'You’ve reached the maximum of 5 edits for this message.',
+    CHAT_MESSAGE_ALREADY_RECALLED: 'This message has already been unsent.',
+    CHAT_MESSAGE_EDIT_UNSUPPORTED_TYPE: 'Only text messages can be edited.',
+    CHAT_MESSAGE_RECALL_UNSUPPORTED_TYPE: 'Call event cards cannot be unsent.',
+    CHAT_MESSAGE_ACTION_UNSUPPORTED_TYPE: 'This action isn’t supported for this message.',
+    CHAT_FORWARD_TARGET_NOT_ELIGIBLE:
+      'You can only forward messages to mutual followers or people you’ve chatted with.',
+    CHAT_PINNED_MESSAGES_LIMIT_REACHED:
+      'You’ve reached the maximum of 5 pinned messages. Unpin a message before pinning another.',
+    CHAT_PINNED_CONVERSATIONS_LIMIT_REACHED:
+      'You can pin up to 3 chats. Unpin another chat first to pin this one.',
+    CALL_BUSY: 'This person is currently busy on another call.',
+    CALL_ALREADY_ENDED: 'This call has already ended.',
+    CALL_INVALID_STATE: 'This action cannot be performed in the current call state.',
+    PAYLOAD_TOO_LARGE: 'The submitted data exceeds the allowed size limit.',
+    INTERNAL_ERROR: 'Something went wrong on our end. Please try again later.',
+  },
+  patterns: {
+    rateLimitedSecondsOne: 'You’re doing that too fast. Please try again in 1 second.',
+    rateLimitedSecondsOther: 'You’re doing that too fast. Please try again in {seconds} seconds.',
+    resendCooldownSecondsOne: 'Please wait 1 second before requesting a new code.',
+    resendCooldownSecondsOther: 'Please wait {seconds} seconds before requesting a new code.',
+    changePasswordCooldownOne: 'Please wait 1 second before requesting another verification code.',
+    changePasswordCooldownOther:
+      'Please wait {seconds} seconds before requesting another verification code.',
+    otpRemainingOne: 'Incorrect verification code. You have 1 attempt left before it expires.',
+    otpRemainingOther:
+      'Incorrect verification code. You have {count} attempts left before it expires.',
+    pinOtpRemainingOne: 'Incorrect verification code. You have 1 attempt left.',
+    pinOtpRemainingOther: 'Incorrect verification code. You have {count} attempts left.',
+    chatDailyPendingQuotaOne:
+      'You’ve reached today’s limit of starting chats with 5 new people. Try again in 1 minute.',
+    chatDailyPendingQuotaOther:
+      'You’ve reached today’s limit of starting chats with 5 new people. Try again in {minutes} minutes.',
+    callRateLimitedOne: 'You’re placing calls too quickly. Please try again in 1 second.',
+    callRateLimitedOther:
+      'You’re placing calls too quickly. Please try again in {seconds} seconds.',
+    callDeclinedCooldownOne: 'The recipient just declined your call. Please try again in 1 second.',
+    callDeclinedCooldownOther:
+      'The recipient just declined your call. Please try again in {seconds} seconds.',
+  },
+  validation: {
+    emailAlreadyExists: 'This email address is already registered with Tomato. Please log in.',
+    usernameAlreadyExists: 'This account ID is already taken. Please choose another one.',
+    forgotPasswordEmailNotFound: 'No Tomato account was found with this email address.',
+    resetTokenInvalidOrExpired: 'This password reset link is invalid or has already been used.',
+    resetTokenExpired: 'This password reset link has expired. Please request a new one.',
+    changePasswordTicketRequired:
+      'Please complete email verification before setting a new password.',
+    changePasswordTicketInvalid:
+      'This password change verification is invalid or already used. Please verify via email again.',
+    changePasswordTicketExpired:
+      'This password change verification has expired. Please request a new code via email.',
+    changePasswordTicketRevokedMaxAttempts:
+      'Too many incorrect current password attempts. Please verify via email again.',
+    currentPasswordRequired: 'Please enter your current password.',
+    currentPasswordIncorrect: 'Current password is incorrect.',
+    newPasswordSameAsCurrent: 'Your new password must be different from your current password.',
+    passwordChangeConcurrentConflict:
+      'Your account password was just changed elsewhere. Please try again.',
+    invalidJsonBody: 'The submitted data format is invalid.',
+    emailRequired: 'Please enter your email address.',
+    emailInvalid: 'Please enter a valid email address.',
+    emailTooLong: 'Email address cannot exceed 254 characters.',
+    fullNameRequired: 'Please enter your full name.',
+    fullNameTooShort: 'Full name must be at least 2 characters.',
+    fullNameTooLong: 'Full name cannot exceed 50 characters.',
+    fullNameInvalidChars: 'Full name contains invalid characters.',
+    displayNameRequired: 'Please enter a display name.',
+    displayNameTooShort: 'Display name must be at least 2 characters.',
+    displayNameTooLong: 'Display name cannot exceed 50 characters.',
+    displayNameInvalidChars: 'Display name contains invalid characters.',
+    usernameRequired: 'Please enter an account ID.',
+    usernameNoSpaces: 'Account ID cannot contain spaces.',
+    usernameTooShort: 'Account ID must be at least 3 characters.',
+    usernameTooLong: 'Account ID cannot exceed 30 characters.',
+    usernameInvalidChars:
+      'Account ID may only contain unaccented letters, numbers, periods (.), and underscores (_).',
+    handleInvalidChars:
+      'Account ID may only contain lowercase unaccented letters, numbers, periods (.), and underscores (_).',
+    usernameInvalidDots:
+      'Account ID cannot start or end with a period, or contain consecutive periods.',
+    usernameReserved: 'This account ID is reserved. Please choose another one.',
+    handleUnavailable: 'This account ID isn’t available. Please choose another one.',
+    handleChangeLimitReached:
+      'You’ve already changed your account ID twice in the past 14 days. Please try again later.',
+    updateEmptyPayload: 'Please update at least one field before saving.',
+    genderRequired: 'Please select a gender.',
+    passwordRequired: 'Please enter a password.',
+    passwordTooShort: 'Password must be at least 12 characters.',
+    passwordTooLong: 'Password cannot exceed 128 characters.',
+    passwordNoVietnameseDiacritics: 'Password must not contain Vietnamese diacritics.',
+    passwordMatchesEmail: 'Password must not match or contain your email address.',
+    passwordMatchesFullName: 'Password must not match your full name.',
+    passwordMatchesUsername: 'Password must not match your account ID.',
+    passwordTooCommon:
+      'This password is too common or easy to guess. Please choose a stronger passphrase.',
+    dateOfBirthRequired: 'Please select your date of birth.',
+    dateOfBirthInvalid: 'Invalid date of birth (expected YYYY-MM-DD).',
+    dateOfBirthUnderage: 'You must be at least 13 years old to register a Tomato account.',
+    dateOfBirthOutOfRange: 'Date of birth is outside the allowed range.',
+    termsRequired: 'You must agree to the Terms of Use and Privacy Policy to continue.',
+    otpFormatInvalid: 'Verification code must be exactly 6 digits.',
+    otpInvalidOrExpired: 'Verification code is invalid or has expired.',
+    otpExpired: 'Verification code has expired. Please request a new code.',
+    otpRevokedMaxAttempts:
+      'You entered the wrong verification code 5 times. This code was invalidated — please request a new one.',
+    emailDeliveryUnavailable:
+      'Email delivery is temporarily unavailable. Please try again in a few minutes.',
+    sessionNotFound: 'The requested login session could not be found.',
+    profileNotFound: 'The requested user could not be found.',
+    invalidAvatar: 'Invalid image or file size exceeds the allowed limit.',
+    avatarFileRequired: 'Please choose an image file to upload.',
+    avatarRateLimited:
+      'You’ve updated your profile picture too many times. Please try again in a few minutes.',
+    bioTooLong: 'Bio cannot exceed 160 characters.',
+    bioTooManyLines: 'Bio supports up to 4 lines.',
+    bioInvalidChars: 'Bio contains invalid characters.',
+    searchQueryTooShort: 'Please enter at least 2 characters to search.',
+    searchQueryTooLong: 'Search query is too long.',
+    cannotFollowSelf: 'You cannot follow yourself.',
+    cannotBlockSelf: 'You cannot block yourself.',
+    invalidSelfAction: 'This action cannot be performed on your own account.',
+    notificationNotFound: 'The requested notification could not be found.',
+    editForbiddenNotOwner: 'You can only edit messages that you sent.',
+    recallForbiddenNotOwner: 'You can only unsend messages that you sent.',
+    editDataInvalid: 'Updated message data is invalid. Please try again.',
+    backupKeyChangeRequiresReset:
+      'Unable to replace sync protection directly. Use Forgot PIN to reset it.',
+    backupNotFoundForReset: 'This account has not set up a message PIN yet.',
+    pinResetEmailUnavailable: 'No verified email address was found for this account.',
+    pinResetOtpInvalidOrExpired: 'Verification code is incorrect or expired. Please try again.',
+    pinResetOtpRevokedMaxAttempts:
+      'You entered the wrong verification code more than 5 times. Please request a new code.',
+    attachmentTooLargeImage: 'Photo attachment exceeds the 10 MB maximum limit.',
+    attachmentTooLargeVoice: 'Voice message exceeds the 5 MB maximum limit.',
+    attachmentUploadNotReady: 'Attachment upload isn’t complete yet. Please try again.',
+    attachmentAlreadyBound: 'This attachment has already been used for another message.',
+    attachmentTypeMismatch: 'Attachment type does not match the message type.',
+    attachmentIntegrityMismatch: 'Uploaded file does not match its declared size or data.',
+    attachmentInvalidContentType: 'Invalid file upload format.',
+    pendingInteractionForbidden:
+      'Accept this conversation first before reacting to or pinning messages.',
+    pendingPinConversationForbidden: 'Only conversations in your Primary inbox can be pinned.',
+    reactionUnsupportedType: 'You cannot react to this message.',
+    pinUnsupportedType: 'You cannot pin this message.',
+    replyUnsupportedType: 'You cannot reply to this message.',
+    pinnedMessagesLimitReachedWithHidden:
+      'This conversation already has 5 pinned messages (including older ones no longer visible on your side). You can unpin an older one to pin a new message.',
+    callNotFound: 'The requested call could not be found.',
+    callPendingForbidden:
+      'Voice and video calls are only available after the conversation is accepted.',
+    callerBusy: 'You are already in another call.',
+    calleeBusy: 'This person is currently busy on another call.',
+    callInvalidActionForRole: 'You cannot perform this action for the current call.',
+    callTimeoutTooEarly: 'The call is still ringing.',
+    sudokuNotFound: 'The requested Sudoku game could not be found.',
+    sudokuAlreadyFinished: 'This game has already finished.',
+    sudokuTooManyMistakes: 'This game exceeded the allowed limit of 3 mistakes.',
+    sudokuInvalidBoard: 'The solution board is incomplete or incorrect.',
+    sudokuInvalidTime: 'Completion time is invalid.',
+  },
+  e2ee: {
+    WEBCRYPTO_UNAVAILABLE: 'Your browser does not support private message protection.',
+    INVALID_KEY_FORMAT: 'Message protection data is invalid. Please try again.',
+    INVALID_PIN_FORMAT: 'PIN must be exactly 6 digits.',
+    PIN_SAME_AS_CURRENT: 'Your new PIN must be different from your current PIN.',
+    NO_RECIPIENT_KEYS: 'This recipient hasn’t activated their inbox on any device yet.',
+    MISSING_WRAPPED_KEY: 'This message hasn’t been synced to this device yet.',
+    INVALID_SIGNATURE: 'Unable to verify the sender of this message.',
+    UNTRUSTED_SIGNING_KEY: 'Unable to verify the sending device for this message.',
+    AAD_OR_CIPHERTEXT_TAMPERED: 'Unable to read this message.',
+    BACKUP_DECRYPT_FAILED: 'Incorrect PIN. Please check and try again.',
+    CURRENT_PIN_INCORRECT: 'Current PIN is incorrect.',
+    MEDIA_INVALID_TYPE: 'Unsupported image or audio format.',
+    MEDIA_TOO_LARGE: 'Attachment exceeds the allowed size limit.',
+    MEDIA_VOICE_TOO_SHORT: 'Voice message is too short.',
+    MEDIA_VOICE_TOO_LONG: 'Voice messages can be up to 2 minutes long.',
+    MEDIA_INTEGRITY_MISMATCH: 'Attachment data was corrupted during download. Please try again.',
+    MEDIA_DECRYPT_FAILED: 'Unable to open this attachment.',
+  },
+};

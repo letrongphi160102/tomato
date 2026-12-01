@@ -6,6 +6,7 @@ import { Download, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { buildSafePhotoDownloadFileName } from '@/lib/e2ee/media-cipher';
+import { useT } from '@/lib/i18n/locale-context';
 
 export interface ImageLightboxTarget {
   readonly src: string;
@@ -19,10 +20,11 @@ export interface ImageLightboxModalProps {
 }
 
 /**
- * Hộp thoại xem ảnh HD toàn màn hình an toàn CSP (Portal `document.body`, tầng `z-50`).
- * Đặt độc lập ngoài container `z-30` của `FloatingMessagesWidget` để không bị cắt bởi `overflow-hidden`.
+ * CSP-safe fullscreen HD image lightbox modal (portaled to `document.body`, `z-50` layer).
+ * Rendered outside `FloatingMessagesWidget`'s `z-30` container so it is never clipped by `overflow-hidden`.
  */
 export function ImageLightboxModal({ target, onClose }: ImageLightboxModalProps) {
+  const t = useT();
   React.useEffect(() => {
     if (!target) {
       return;
@@ -58,7 +60,7 @@ export function ImageLightboxModal({ target, onClose }: ImageLightboxModalProps)
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Xem ảnh kích thước đầy đủ"
+      aria-label={t('messages.media.lightboxDialogAria')}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           onClose();
@@ -75,14 +77,14 @@ export function ImageLightboxModal({ target, onClose }: ImageLightboxModalProps)
           className="h-9 gap-1.5 rounded-full bg-white/15 px-3.5 text-xs font-medium text-white hover:bg-white/25"
         >
           <Download className="size-4" aria-hidden="true" />
-          <span>Tải ảnh xuống</span>
+          <span>{t('messages.media.downloadPhoto')}</span>
         </Button>
 
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          aria-label="Đóng xem ảnh"
+          aria-label={t('messages.media.closeLightboxAria')}
           onClick={onClose}
           className="size-9 rounded-full bg-white/15 text-white hover:bg-white/25 hover:text-white"
         >
@@ -93,7 +95,7 @@ export function ImageLightboxModal({ target, onClose }: ImageLightboxModalProps)
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={target.src}
-        alt={target.alt ?? 'Ảnh trong cuộc trò chuyện'}
+        alt={target.alt ?? t('messages.media.chatPhotoAlt')}
         className="max-h-[85vh] max-w-[92vw] rounded-xl object-contain shadow-2xl select-none"
       />
     </div>,

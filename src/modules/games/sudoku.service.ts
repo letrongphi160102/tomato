@@ -147,7 +147,7 @@ export class SudokuService {
       });
     }
 
-    // Sinh bảng Sudoku nghiệm duy nhất ở ngoài DB transaction để không giữ kết nối pool.
+    // Generate the unique-solution Sudoku board outside the DB transaction to avoid holding a pool connection.
     const generated = this.puzzleGenerator(parsed.data.difficulty);
 
     const created = await this.repository.runInRlsTx(actor.user.id, async (tx) => {
@@ -165,7 +165,7 @@ export class SudokuService {
       );
     });
 
-    // Chỉ trả `puzzle` (81 ký tự có '0'), tuyệt đối KHÔNG gửi `solution` qua HTTP response.
+    // Return only `puzzle` (81 chars with `'0'` blanks); NEVER expose `solution` in the HTTP response.
     return {
       gamePublicId: created.publicId,
       difficulty: created.difficulty,
@@ -234,10 +234,10 @@ export class SudokuService {
         Math.ceil((serverNow.getTime() - lockedGame!.startedAt.getTime()) / 1000),
       );
 
-      // Chống gian lận đồng hồ:
-      // 1. Không chấp nhận thời gian nhỏ hơn sàn tốc độ vật lý tối thiểu theo độ khó.
-      // 2. Nếu client gửi elapsedSeconds lớn hơn thời gian thực kể từ lúc phát đề (+2s dung sai làm tròn), kẹp về wallClock;
-      //    nếu người chơi có Tạm dừng hợp lệ (clientElapsed <= wallClock), chấp nhận clientElapsed miễn là cả clientElapsed và wallClock đều đạt sàn tối thiểu!
+      // Timer anti-cheat:
+      // 1. Reject completion times faster than the difficulty's minimum humanly possible floor.
+      // 2. If client `elapsedSeconds` exceeds real wall-clock time since puzzle issue (+2s rounding tolerance), clamp to `wallClock`;
+      //    if the player legitimately paused (`clientElapsed <= wallClock`), accept `clientElapsed` provided both `clientElapsed` and `wallClock` meet the minimum floor.
       const minFloor = this.enforceHumanTimeFloor
         ? SUDOKU_DIFFICULTY_META[lockedGame!.difficulty].minHumanSolveSeconds
         : 1;

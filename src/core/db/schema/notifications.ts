@@ -7,7 +7,7 @@ import { users } from './users';
 export const notifications = pgTable(
   'notifications',
   {
-    // Khóa chính nội bộ UUIDv7; tuyệt đối không lộ ra API/URL hay payload Realtime.
+    // Internal UUIDv7 primary key; never expose in APIs, URLs, or Realtime payloads.
     id: uuid('id').primaryKey(),
     publicId: varchar('public_id', { length: 36 }).notNull().unique(),
     recipientId: uuid('recipient_id')
@@ -33,7 +33,7 @@ export const notifications = pgTable(
       .where(sql`${table.readAt} IS NULL`),
     index('idx_notifications_recipient_actor').on(table.recipientId, table.actorId),
     index('idx_notifications_actor_recipient').on(table.actorId, table.recipientId),
-    // Partial unique index chống trùng lặp các thông báo chưa đọc theo cặp (recipient_id, dedupe_key).
+    // Partial unique index deduplicating unread notifications per (recipient_id, dedupe_key).
     uniqueIndex('uq_notifications_recipient_dedupe_unread')
       .on(table.recipientId, table.dedupeKey)
       .where(sql`${table.readAt} IS NULL`),

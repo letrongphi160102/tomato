@@ -5,6 +5,10 @@ import type {
 import type { MessageCallEventMetaRecord } from '@/core/db/schema/messages';
 import { sanitizeReplyTextExcerpt } from '@/lib/e2ee/cipher';
 import type { DecryptedMessageReplyPayload } from '@/lib/e2ee/types';
+import { formatCallDurationClock, formatLocalizedCallEventLabel } from '@/lib/i18n/formatters';
+import { viMessages } from '@/lib/i18n/messages/vi';
+import { interpolateTemplate } from '@/lib/i18n/translate';
+import type { I18nMessages } from '@/lib/i18n/types';
 import type { ChatMessageDto, ConversationSummaryDto } from '@/modules/chat';
 
 export const MESSAGE_EDIT_WINDOW_MS = 5 * 60 * 1000;
@@ -14,49 +18,27 @@ export const MAX_PINNED_MESSAGES = 5;
 export const MAX_PINNED_CONVERSATIONS = 3;
 export const MAX_FORWARD_RECIPIENTS = 5;
 export const MAX_JUMP_LOAD_PAGES = 4;
-export const RECALLED_MESSAGE_PLACEHOLDER = 'Tin nhắn đã được thu hồi';
-export const IMAGE_MESSAGE_PREVIEW_LABEL = 'Đã gửi một ảnh';
-export const VOICE_MESSAGE_PREVIEW_LABEL = 'Tin nhắn thoại';
-export const PIN_SYNC_REQUIRED_PREVIEW = 'Nhập mã PIN để xem tin nhắn';
-export const PINNED_MESSAGE_NEEDS_PIN_LABEL = 'Nhập mã PIN để xem tin nhắn đã ghim';
-export const UNAVAILABLE_OLD_MESSAGE_PREVIEW = 'Tin nhắn không khả dụng trên thiết bị này';
+export const RECALLED_MESSAGE_PLACEHOLDER = viMessages.messages.previews.recalled;
+export const IMAGE_MESSAGE_PREVIEW_LABEL = viMessages.messages.previews.imageSent;
+export const VOICE_MESSAGE_PREVIEW_LABEL = viMessages.messages.previews.voice;
+export const PIN_SYNC_REQUIRED_PREVIEW = viMessages.messages.previews.pinRequired;
+export const PINNED_MESSAGE_NEEDS_PIN_LABEL = viMessages.messages.previews.pinnedNeedsPin;
+export const UNAVAILABLE_OLD_MESSAGE_PREVIEW = viMessages.messages.previews.unavailableOld;
 
 export function formatCallEventDurationVi(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
-  const hours = Math.floor(safe / 3600);
-  const minutes = Math.floor((safe % 3600) / 60);
-  const seconds = safe % 60;
-  const mm = String(minutes).padStart(2, '0');
-  const ss = String(seconds).padStart(2, '0');
-  if (hours > 0) {
-    return `${String(hours).padStart(2, '0')}:${mm}:${ss}`;
-  }
-  return `${mm}:${ss}`;
+  return formatCallDurationClock(totalSeconds);
 }
 
-export function formatCallEventLabel(meta: MessageCallEventMetaRecord | null | undefined): string {
-  if (!meta) {
-    return 'Cuộc gọi';
-  }
-  const typeLabel = meta.callType === 'video' ? 'Cuộc gọi video' : 'Cuộc gọi thoại';
-  if (meta.status === 'ended') {
-    if (typeof meta.durationSeconds === 'number' && meta.durationSeconds > 0) {
-      return `${typeLabel} · ${formatCallEventDurationVi(meta.durationSeconds)}`;
-    }
-    return `${typeLabel} đã kết thúc`;
-  }
-  if (meta.status === 'missed') {
-    return 'Cuộc gọi nhỡ';
-  }
-  if (meta.status === 'declined') {
-    return 'Cuộc gọi bị từ chối';
-  }
-  return 'Người nhận đang bận';
+export function formatCallEventLabel(
+  meta: MessageCallEventMetaRecord | null | undefined,
+  messages: I18nMessages = viMessages,
+): string {
+  return formatLocalizedCallEventLabel(meta, messages);
 }
 
 /**
- * Kiểm tra tin nhắn có còn đủ điều kiện hiển thị nút "Chỉnh sửa" trên UI hay không.
- * Lưu ý: Server luôn là nguồn cưỡng chế duy nhất theo đồng hồ PostgreSQL/Server.
+ * Check whether a message is eligible to show the "Edit" action in the UI.
+ * Note: The server remains the sole authoritative enforcer using PostgreSQL/server time.
  */
 export function canEditMessage(item: GroupableMessageItem, nowMs: number = Date.now()): boolean {
   if (
@@ -80,7 +62,7 @@ export function canEditMessage(item: GroupableMessageItem, nowMs: number = Date.
 }
 
 /**
- * Kiểm tra tin nhắn có còn đủ điều kiện hiển thị nút "Thu hồi" trên UI hay không.
+ * Check whether a message is eligible to show the "Recall" action in the UI.
  */
 export function canRecallMessage(item: GroupableMessageItem, nowMs: number = Date.now()): boolean {
   if (
@@ -102,7 +84,7 @@ export function canRecallMessage(item: GroupableMessageItem, nowMs: number = Dat
 }
 
 /**
- * Mọi tin nhắn đã gửi thành công (của mình, đối phương, kể cả tin đã thu hồi) đều có thể "Xóa ở phía bạn".
+ * Any successfully sent message (own, peer's, or even recalled) is eligible for "Delete for you".
  */
 export function canDeleteMessageForMe(item: GroupableMessageItem): boolean {
   return !item.sending && !item.sendError && item.dto.seq > 0;
@@ -184,6 +166,7 @@ export function canPinMessage(
 
 export function buildReplyPayloadFromMessage(
   item: GroupableMessageItem,
+  messages: I18nMessages = viMessages,
 ): DecryptedMessageReplyPayload {
   const messageType =
     item.dto.messageType === 'image'
@@ -193,9 +176,9 @@ export function buildReplyPayloadFromMessage(
         : 'text';
   const rawExcerpt =
     messageType === 'image'
-      ? 'Hình ảnh'
+      ? messages.messages.previews.imageShort
       : messageType === 'voice'
-        ? VOICE_MESSAGE_PREVIEW_LABEL
+        ? messages.messages.previews.voice
         : item.plaintext;
   return {
     messagePublicId: item.dto.public_id,
@@ -207,21 +190,23 @@ export function buildReplyPayloadFromMessage(
 
 export function getPinnedMessagePreviewText(
   item: GroupableMessageItem,
-  options?: { readonly needsPinSync?: boolean },
+  options?: { readonly needsPinSync?: boolean; readonly messages?: I18nMessages },
 ): string {
+  const messages = options?.messages ?? viMessages;
+  const { previews } = messages.messages;
   if (item.dto.recalledAt !== null) {
-    return RECALLED_MESSAGE_PLACEHOLDER;
+    return previews.recalled;
   }
   if (item.decryptionFailed) {
-    return options?.needsPinSync ? PINNED_MESSAGE_NEEDS_PIN_LABEL : UNAVAILABLE_OLD_MESSAGE_PREVIEW;
+    return options?.needsPinSync ? previews.pinnedNeedsPin : previews.unavailableOld;
   }
   if (item.dto.messageType === 'image') {
-    return 'Hình ảnh';
+    return previews.imageShort;
   }
   if (item.dto.messageType === 'voice') {
-    return VOICE_MESSAGE_PREVIEW_LABEL;
+    return previews.voice;
   }
-  return item.plaintext.trim() || 'Tin nhắn';
+  return item.plaintext.trim() || previews.genericMessage;
 }
 
 export function getMessageBubbleRadiusClasses(
@@ -257,26 +242,34 @@ export function getConversationPreviewText(
   lastMessage: ChatMessageDto | null,
   decryptedPlaintext?: string,
   decryptionFailed?: boolean,
-  options?: { readonly needsPinSync?: boolean },
+  options?: { readonly needsPinSync?: boolean; readonly messages?: I18nMessages },
 ): string {
+  const messages = options?.messages ?? viMessages;
+  const { previews } = messages.messages;
   if (!lastMessage) {
-    return 'Bắt đầu cuộc trò chuyện';
+    return previews.startConversation;
   }
   if (lastMessage.recalledAt !== null) {
-    return RECALLED_MESSAGE_PLACEHOLDER;
+    return previews.recalled;
   }
   if (lastMessage.messageType === 'call_event') {
-    return formatCallEventLabel(lastMessage.callEventMeta);
+    return formatCallEventLabel(lastMessage.callEventMeta, messages);
   }
   if (decryptionFailed) {
-    return options?.needsPinSync ? PIN_SYNC_REQUIRED_PREVIEW : UNAVAILABLE_OLD_MESSAGE_PREVIEW;
+    return options?.needsPinSync ? previews.pinRequired : previews.unavailableOld;
   }
   if (lastMessage.messageType === 'image') {
-    return `${lastMessage.isOwnMessage ? 'Bạn: ' : ''}${IMAGE_MESSAGE_PREVIEW_LABEL}`;
+    return lastMessage.isOwnMessage
+      ? interpolateTemplate(previews.youPrefix, { content: previews.imageSent })
+      : previews.imageSent;
   }
   if (lastMessage.messageType === 'voice') {
-    return `${lastMessage.isOwnMessage ? 'Bạn: ' : ''}${VOICE_MESSAGE_PREVIEW_LABEL}`;
+    return lastMessage.isOwnMessage
+      ? interpolateTemplate(previews.youPrefix, { content: previews.voice })
+      : previews.voice;
   }
   const text = decryptedPlaintext ?? '';
-  return `${lastMessage.isOwnMessage ? 'Bạn: ' : ''}${text}`;
+  return lastMessage.isOwnMessage
+    ? interpolateTemplate(previews.youPrefix, { content: text })
+    : text;
 }

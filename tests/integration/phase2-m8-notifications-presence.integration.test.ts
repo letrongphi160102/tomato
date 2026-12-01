@@ -324,7 +324,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     const t2 = new Date('2026-11-23T08:05:00.000Z');
     const t3 = new Date('2026-11-23T08:10:00.000Z');
 
-    // Lần 1: chèn thông báo chưa đọc.
+    // Pass 1: insert an unread notification.
     const first = await notificationRepo.upsertUnreadNotification({
       recipientId: bob.id,
       actorId: alice.id,
@@ -334,7 +334,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
       now: t1,
     });
 
-    // Lần 2 (khi vẫn chưa đọc): ON CONFLICT ... WHERE read_at IS NULL phải cập nhật dòng cũ, KHÔNG tạo dòng trùng.
+    // Pass 2 (while still unread): ON CONFLICT ... WHERE read_at IS NULL must update the existing row, NOT create a duplicate.
     const second = await notificationRepo.upsertUnreadNotification({
       recipientId: bob.id,
       actorId: alice.id,
@@ -354,7 +354,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
       .where(eq(notifications.recipientId, bob.id));
     expect(rowsAfterDedupe).toHaveLength(1);
 
-    // Đánh dấu đã đọc -> tạo lại cùng dedupeKey phải tạo dòng mới hợp lệ (không bị partial unique index chặn).
+    // Mark as read -> recreating with the same dedupeKey must insert a new row cleanly (not blocked by the partial unique index).
     await notificationRepo.markReadForRecipient(bob.id, { markAll: true }, t2);
 
     const third = await notificationRepo.upsertUnreadNotification({
@@ -393,7 +393,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
       isPrivate: false,
     });
 
-    // 1. Kiểm tra POST /api/v1/realtime/token trả đúng kênh cá nhân & TTL 15 phút.
+    // 1. Verify POST /api/v1/realtime/token returns the personal channel and a 15-minute TTL.
     const tokRes = await realtimeTokenPost(
       new Request(`${origin}/api/v1/realtime/token`, {
         method: 'POST',
@@ -409,7 +409,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     expect(tokBody.channel).toBe(`user:${alicePrivate.publicId}`);
     expect(tokBody.ttlMs).toBe(REALTIME_TOKEN_TTL_MS);
 
-    // 2. Bob gửi yêu cầu follow Alice (private) -> tạo follow_request + đẩy realtime cho Alice.
+    // 2. Bob requests to follow Alice (private) -> creates follow_request and pushes a realtime event to Alice.
     realtimeAdapter.clearPublishedEvents();
     const reqFollowRes = await followPost(
       new Request(`${origin}/api/v1/social/follow/${alicePrivate.publicId}`, {
@@ -430,7 +430,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
       ),
     ).toBe(true);
 
-    // Charlie gửi yêu cầu rồi hủy -> thông báo follow_request của Charlie bị gỡ khỏi hộp thư Alice.
+    // Charlie sends a request and cancels it -> Charlie's follow_request notification is removed from Alice's inbox.
     const charlieReq = await followPost(
       new Request(`${origin}/api/v1/social/follow/${alicePrivate.publicId}`, {
         method: 'POST',
@@ -449,7 +449,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     );
     expect(charlieCancel.status).toBe(200);
 
-    // 3. Alice kiểm tra GET /api/v1/notifications -> chỉ còn yêu cầu của Bob (followRequestPending = true).
+    // 3. Alice checks GET /api/v1/notifications -> only Bob's request remains (followRequestPending = true).
     const aliceList1 = await notificationsGet(
       new Request(`${origin}/api/v1/notifications?limit=10`, {
         headers: createHeaders(alicePrivate.jar, alicePrivate.ip),
@@ -471,7 +471,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     expect(aliceBody1.items[0]?.followRequestPending).toBe(true);
     expect(aliceBody1.items[0]?.actor.public_id).toBe(bob.publicId);
 
-    // 4. Alice chấp nhận yêu cầu của Bob -> gỡ follow_request ở Alice, tạo follow_accepted + đẩy realtime cho Bob.
+    // 4. Alice accepts Bob's request -> removes Alice's follow_request, creates follow_accepted, and pushes realtime to Bob.
     realtimeAdapter.clearPublishedEvents();
     const acceptRes = await acceptRequestPost(
       new Request(`${origin}/api/v1/social/follow-requests/${bob.publicId}/accept`, {
@@ -492,7 +492,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
       ),
     ).toBe(true);
 
-    // Alice follow lại Bob (public) -> Bob nhận thêm new_follower (tổng 2 thông báo chưa đọc để test cursor pagination).
+    // Alice follows Bob back (public) -> Bob receives new_follower (2 unread notifications total for testing cursor pagination).
     const aliceFollowBob = await followPost(
       new Request(`${origin}/api/v1/social/follow/${bob.publicId}`, {
         method: 'POST',
@@ -502,7 +502,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     );
     expect(aliceFollowBob.status).toBe(200);
 
-    // Cursor pagination limit=1 tại Bob.
+    // Test cursor pagination with limit=1 for Bob.
     const bobPage1Res = await notificationsGet(
       new Request(`${origin}/api/v1/notifications?limit=1`, {
         headers: createHeaders(bob.jar, bob.ip),
@@ -530,7 +530,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     expect(bobPage2.items).toHaveLength(1);
     expect(bobPage2.items[0]?.public_id).not.toBe(bobPage1.items[0]?.public_id);
 
-    // Đánh dấu đã đọc 1 mục -> unreadCount giảm từ 2 xuống 1.
+    // Mark 1 item as read -> unreadCount drops from 2 to 1.
     const markOneRes = await notificationsReadPost(
       new Request(`${origin}/api/v1/notifications/read`, {
         method: 'POST',
@@ -541,7 +541,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     expect(markOneRes.status).toBe(200);
     expect(await markOneRes.json()).toEqual({ markedCount: 1, unreadCount: 1 });
 
-    // Đánh dấu tất cả là đã đọc -> unreadCount = 0.
+    // Mark all as read -> unreadCount = 0.
     const markAllRes = await notificationsReadPost(
       new Request(`${origin}/api/v1/notifications/read`, {
         method: 'POST',
@@ -552,7 +552,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     expect(markAllRes.status).toBe(200);
     expect(await markAllRes.json()).toEqual({ markedCount: 1, unreadCount: 0 });
 
-    // Charlie xin follow Alice rồi bị Alice từ chối -> im lặng tuyệt đối với Charlie.
+    // Charlie requests to follow Alice and Alice rejects -> complete silence for Charlie.
     await followPost(
       new Request(`${origin}/api/v1/social/follow/${alicePrivate.publicId}`, {
         method: 'POST',
@@ -573,7 +573,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
       realtimeAdapter.getPublishedEvents().some((ev) => ev.channel === `user:${charlie.publicId}`),
     ).toBe(false);
 
-    // 5. Alice chặn Bob -> xóa sạch toàn bộ thông báo 2 chiều, IM LẶNG tuyệt đối với Bob.
+    // 5. Alice blocks Bob -> purge all bidirectional notifications with complete SILENCE toward Bob.
     realtimeAdapter.clearPublishedEvents();
     const blockRes = await blockPost(
       new Request(`${origin}/api/v1/social/blocks/${bob.publicId}`, {
@@ -584,12 +584,12 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     );
     expect(blockRes.status).toBe(200);
 
-    // Tuyệt đối không đẩy bất kỳ sự kiện Realtime nào tới kênh của Bob (người bị chặn).
+    // Never push any Realtime event to Bob's (blocked user's) channel.
     expect(
       realtimeAdapter.getPublishedEvents().some((ev) => ev.channel === `user:${bob.publicId}`),
     ).toBe(false);
 
-    // Hộp thư thông báo của Bob không còn bất kỳ thông báo nào từ Alice.
+    // Bob's notification inbox no longer contains any notifications from Alice.
     const bobAfterBlockRes = await notificationsGet(
       new Request(`${origin}/api/v1/notifications?limit=20`, {
         headers: createHeaders(bob.jar, bob.ip),
@@ -611,7 +611,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     const bob = await seedAndLoginUser({ prefix: 'm8_pres_b', fullName: 'Bob Presence' });
     const stranger = await seedAndLoginUser({ prefix: 'm8_pres_s', fullName: 'Stranger Presence' });
 
-    // A và B theo dõi lẫn nhau (mutual follow); Stranger chỉ follow 1 chiều.
+    // A and B mutually follow each other; Stranger only has a one-way follow.
     await followPost(
       new Request(`${origin}/api/v1/social/follow/${bob.publicId}`, {
         method: 'POST',
@@ -634,7 +634,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
       { params: Promise.resolve({ userPublicId: alice.publicId }) },
     );
 
-    // 1. A & B gửi heartbeat -> xác nhận 1 key `presence:{userId}` có TTL ~ 7 ngày (604800s).
+    // 1. A & B send heartbeats -> verify a single `presence:{userId}` key with ~7-day TTL (604800s).
     const hbA = await presenceHeartbeatPost(
       new Request(`${origin}/api/v1/presence/heartbeat`, {
         method: 'POST',
@@ -659,7 +659,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     expect(pttlMsA).toBeGreaterThan((PRESENCE_REDIS_TTL_SECONDS - 120) * 1000);
     expect(pttlMsA).toBeLessThanOrEqual(PRESENCE_REDIS_TTL_SECONDS * 1000);
 
-    // 2. A truy vấn [B, Stranger] -> thấy B 'Đang hoạt động', Stranger là null.
+    // 2. A queries [B, Stranger] -> sees B as active now, Stranger as null.
     const q1Res = await presenceQueryPost(
       new Request(`${origin}/api/v1/presence/query`, {
         method: 'POST',
@@ -680,7 +680,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     });
     expect(q1Body.presences[stranger.publicId]).toBeNull();
 
-    // 3. Giả lập B offline 12 phút trước -> làm tròn thô xuống 'Hoạt động 10 phút trước'.
+    // 3. Simulate B going offline 12 minutes ago -> coarsely bucketed down to "Active 10 minutes ago".
     await redis.set(buildPresenceRedisKey(bob.id), String(Date.now() - 12 * 60_000), {
       ex: PRESENCE_REDIS_TTL_SECONDS,
     });
@@ -700,9 +700,9 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
       label: 'Hoạt động 10 phút trước',
     });
 
-    // 4. A tắt `showActiveStatus` và `showReadReceipts` qua PATCH /api/v1/users/me/privacy:
-    //    - Key Redis `presence:{A.id}` bị xóa ngay lập tức.
-    //    - Cả A truy vấn B lẫn B truy vấn A đều trả null (đối xứng 100% ở Server).
+    // 4. A disables `showActiveStatus` and `showReadReceipts` via PATCH /api/v1/users/me/privacy:
+    //    - Redis key `presence:{A.id}` is deleted immediately.
+    //    - Both A querying B and B querying A return null (100% server-side symmetry).
     const patchRes = await privacyPatch(
       new Request(`${origin}/api/v1/users/me/privacy`, {
         method: 'PATCH',
@@ -717,7 +717,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     expect(patchBody.privacy.showActiveStatus).toBe(false);
     expect(patchBody.privacy.showReadReceipts).toBe(false);
 
-    // Xác nhận GET /api/v1/users/me/privacy lưu đúng 2 cờ mới.
+    // Verify GET /api/v1/users/me/privacy persists both updated flags.
     const getPrivacyRes = await privacyGet(
       new Request(`${origin}/api/v1/users/me/privacy`, {
         headers: createHeaders(alice.jar, alice.ip),
@@ -729,10 +729,10 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     expect(getPrivacyBody.privacy.showActiveStatus).toBe(false);
     expect(getPrivacyBody.privacy.showReadReceipts).toBe(false);
 
-    // Key Redis duy nhất của A đã bị DEL lập tức.
+    // A's sole Redis presence key was DEL'd immediately.
     expect(await redis.get(keyA)).toBeNull();
 
-    // Đối xứng: A hỏi B -> null; B hỏi A -> null.
+    // Symmetry: A queries B -> null; B queries A -> null.
     const aAsksB = await presenceQueryPost(
       new Request(`${origin}/api/v1/presence/query`, {
         method: 'POST',
@@ -770,7 +770,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
       isPrivate: false,
     });
 
-    // Bob và Charlie cùng gửi yêu cầu follow tới Alice (tạo 2 thông báo chưa đọc trên chuông của Alice).
+    // Both Bob and Charlie request to follow Alice (creating 2 unread notifications in Alice's bell).
     await followPost(
       new Request(`${origin}/api/v1/social/follow/${alicePrivate.publicId}`, {
         method: 'POST',
@@ -801,7 +801,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     const bobNotif = listBefore.items.find((i) => i.actor.public_id === bob.publicId)!;
     const charlieNotif = listBefore.items.find((i) => i.actor.public_id === charlie.publicId)!;
 
-    // 1. BOLA: Bob cố xóa thông báo của Alice -> 404, dữ liệu của Alice không bị ảnh hưởng.
+    // 1. BOLA: Bob attempts to delete Alice's notification -> 404, Alice's data stays untouched.
     realtimeAdapter.clearPublishedEvents();
     const bolaRes = await notificationDelete(
       new Request(`${origin}/api/v1/notifications/${bobNotif.public_id}`, {
@@ -813,7 +813,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     expect(bolaRes.status).toBe(404);
     expect(realtimeAdapter.getPublishedEvents()).toHaveLength(0);
 
-    // 2. Alice xóa thông báo CHƯA ĐỌC của Bob -> 200, unreadCount giảm 2 -> 1, phát notification.deleted chỉ tới Alice.
+    // 2. Alice deletes Bob's UNREAD notification -> 200, unreadCount drops 2 -> 1, emits notification.deleted only to Alice.
     realtimeAdapter.clearPublishedEvents();
     const delUnreadRes = await notificationDelete(
       new Request(`${origin}/api/v1/notifications/${bobNotif.public_id}`, {
@@ -838,7 +838,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
       unreadCount: 1,
     });
 
-    // Ranh giới nghiệp vụ: yêu cầu follow của Bob trong bảng `follows` vẫn còn nguyên dù thông báo đã bị xóa!
+    // Domain boundary: Bob's follow request in `follows` remains intact even after the notification is deleted.
     const followRequestsRes = await followRequestsGet(
       new Request(`${origin}/api/v1/social/follow-requests?limit=10`, {
         headers: createHeaders(alicePrivate.jar, alicePrivate.ip),
@@ -849,7 +849,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     };
     expect(followRequestsBody.items.some((req) => req.public_id === bob.publicId)).toBe(true);
 
-    // Xóa lại cùng ID lần 2 -> 404.
+    // Deleting the same ID a second time -> 404.
     const delAgainRes = await notificationDelete(
       new Request(`${origin}/api/v1/notifications/${bobNotif.public_id}`, {
         method: 'DELETE',
@@ -859,7 +859,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     );
     expect(delAgainRes.status).toBe(404);
 
-    // 3. Đánh dấu đã đọc thông báo của Charlie (unreadCount: 1 -> 0), rồi xóa thông báo ĐÃ ĐỌC -> unreadCount vẫn giữ 0.
+    // 3. Mark Charlie's notification as read (unreadCount: 1 -> 0), then delete the READ notification -> unreadCount stays 0.
     await notificationsReadPost(
       new Request(`${origin}/api/v1/notifications/read`, {
         method: 'POST',
@@ -885,7 +885,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
       unreadCount: 0,
     });
 
-    // Danh sách GET /api/v1/notifications giờ rỗng hoàn toàn.
+    // GET /api/v1/notifications list is now completely empty.
     const listAfterRes = await notificationsGet(
       new Request(`${origin}/api/v1/notifications?limit=10`, {
         headers: createHeaders(alicePrivate.jar, alicePrivate.ip),
@@ -895,7 +895,7 @@ describe('Integration M8: Notifications (Partial Unique Index), Realtime & Singl
     expect(listAfter.items).toHaveLength(0);
     expect(listAfter.unreadCount).toBe(0);
 
-    // 4. Phát sinh lại cùng dedupe_key sau khi xóa cứng -> upsert thành công không xung đột partial unique index.
+    // 4. Re-emit the same dedupe_key after hard delete -> upsert succeeds without conflicting with the partial unique index.
     const recreated = await notificationRepo.upsertUnreadNotification({
       recipientId: alicePrivate.id,
       actorId: bob.id,

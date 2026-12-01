@@ -72,8 +72,8 @@ async function readBoundedBinaryBody(request: Request, maxBytes: number): Promis
 }
 
 /**
- * Cổng upload nhị phân cục bộ cho môi trường Local Dev & CI (chỉ hoạt động khi storage !== vercel_blob).
- * Bắt buộc Access Token + CSRF 3 lớp + kiểm tra khớp tuyệt đối dung lượng & SHA-256 bản mã.
+ * Local binary upload endpoint for Local Dev & CI (active only when storage !== vercel_blob).
+ * Requires an Access Token, all 3 CSRF layers, and exact size + SHA-256 verification of the ciphertext.
  */
 export async function PUT(
   request: Request,

@@ -15,7 +15,7 @@ export class LocalRedisAdapter implements RedisClient {
       connectTimeout: 2_000,
       commandTimeout: 2_000,
       maxRetriesPerRequest: 1,
-      // Fail-fast khi Redis local tắt thay vì xếp hàng lệnh vô hạn trong RAM.
+      // Fail fast when local Redis is down instead of queuing commands unboundedly in memory.
       enableOfflineQueue: false,
     });
 
@@ -111,8 +111,8 @@ export class LocalRedisAdapter implements RedisClient {
   }
 
   async close(): Promise<void> {
-    // Chỉ gửi lệnh QUIT khi kết nối đang ở trạng thái 'ready';
-    // với mọi trạng thái khác (wait/connecting/reconnecting/end), disconnect trực tiếp để tránh lỗi offline queue.
+    // Only send QUIT when the connection is in the 'ready' state;
+    // for any other state (wait/connecting/reconnecting/end), disconnect directly to avoid offline-queue errors.
     if (this.client.status !== 'ready') {
       this.client.disconnect();
       return;

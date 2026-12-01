@@ -13,18 +13,18 @@ import { createHmac } from 'node:crypto';
 import { getEnv } from '@/core/config/env';
 import { normalizePassword } from '@/core/crypto/normalize';
 
-// Dùng giá trị số tường minh khớp với `const enum Algorithm/Version` của `@node-rs/argon2`
-// để tương thích tuyệt đối với `isolatedModules: true` của TypeScript và bundler Next.js.
+// Use explicit numeric literals matching `@node-rs/argon2`'s `const enum Algorithm/Version`
+// for full compatibility with TypeScript `isolatedModules: true` and the Next.js bundler.
 const ARGON2ID_ALGORITHM = 2 as Algorithm;
 const ARGON2_VERSION_19 = 1 as Version;
 
 /**
- * Tham số Argon2id chuẩn OWASP theo Mục 6.1:
+ * OWASP-aligned Argon2id parameters (Section 6.1):
  * - memoryCost = 19456 KiB (19 MiB)
- * - timeCost = 2 lượt
- * - parallelism = 1 luồng
+ * - timeCost = 2 iterations
+ * - parallelism = 1 lane
  * - outputLen = 32 bytes (hashLength = 32)
- * - salt ngẫu nhiên 16 bytes (mặc định CSPRNG của @node-rs/argon2)
+ * - 16-byte random salt (`@node-rs/argon2` CSPRNG default)
  */
 export const PASSWORD_HASH_POLICY = Object.freeze({
   algorithm: ARGON2ID_ALGORITHM,
@@ -36,14 +36,14 @@ export const PASSWORD_HASH_POLICY = Object.freeze({
   minSaltLen: 16,
 });
 
-// Chuỗi PHC Argon2id giả hợp lệ được tạo sẵn với đúng tham số m=19456,t=2,p=1 (32-byte digest)
-// để `verifyDummyPassword()` luôn chạy đúng 1 lượt verify thật (không mất 2x thời gian ở cold start).
+// Pre-generated valid dummy Argon2id PHC string with exact m=19456,t=2,p=1 parameters (32-byte digest)
+// so `verifyDummyPassword()` always runs a single real verification pass (avoiding 2x cost on cold start).
 const DUMMY_ARGON2ID_HASH =
   '$argon2id$v=19$m=19456,t=2,p=1$W+lgLFNQvU11yYvb7bsSMw$/7EVqGio701sOrIEF4AqC+M2yV3EzWt0GzL5Xmjov1A';
 const DUMMY_MISMATCH_INPUT = 'tomato-non-matching-dummy-verification-probe';
 
 /**
- * Port trừu tượng lấy khóa Pepper (Mục 1.1) giúp dễ dàng thay Env Var bằng KMS khi mở rộng.
+ * Abstract port for retrieving Pepper keys (Section 1.1), allowing seamless migration from env vars to KMS.
  */
 export interface PepperSecretProvider {
   getCurrentVersion(): number;
@@ -74,7 +74,7 @@ export interface PasswordVerificationResult {
 
 function computePepperedInput(rawPassword: string, pepperSecret: string): string {
   const normalized = normalizePassword(rawPassword);
-  // Dùng digest hex (64 ký tự ASCII) để tránh mọi rủi ro NUL-byte truncation ở tầng native.
+  // Use a 64-char ASCII hex digest to avoid any NUL-byte truncation risk in the native binding.
   return createHmac('sha256', pepperSecret).update(normalized, 'utf8').digest('hex');
 }
 
@@ -90,7 +90,7 @@ function buildArgon2Options(): Argon2Options {
 }
 
 /**
- * Băm mật khẩu theo chuẩn 2 lớp: NFKC (không trim) -> HMAC-SHA256(pepper[version]) -> Argon2id.
+ * Hashes a password using two-stage defense: NFKC (no trim) -> HMAC-SHA256(pepper[version]) -> Argon2id.
  */
 export async function hashPassword(
   rawPassword: string,
@@ -113,9 +113,9 @@ export async function hashPassword(
 }
 
 /**
- * Kiểm tra xem bản băm hiện có có cần băm lại (rehash) sau khi đăng nhập thành công hay không:
- * - Phiên bản Pepper cũ hơn `CURRENT_PEPPER_VERSION` (key rotation).
- * - Tham số Argon2id trong chuỗi PHC yếu hơn chính sách hiện tại (`m`, `t`, `p`, `outputLen`, `saltLen`, `algorithm`, `version`).
+ * Checks whether an existing password hash needs transparent rehashing after a successful login:
+ * - Stored Pepper version is older than `CURRENT_PEPPER_VERSION` (key rotation).
+ * - Argon2id PHC parameters are weaker than the current policy (`m`, `t`, `p`, `outputLen`, `saltLen`, `algorithm`, `version`).
  */
 export function needsPasswordRehash(
   phcHash: string,
@@ -143,8 +143,8 @@ export function needsPasswordRehash(
 }
 
 /**
- * Xác minh mật khẩu người dùng đối chiếu bản băm Argon2id + Pepper lưu trong DB.
- * Trả về cả cờ `needsRehash` để tầng Auth tự động nâng cấp hash trong suốt khi đăng nhập thành công.
+ * Verifies a user password against the stored Argon2id + Pepper hash.
+ * Also returns `needsRehash` so the Auth layer can transparently upgrade outdated hashes on login.
  */
 export async function verifyPassword(
   rawPassword: string,
@@ -159,7 +159,7 @@ export async function verifyPassword(
 
   const pepperSecret = provider.getPepper(storedPepperVersion);
   if (!pepperSecret) {
-    // Luôn chạy 1 lượt Argon2id giả để giữ thời gian phản hồi đồng nhất ngay cả khi thiếu pepper version.
+    // Always run a dummy Argon2id pass to maintain uniform response timing even if the pepper version is missing.
     await verifyDummyPassword();
     return { valid: false, needsRehash: false };
   }
@@ -170,7 +170,7 @@ export async function verifyPassword(
   try {
     valid = await argon2Verify(storedHash, peppered);
   } catch {
-    // Nếu PHC trong DB bị hỏng, vẫn chạy dummy verify để không tạo kênh rò rỉ thời gian.
+    // Still run a dummy verification if the stored PHC string is malformed to avoid timing leaks.
     await verifyDummyPassword();
     return { valid: false, needsRehash: false };
   }
@@ -189,8 +189,8 @@ export async function verifyPassword(
 }
 
 /**
- * Chạy 1 lượt xác minh Argon2id giả có cùng chi phí bộ nhớ/CPU (`m=19456,t=2,p=1`)
- * khi email không tồn tại nhằm triệt tiêu Timing Attack / User Enumeration.
+ * Runs a dummy Argon2id verification pass with identical memory/CPU cost (`m=19456,t=2,p=1`)
+ * when an account does not exist to mitigate timing attacks and user enumeration.
  */
 export async function verifyDummyPassword(): Promise<void> {
   await argon2Verify(DUMMY_ARGON2ID_HASH, DUMMY_MISMATCH_INPUT);

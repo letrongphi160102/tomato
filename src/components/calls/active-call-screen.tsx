@@ -6,6 +6,7 @@ import { Mic, MicOff, PhoneOff, Video, VideoOff } from 'lucide-react';
 
 import type { ActiveCallSessionUi, CallUiPhase } from '@/components/calls/call-context';
 import { UserAvatar } from '@/components/profile/user-avatar';
+import { useT } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 
 type PipCorner = 'bottom-right' | 'bottom-left' | 'top-left' | 'top-right';
@@ -66,6 +67,7 @@ export function ActiveCallScreen({
   onToggleCamera,
   onEndCall,
 }: ActiveCallScreenProps) {
+  const t = useT();
   const mounted = React.useSyncExternalStore(
     EMPTY_SUBSCRIBE,
     () => true,
@@ -130,7 +132,7 @@ export function ActiveCallScreen({
           .getVideoTracks()
           .some((t) => t.readyState === 'live' && !t.muted && t.enabled));
 
-  // Gắn luồng âm thanh đối phương vào phần tử `<audio>` riêng để phát ổn định ngay cả khi đối phương tắt camera.
+  // Attach the remote audio stream to a dedicated `<audio>` element for reliable playback even when the peer turns off their camera.
   React.useEffect(() => {
     const audioEl = remoteAudioRef.current;
     if (!audioEl) {
@@ -145,7 +147,7 @@ export function ActiveCallScreen({
     };
   }, [remoteStream]);
 
-  // Theo dõi trạng thái video track của đối phương (live / mute / unmute / ended) để tự chuyển giữa video và avatar.
+  // Track remote video track state (live / mute / unmute / ended) to toggle automatically between video and avatar.
   React.useEffect(() => {
     const videoEl = remoteVideoRef.current;
     if (videoEl) {
@@ -185,7 +187,7 @@ export function ActiveCallScreen({
     };
   }, [remoteStream]);
 
-  // Gắn khung hình tự soi (local preview).
+  // Attach the local camera preview.
   React.useEffect(() => {
     const localEl = localVideoRef.current;
     if (!localEl) {
@@ -211,11 +213,11 @@ export function ActiveCallScreen({
 
   const statusText =
     phase === 'starting'
-      ? 'Đang chuẩn bị cuộc gọi...'
+      ? t('calls.active.preparing')
       : phase === 'outgoing_ringing'
-        ? 'Đang đổ chuông...'
+        ? t('calls.active.ringing')
         : phase === 'connecting'
-          ? 'Đang kết nối...'
+          ? t('calls.active.connecting')
           : formatCallDurationClock(displayedDurationSeconds);
 
   const currentCorner = PIP_CORNER_ORDER[pipCornerIdx % PIP_CORNER_ORDER.length] ?? 'bottom-right';
@@ -226,13 +228,13 @@ export function ActiveCallScreen({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Cuộc gọi với ${activeCall.peer.fullName}`}
+      aria-label={t('calls.active.dialogAria', { name: activeCall.peer.fullName })}
       className="fixed inset-0 z-[70] flex flex-col bg-zinc-950 text-white select-none"
     >
-      {/* Phần tử âm thanh nền đảm bảo giọng nói luôn trong trẻo dù đang gọi thoại hay đối phương tắt cam */}
+      {/* Dedicated audio element keeps voice playback uninterrupted during voice calls or when the peer disables video */}
       <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
 
-      {/* Video đối phương toàn khung */}
+      {/* Full-bleed remote video */}
       <div className="relative flex flex-1 items-center justify-center overflow-hidden">
         <video
           ref={remoteVideoRef}
@@ -245,7 +247,7 @@ export function ActiveCallScreen({
           )}
         />
 
-        {/* Màn hình chờ / gọi thoại khi đối phương chưa bật camera */}
+        {/* Waiting / voice-call view when remote video is inactive */}
         {!remoteVideoTrackLive ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-zinc-900 via-zinc-950 to-black px-6 text-center">
             <div className="relative flex size-32 items-center justify-center">
@@ -273,7 +275,7 @@ export function ActiveCallScreen({
           </div>
         ) : null}
 
-        {/* Thanh thông tin gọn gàng phía trên cùng khi đang hiển thị video */}
+        {/* Compact top status bar shown over active video */}
         <header className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/70 via-black/30 to-transparent px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
             {remoteVideoTrackLive ? (
@@ -293,13 +295,15 @@ export function ActiveCallScreen({
               </>
             ) : (
               <span className="text-xs font-medium text-zinc-400">
-                {activeCall.callType === 'video' ? 'Cuộc gọi video' : 'Cuộc gọi thoại'}
+                {activeCall.callType === 'video'
+                  ? t('calls.active.videoCallLabel')
+                  : t('calls.active.voiceCallLabel')}
               </span>
             )}
           </div>
         </header>
 
-        {/* Thông báo nhẹ trong cuộc gọi (thiếu camera / cảnh báo thiết bị) */}
+        {/* Subtle in-call banner (missing camera / device warnings) */}
         {noticeMessage ? (
           <div
             role="status"
@@ -309,13 +313,13 @@ export function ActiveCallScreen({
           </div>
         ) : null}
 
-        {/* Khung hình tự soi (PiP) — bấm để chuyển đổi góc hiển thị */}
+        {/* Local self-view (PiP) - click to cycle corner position */}
         {showLocalSelfView ? (
           <button
             type="button"
             onClick={() => setPipCornerIdx((prev) => (prev + 1) % PIP_CORNER_ORDER.length)}
-            aria-label="Đổi vị trí khung hình tự soi"
-            title="Chạm để đổi vị trí"
+            aria-label={t('calls.active.switchPipAria')}
+            title={t('calls.active.switchPipTitle')}
             className={cn(
               'absolute z-10 h-40 w-28 overflow-hidden rounded-2xl border border-white/25 bg-zinc-900 shadow-2xl transition-all hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:h-48 sm:w-36',
               PIP_CORNER_CLASS[currentCorner],
@@ -332,14 +336,14 @@ export function ActiveCallScreen({
         ) : null}
       </div>
 
-      {/* Thanh điều khiển tròn tối giản phía dưới */}
+      {/* Minimalist bottom pill control bar */}
       <footer className="flex items-center justify-center gap-6 bg-gradient-to-t from-black/90 via-black/70 to-transparent px-6 pt-4 pb-8">
         <button
           type="button"
           onClick={onToggleMicrophone}
-          aria-label={isMicMuted ? 'Bật micro' : 'Tắt micro'}
+          aria-label={isMicMuted ? t('calls.active.unmuteMic') : t('calls.active.muteMic')}
           aria-pressed={isMicMuted}
-          title={isMicMuted ? 'Bật micro' : 'Tắt micro'}
+          title={isMicMuted ? t('calls.active.unmuteMic') : t('calls.active.muteMic')}
           className={cn(
             'flex size-14 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
             isMicMuted
@@ -357,9 +361,11 @@ export function ActiveCallScreen({
         <button
           type="button"
           onClick={onToggleCamera}
-          aria-label={isCameraEnabled ? 'Tắt camera' : 'Bật camera'}
+          aria-label={
+            isCameraEnabled ? t('calls.active.turnOffCamera') : t('calls.active.turnOnCamera')
+          }
           aria-pressed={isCameraEnabled}
-          title={isCameraEnabled ? 'Tắt camera' : 'Bật camera'}
+          title={isCameraEnabled ? t('calls.active.turnOffCamera') : t('calls.active.turnOnCamera')}
           className={cn(
             'flex size-14 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
             !isCameraEnabled
@@ -377,8 +383,8 @@ export function ActiveCallScreen({
         <button
           type="button"
           onClick={onEndCall}
-          aria-label="Kết thúc cuộc gọi"
-          title="Kết thúc cuộc gọi"
+          aria-label={t('calls.active.endCall')}
+          title={t('calls.active.endCall')}
           className="flex size-14 items-center justify-center rounded-full bg-red-600 text-white shadow-lg transition-colors hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           <PhoneOff className="size-6" aria-hidden="true" />

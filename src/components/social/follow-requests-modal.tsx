@@ -7,6 +7,8 @@ import { Loader2, UserPlus, X } from 'lucide-react';
 import { UserAvatar } from '@/components/profile/user-avatar';
 import { Button } from '@/components/ui/button';
 import { authFetch } from '@/lib/auth-client';
+import { translateApiError } from '@/lib/i18n/error-translator';
+import { useI18n } from '@/lib/i18n/locale-context';
 import type { SocialFollowRequestItemDto } from '@/modules/social/social.service';
 
 export interface FollowRequestsModalProps {
@@ -23,6 +25,11 @@ function FollowRequestsDialogBody({
   onAccepted,
   onDeclined,
 }: FollowRequestsDialogBodyProps) {
+  const { messages, t } = useI18n();
+  const messagesRef = React.useRef(messages);
+  React.useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
   const titleId = React.useId();
 
   const [items, setItems] = React.useState<readonly SocialFollowRequestItemDto[]>([]);
@@ -56,7 +63,7 @@ function FollowRequestsDialogBody({
         if (!response.ok) {
           setItems([]);
           setNextCursor(null);
-          setErrorMessage('Không thể tải yêu cầu theo dõi lúc này.');
+          setErrorMessage(messagesRef.current.profile.followRequestsModal.errorLoad);
           return;
         }
         const data = (await response.json()) as {
@@ -70,7 +77,7 @@ function FollowRequestsDialogBody({
         if (!controller.signal.aborted) {
           setItems([]);
           setNextCursor(null);
-          setErrorMessage('Không thể kết nối. Vui lòng thử lại.');
+          setErrorMessage(messagesRef.current.profile.errorNetwork);
         }
       })
       .finally(() => {
@@ -94,7 +101,7 @@ function FollowRequestsDialogBody({
         method: 'GET',
       });
       if (!response.ok) {
-        setErrorMessage('Không thể tải thêm yêu cầu.');
+        setErrorMessage(t('profile.followRequestsModal.errorLoadMore'));
         return;
       }
       const data = (await response.json()) as {
@@ -115,7 +122,7 @@ function FollowRequestsDialogBody({
       });
       setNextCursor(typeof data.nextCursor === 'string' ? data.nextCursor : null);
     } catch {
-      setErrorMessage('Không thể kết nối. Vui lòng thử lại.');
+      setErrorMessage(t('profile.errorNetwork'));
     } finally {
       setLoadingMore(false);
     }
@@ -136,9 +143,18 @@ function FollowRequestsDialogBody({
 
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
+          readonly error?: { readonly code?: string; readonly message?: string };
         } | null;
-        setErrorMessage(body?.error?.message ?? 'Không thể xử lý yêu cầu này.');
+        setErrorMessage(
+          translateApiError(
+            {
+              code: body?.error?.code,
+              message: body?.error?.message,
+              fallbackKey: 'profile.followRequestsModal.errorDecision',
+            },
+            messages,
+          ),
+        );
         return;
       }
 
@@ -150,7 +166,7 @@ function FollowRequestsDialogBody({
         onDeclined?.();
       }
     } catch {
-      setErrorMessage('Không thể kết nối. Vui lòng thử lại.');
+      setErrorMessage(t('profile.errorNetwork'));
     } finally {
       setBusyIds((prev) => {
         const next = new Set(prev);
@@ -175,13 +191,13 @@ function FollowRequestsDialogBody({
       <div className="flex max-h-[82vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl">
         <div className="flex items-center justify-between border-b px-5 py-3.5">
           <h2 id={titleId} className="text-base font-semibold text-foreground">
-            Yêu cầu theo dõi
+            {t('profile.followRequestsModal.title')}
           </h2>
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="Đóng hộp thoại"
+            aria-label={t('common.actions.closeDialog')}
             onClick={onClose}
             className="size-8 rounded-full"
           >
@@ -199,7 +215,7 @@ function FollowRequestsDialogBody({
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
-              <span>Đang tải yêu cầu...</span>
+              <span>{t('profile.followRequestsModal.loading')}</span>
             </div>
           ) : items.length === 0 ? (
             <div className="px-4 py-12 text-center">
@@ -207,7 +223,7 @@ function FollowRequestsDialogBody({
                 <UserPlus className="size-5" aria-hidden="true" />
               </div>
               <p className="mt-3 text-sm font-medium text-foreground">
-                Không có yêu cầu theo dõi nào đang chờ.
+                {t('profile.followRequestsModal.empty')}
               </p>
             </div>
           ) : (
@@ -244,7 +260,7 @@ function FollowRequestsDialogBody({
                         {isBusy ? (
                           <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                         ) : (
-                          <span>Chấp nhận</span>
+                          <span>{t('common.actions.accept')}</span>
                         )}
                       </Button>
                       <Button
@@ -255,7 +271,7 @@ function FollowRequestsDialogBody({
                         onClick={() => void handleDecision(item.public_id, 'decline')}
                         className="h-8 rounded-lg px-2.5 text-xs"
                       >
-                        Xóa
+                        {t('common.actions.delete')}
                       </Button>
                     </div>
                   </li>
@@ -276,10 +292,10 @@ function FollowRequestsDialogBody({
                 {loadingMore ? (
                   <>
                     <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                    <span>Đang tải thêm...</span>
+                    <span>{t('common.actions.loadingMore')}</span>
                   </>
                 ) : (
-                  <span>Tải thêm</span>
+                  <span>{t('common.actions.loadMore')}</span>
                 )}
               </Button>
             </div>

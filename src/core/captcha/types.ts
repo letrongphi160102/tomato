@@ -14,7 +14,7 @@ export interface CaptchaVerifyResult {
 }
 
 /**
- * Port trừu tượng xác thực chống bot (Mục 1.1) tách nghiệp vụ Auth khỏi Cloudflare Turnstile.
+ * Abstract bot-verification port (Section 1.1) decoupling Auth domain logic from Cloudflare Turnstile.
  */
 export interface CaptchaProvider {
   readonly provider: CaptchaProviderType;

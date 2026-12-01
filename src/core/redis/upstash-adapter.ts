@@ -9,8 +9,8 @@ export class UpstashRedisAdapter implements RedisClient {
   private readonly client: UpstashRedis;
 
   constructor(url: string, token: string) {
-    // Tắt automaticDeserialization để giữ hành vi trả chuỗi thuần giống hệt ioredis TCP
-    // (tránh việc chuỗi số như "012345" bị ép kiểu ngầm sang number).
+    // Disable automaticDeserialization to preserve raw string return values matching TCP ioredis
+    // (preventing numeric strings like "012345" from being coerced into numbers).
     this.client = new UpstashRedis({
       url,
       token,
@@ -83,6 +83,6 @@ export class UpstashRedisAdapter implements RedisClient {
   }
 
   async close(): Promise<void> {
-    // Upstash REST giao tiếp qua HTTP stateless nên không giữ socket TCP cần đóng.
+    // Upstash REST communicates over stateless HTTP, so there are no TCP sockets to close.
   }
 }

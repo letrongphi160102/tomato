@@ -1,9 +1,10 @@
 'use client';
 
-/* eslint-disable @next/next/no-img-element -- Ảnh đại diện đã được máy chủ tối ưu sẵn 512x512 nên dùng thẻ <img> chuẩn để không tiêu tốn hạn mức chuyển đổi ảnh. */
+/* eslint-disable @next/next/no-img-element -- Avatars are pre-optimized to 512x512 server-side; use native <img> to avoid consuming image optimization quota. */
 
 import * as React from 'react';
 
+import { useT } from '@/lib/i18n/locale-context';
 import { getUserInitials } from '@/lib/user-display';
 import { cn } from '@/lib/utils';
 
@@ -26,6 +27,7 @@ export interface UserAvatarProps {
 }
 
 export function UserAvatar({ fullName, avatarUrl, size = 'md', className }: UserAvatarProps) {
+  const t = useT();
   const [failedUrl, setFailedUrl] = React.useState<string | null>(null);
 
   const initials = getUserInitials(fullName);
@@ -42,7 +44,7 @@ export function UserAvatar({ fullName, avatarUrl, size = 'md', className }: User
       {showImage ? (
         <img
           src={avatarUrl ?? undefined}
-          alt={`Ảnh đại diện của ${fullName}`}
+          alt={t('profile.avatarAlt', { name: fullName })}
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"

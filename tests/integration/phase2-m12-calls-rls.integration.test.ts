@@ -358,7 +358,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
     recipient: SeededUser,
   ): Promise<string> {
     const origin = getTestOrigin();
-    // Recipient follows Initiator để hội thoại vào thẳng trạng thái `primary`.
+    // Recipient follows Initiator so the conversation starts directly in `primary` state.
     const followRes = await followPost(
       new Request(`${origin}/api/v1/social/follow/${initiator.publicId}`, {
         method: 'POST',
@@ -392,7 +392,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
     const bob = await seedAndLoginUser('m12_b', 'Bob M12');
     const david = await seedAndLoginUser('m12_d', 'David M12');
 
-    // 1. Lấy danh sách ICE servers: Cache-Control: no-store, tuyệt đối không lộ khóa bí mật.
+    // 1. Fetch ICE servers: Cache-Control: no-store, never leaking secret keys.
     const iceRes = await iceServersPost(
       new Request(`${origin}/api/v1/calls/ice-servers`, {
         method: 'POST',
@@ -415,7 +415,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
     expect(iceSerialized).not.toContain('secretKey');
     expect(iceSerialized).not.toContain('apiKey');
 
-    // 2. Hội thoại đang chờ (pending): Alice chưa được David follow -> gọi bị chặn cứng 403 CHAT_PENDING_TEXT_ONLY.
+    // 2. Pending conversation: David does not follow Alice -> call is hard-blocked with 403 CHAT_PENDING_TEXT_ONLY.
     const pendingConvRes = await directConversationPost(
       new Request(`${origin}/api/v1/conversations/direct`, {
         method: 'POST',
@@ -445,7 +445,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
       'CHAT_PENDING_TEXT_ONLY',
     );
 
-    // 3. Tạo hội thoại primary giữa Alice <-> Bob và David <-> Bob.
+    // 3. Create primary conversations between Alice <-> Bob and David <-> Bob.
     const abConvId = await createPrimaryDirectConv(alice, bob);
     const dbConvId = await createPrimaryDirectConv(david, bob);
 
@@ -454,7 +454,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
     const unsubA = realtimeAdapter.subscribeLocal(alice.publicId, (e) => aliceEvents.push(e));
     const unsubB = realtimeAdapter.subscribeLocal(bob.publicId, (e) => bobEvents.push(e));
 
-    // 4. Alice khởi tạo cuộc gọi thoại tới Bob.
+    // 4. Alice initiates a voice call to Bob.
     const createRes = await createCallPost(
       new Request(`${origin}/api/v1/calls`, {
         method: 'POST',
@@ -475,7 +475,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
     expect(JSON.stringify(createdJson)).not.toContain(bob.id);
     expect(bobEvents.some((e) => e.event === 'call.incoming')).toBe(true);
 
-    // 5. Xác minh PostgreSQL RLS thật bằng role NOBYPASSRLS (`tomato_rls_verify_role`).
+    // 5. Verify real PostgreSQL RLS using the NOBYPASSRLS role (`tomato_rls_verify_role`).
     await withRlsContext(david.id, async (tx) => {
       await tx.execute(sql`SET LOCAL ROLE tomato_rls_verify_role`);
       const visibleToDavid = await tx
@@ -484,14 +484,14 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
         .where(eq(callSessions.publicId, callPublicId));
       expect(visibleToDavid).toHaveLength(0);
 
-      // Hàm `app_user_has_active_call` trả true chính xác cho Bob mà không lộ row.
+      // `app_user_has_active_call` accurately returns true for Bob without leaking any rows.
       const busyCheck = await tx.execute(
         sql`SELECT "public"."app_user_has_active_call"(${bob.id}::uuid) AS active`,
       );
       expect((busyCheck.rows[0] as { active: boolean }).active).toBe(true);
     });
 
-    // David cố tình chèn giả mạo dòng call_sessions với callerId = alice.id -> bị PostgreSQL RLS chặn (`42501`).
+    // David attempts to insert a forged call_sessions row with callerId = alice.id -> blocked by PostgreSQL RLS (`42501`).
     const [rowForIds] = await db
       .select({ conversationId: callSessions.conversationId })
       .from(callSessions)
@@ -523,7 +523,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
       expect(visibleToBob).toHaveLength(1);
     });
 
-    // 6. Kiểm tra trạng thái BẬN (`409 CALL_BUSY`): David gọi Bob khi Bob đang đổ chuông từ Alice -> 409 + call_event 'busy'.
+    // 6. Verify busy state (`409 CALL_BUSY`): David calls Bob while Bob is ringing from Alice -> 409 + call_event 'busy'.
     const busyCallRes = await createCallPost(
       new Request(`${origin}/api/v1/calls`, {
         method: 'POST',
@@ -553,7 +553,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
       ),
     ).toBe(true);
 
-    // 7. Bob chấp nhận cuộc gọi (`accept`) -> trạng thái `connected`.
+    // 7. Bob accepts the call (`accept`) -> transitions to `connected`.
     const acceptRes = await callActionPost(
       new Request(`${origin}/api/v1/calls/${callPublicId}/action`, {
         method: 'POST',
@@ -571,7 +571,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
     );
     expect(aliceEvents.some((e) => e.event === 'call.accepted')).toBe(true);
 
-    // 8. Signaling (offer, answer, ice-candidate) & Renegotiation SDP ~30KB khi đang `connected`.
+    // 8. Signaling (offer, answer, ice-candidate) & ~30KB SDP renegotiation while `connected`.
     const largeSdp = `v=0\r\no=- 12345 2 IN IP4 127.0.0.1\r\n${'a=fmtp:96 synthetic-codec-line\r\n'.repeat(900)}`;
     expect(largeSdp.length).toBeGreaterThan(20_000);
     expect(largeSdp.length).toBeLessThan(32_768);
@@ -593,7 +593,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
     expect(offerSignalRes.status).toBe(200);
     expect(bobEvents.some((e) => e.event === 'call.signal')).toBe(true);
 
-    // David (người ngoài cuộc) cố bơm signal -> 404 đồng nhất.
+    // David (outsider) attempts to inject signaling -> uniform 404.
     const davidSignalRes = await callSignalPost(
       new Request(`${origin}/api/v1/calls/${callPublicId}/signal`, {
         method: 'POST',
@@ -612,7 +612,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
     );
     expect(davidSignalRes.status).toBe(404);
 
-    // 9. Heartbeat cập nhật `last_heartbeat_at`.
+    // 9. Heartbeat updates `last_heartbeat_at`.
     const [beforeHb] = await db
       .select({ lastHeartbeatAt: callSessions.lastHeartbeatAt })
       .from(callSessions)
@@ -640,7 +640,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
       beforeHb!.lastHeartbeatAt.getTime(),
     );
 
-    // 10. Kết thúc cuộc gọi (`end`) -> tạo bản ghi `call_event` trong `messages` (`ciphertext = NULL`).
+    // 10. End call (`end`) -> creates a `call_event` record in `messages` (`ciphertext = NULL`).
     const endRes = await callActionPost(
       new Request(`${origin}/api/v1/calls/${callPublicId}/action`, {
         method: 'POST',
@@ -682,7 +682,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
       }),
     );
 
-    // Kiểm chứng DB lưu đúng NULL cho ciphertext & crypto_header.
+    // Verify the DB stores NULL for both ciphertext & crypto_header.
     const [dbMsgRow] = await db
       .select({
         messageType: messages.messageType,
@@ -695,8 +695,8 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
     expect(dbMsgRow?.ciphertext).toBeNull();
     expect(dbMsgRow?.cryptoHeader).toBeNull();
 
-    // 11. Bảo vệ `call_event`:
-    // - Client cố giả mạo gửi `messageType: 'call_event'` qua POST /messages -> 400.
+    // 11. `call_event` safeguards:
+    // - Client attempting to forge `messageType: 'call_event'` via POST /messages -> 400.
     const spoofRes = await messagesPost(
       new Request(`${origin}/api/v1/conversations/${abConvId}/messages`, {
         method: 'POST',
@@ -721,7 +721,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
     );
     expect(spoofRes.status).toBe(400);
 
-    // - Không cho sửa (PATCH -> 409 CHAT_MESSAGE_EDIT_UNSUPPORTED_TYPE) hay thu hồi (POST /recall -> 409 CHAT_MESSAGE_RECALL_UNSUPPORTED_TYPE).
+    // - Disallow edit (PATCH -> 409 CHAT_MESSAGE_EDIT_UNSUPPORTED_TYPE) and recall (POST /recall -> 409 CHAT_MESSAGE_RECALL_UNSUPPORTED_TYPE).
     clearMemoryKeystoreForTesting();
     const aliceMat = await getOrCreatePrimaryDeviceKeyMaterial(alice.publicId);
     const bobMat = await getOrCreatePrimaryDeviceKeyMaterial(bob.publicId);
@@ -771,7 +771,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
       'CHAT_MESSAGE_RECALL_UNSUPPORTED_TYPE',
     );
 
-    // - Nhưng Xóa 1 phía (`DELETE /for-me`) hoạt động cho Alice mà Bob vẫn thấy thẻ cuộc gọi!
+    // - Delete-for-me (`DELETE /for-me`) still works for Alice while Bob retains the call card.
     const deleteForMeRes = await messageDeleteForMe(
       new Request(`${origin}/api/v1/messages/${callEventMsg!.public_id}/for-me`, {
         method: 'DELETE',
@@ -805,7 +805,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
     ).items;
     expect(bobMsgsAfterDelete.some((m) => m.public_id === callEventMsg!.public_id)).toBe(true);
 
-    // Xóa cả cuộc trò chuyện phía Alice cũng ẩn sạch thẻ lịch sử cuộc gọi.
+    // Deleting the entire conversation on Alice's side also hides the call history card.
     const delConvRes = await conversationDelete(
       new Request(`${origin}/api/v1/conversations/${abConvId}`, {
         method: 'DELETE',
@@ -828,7 +828,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
     const bob = await seedAndLoginUser('m12_s_b', 'Bob Sweep');
     const convId = await createPrimaryDirectConv(alice, bob);
 
-    // --- A. Kiểm chứng timeout 45s (`missed`) ---
+    // --- A. Verify 45s timeout (`missed`) ---
     const ringCallRes = await createCallPost(
       new Request(`${origin}/api/v1/calls`, {
         method: 'POST',
@@ -843,7 +843,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
     const ringCallId = ((await ringCallRes.json()) as { call: { public_id: string } }).call
       .public_id;
 
-    // Lùi `started_at` về 50 giây trước -> gọi action `timeout` từ Callee Bob phải chuyển thành `missed`.
+    // Backdate `started_at` by 50 seconds -> calling `timeout` from callee Bob must transition the call to `missed`.
     const fiftySecondsAgo = new Date(Date.now() - 50_000);
     await db
       .update(callSessions)
@@ -864,7 +864,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
     expect(timeoutRes.status).toBe(200);
     expect(((await timeoutRes.json()) as { call: { status: string } }).call.status).toBe('missed');
 
-    // --- B. Kiểm chứng chống kẹt CALL_BUSY: phiên `connected` mất heartbeat > 120s được auto-sweep ---
+    // --- B. Verify stuck CALL_BUSY recovery: `connected` sessions missing heartbeats > 120s are auto-swept ---
     const staleCallRes = await createCallPost(
       new Request(`${origin}/api/v1/calls`, {
         method: 'POST',
@@ -892,20 +892,20 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
     );
     expect(acceptStaleRes.status).toBe(200);
 
-    // Giả lập cả hai rớt mạng đột ngột: lùi `last_heartbeat_at` về 135 giây trước.
+    // Simulate abrupt disconnect on both ends: backdate `last_heartbeat_at` by 135 seconds.
     const staleBeat = new Date(Date.now() - 135_000);
     await db
       .update(callSessions)
       .set({ connectedAt: staleBeat, lastHeartbeatAt: staleBeat })
       .where(eq(callSessions.publicId, staleCallId));
 
-    // `app_user_has_active_call` phải trả `false` (không còn coi là đang bận).
+    // `app_user_has_active_call` must return `false` (no longer considered busy).
     const activeCheck = await db.execute(
       sql`SELECT "public"."app_user_has_active_call"(${alice.id}::uuid) AS active`,
     );
     expect((activeCheck.rows[0] as { active: boolean }).active).toBe(false);
 
-    // Alice gọi lại ngay -> phải tạo thành công `201` (không bị kẹt `409 CALL_BUSY`), đồng thời phiên cũ chuyển thành `ended`.
+    // Alice calls again immediately -> must succeed with `201` (not stuck on `409 CALL_BUSY`), while the stale session transitions to `ended`.
     const freshCallRes = await createCallPost(
       new Request(`${origin}/api/v1/calls`, {
         method: 'POST',
@@ -926,7 +926,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
       .where(eq(callSessions.publicId, staleCallId));
     expect(sweptOldRow?.status).toBe('ended');
 
-    // --- C. Kiểm chứng Từ chối (`decline`) + Cooldown 30s (`429 RATE_LIMITED`) ---
+    // --- C. Verify Decline (`decline`) + 30s Cooldown (`429 RATE_LIMITED`) ---
     const declineRes = await callActionPost(
       new Request(`${origin}/api/v1/calls/${freshCallId}/action`, {
         method: 'POST',
@@ -943,7 +943,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
       'declined',
     );
 
-    // Alice gọi lại dồn dập ngay sau khi bị từ chối -> 429 RATE_LIMITED.
+    // Alice immediately redials after being declined -> 429 RATE_LIMITED.
     const redialBlockedRes = await createCallPost(
       new Request(`${origin}/api/v1/calls`, {
         method: 'POST',
@@ -959,10 +959,10 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
       'RATE_LIMITED',
     );
 
-    // Xóa cooldown để kiểm thử tiếp kịch bản Block cắt cuộc gọi tức thì.
+    // Clear the cooldown to continue testing immediate call termination on block.
     declineCooldownStore.clear();
 
-    // --- D. Kiểm chứng Block cắt cuộc gọi tức thì (`SocialService.blockUser` -> `call.ended` trung tính) ---
+    // --- D. Verify immediate call termination on block (`SocialService.blockUser` -> neutral `call.ended`) ---
     const activeBeforeBlockRes = await createCallPost(
       new Request(`${origin}/api/v1/calls`, {
         method: 'POST',
@@ -1008,19 +1008,19 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
     );
     expect(blockRes.status).toBe(200);
 
-    // Trạng thái DB lập tức là `ended`.
+    // DB status immediately becomes `ended`.
     const [afterBlockRow] = await db
       .select({ status: callSessions.status })
       .from(callSessions)
       .where(eq(callSessions.publicId, blockTestCallId));
     expect(afterBlockRow?.status).toBe('ended');
 
-    // Cả hai phía đều nhận `call.ended` trung tính (tuyệt đối không lộ từ khóa block).
+    // Both sides receive a neutral `call.ended` event (never leaking any block indicator).
     expect(aEndedEvents.some((e) => e.data.callPublicId === blockTestCallId)).toBe(true);
     expect(bEndedEvents.some((e) => e.data.callPublicId === blockTestCallId)).toBe(true);
     expect(JSON.stringify(bEndedEvents).toLowerCase()).not.toContain('block');
 
-    // Bob gửi signal tiếp -> bị chặn 404 đồng nhất.
+    // Bob sends another signal -> blocked with uniform 404.
     const postBlockSignal = await callSignalPost(
       new Request(`${origin}/api/v1/calls/${blockTestCallId}/signal`, {
         method: 'POST',
@@ -1074,7 +1074,7 @@ describe('Integration M12: PostgreSQL RLS `call_sessions` (NOBYPASSRLS), Vòng �
       expect(endRes.status).toBe(200);
     }
 
-    // Cuộc gọi thứ 6 trong cùng 1 phút -> bị chặn 429 RATE_LIMITED.
+    // 6th call within the same minute -> blocked with 429 RATE_LIMITED.
     const sixthRes = await createCallPost(
       new Request(`${origin}/api/v1/calls`, {
         method: 'POST',

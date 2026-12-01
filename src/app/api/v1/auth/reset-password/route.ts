@@ -7,12 +7,12 @@ import {
 } from '@/core/security';
 import { getAuthService } from '@/modules/auth';
 
-// Bắt buộc dùng Node.js Runtime vì sử dụng @node-rs/argon2 (native binary), pg, ioredis và nodemailer.
+// Requires Node.js runtime for @node-rs/argon2 (native binary), pg, ioredis, and nodemailer.
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  // Endpoint công khai xác thực bằng opaque reset token 256-bit -> kiểm tra lớp Origin + Sec-Fetch-Site.
+  // Public endpoint authenticated via a 256-bit opaque reset token -> verify Origin + Sec-Fetch-Site layers.
   const csrfBlocked = enforceCsrfAndOrigin(request, { requireDoubleSubmit: false });
   if (csrfBlocked) {
     return csrfBlocked;
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     const result = await getAuthService().resetPassword(body, clientContext);
 
     const response = createAuthJsonResponse(result, { status: 200 });
-    // Xóa sạch mọi cookie phiên cũ trên trình duyệt sau khi toàn bộ phiên DB đã bị thu hồi.
+    // Clear all stale session cookies in the browser after revoking all DB sessions.
     clearAuthCookies(response, { clearCsrf: true });
     return response;
   } catch (error) {

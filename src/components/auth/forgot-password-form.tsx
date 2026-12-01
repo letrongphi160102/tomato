@@ -18,6 +18,8 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { translateApiError, translateFieldDetails, translateValidationMessage } from '@/lib/i18n';
+import { useI18n } from '@/lib/i18n/locale-context';
 import { forgotPasswordInputSchema } from '@/modules/auth/auth.schemas';
 
 interface ApiErrorPayload {
@@ -38,6 +40,7 @@ type FieldErrors = Partial<Record<'email', string>>;
 
 export function ForgotPasswordForm() {
   const router = useRouter();
+  const { messages, t, tCount } = useI18n();
 
   const [email, setEmail] = React.useState('');
   const [submittedEmail, setSubmittedEmail] = React.useState('');
@@ -79,12 +82,12 @@ export function ForgotPasswordForm() {
       const nextErrors: FieldErrors = {};
       for (const issue of clientParsed.error.issues) {
         if (issue.path[0] === 'email' && !nextErrors.email) {
-          nextErrors.email = issue.message;
+          nextErrors.email = translateValidationMessage(issue.message, messages);
         }
       }
       setFieldErrors(nextErrors);
       setStatus('error');
-      setBannerMessage(nextErrors.email ?? 'Vui lòng nhập địa chỉ email hợp lệ.');
+      setBannerMessage(nextErrors.email ?? t('auth.forgotPassword.clientInvalidEmail'));
       return;
     }
 
@@ -104,17 +107,16 @@ export function ForgotPasswordForm() {
 
       if (response.ok) {
         const data = (await response.json()) as ForgotPasswordSuccessPayload;
+        const minutes = data.expiresInMinutes || 15;
         setSubmittedEmail(clientParsed.data.email);
-        setExpiresInMinutes(data.expiresInMinutes || 15);
+        setExpiresInMinutes(minutes);
         setStatus('success');
-        setBannerMessage(data.message);
+        setBannerMessage(t('auth.forgotPassword.successAlertBody', { minutes }));
         return;
       }
 
       const errorBody = (await response.json().catch(() => ({}))) as ApiErrorPayload;
       const serverCode = errorBody.error?.code ?? null;
-      const serverMessage =
-        errorBody.error?.message ?? 'Không thể gửi yêu cầu đặt lại mật khẩu. Vui lòng thử lại.';
 
       if (response.status === 429 || serverCode === 'RATE_LIMITED') {
         const retryHeader = Number(response.headers.get('Retry-After') ?? '60');
@@ -123,7 +125,16 @@ export function ForgotPasswordForm() {
         setRetryAfterSeconds(waitSeconds);
         setStatus('rate_limited');
         setErrorCode('RATE_LIMITED');
-        setBannerMessage(serverMessage);
+        setBannerMessage(
+          translateApiError(
+            {
+              code: 'RATE_LIMITED',
+              message: errorBody.error?.message,
+              retryAfterSeconds: waitSeconds,
+            },
+            messages,
+          ),
+        );
         return;
       }
 
@@ -132,27 +143,30 @@ export function ForgotPasswordForm() {
           email: clientParsed.data.email,
           savedAt: Date.now(),
           sentAt: 0,
-          notice: serverMessage,
+          notice: errorBody.error?.message ?? '',
         });
         router.push('/verify-email');
         return;
       }
 
-      const nextErrors: FieldErrors = {};
-      for (const detail of errorBody.error?.details ?? []) {
-        if (detail.field === 'email' && !nextErrors.email) {
-          nextErrors.email = detail.message;
-        }
-      }
-
+      const nextErrors = translateFieldDetails<'email'>(errorBody.error?.details, messages);
       setFieldErrors(nextErrors);
       setErrorCode(serverCode);
       setStatus('error');
-      setBannerMessage(serverMessage);
+      setBannerMessage(
+        translateApiError(
+          {
+            code: serverCode,
+            message: errorBody.error?.message,
+            fallbackKey: 'auth.forgotPassword.fallbackError',
+          },
+          messages,
+        ),
+      );
     } catch {
       setStatus('error');
       setErrorCode(null);
-      setBannerMessage('Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng và thử lại.');
+      setBannerMessage(t('auth.common.networkError'));
     }
   }
 
@@ -163,9 +177,9 @@ export function ForgotPasswordForm() {
           <div className="mb-2 flex size-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
             <MailCheck className="size-6" aria-hidden="true" />
           </div>
-          <CardTitle>Kiểm tra hộp thư của bạn</CardTitle>
+          <CardTitle>{t('auth.forgotPassword.successHeading')}</CardTitle>
           <CardDescription>
-            Liên kết đặt lại mật khẩu đã được gửi tới{' '}
+            {t('auth.forgotPassword.successSubtitlePrefix')}{' '}
             <span className="font-medium text-foreground">{submittedEmail}</span>.
           </CardDescription>
         </CardHeader>
@@ -174,17 +188,16 @@ export function ForgotPasswordForm() {
           <Alert variant="success" aria-live="polite">
             <CheckCircle2 aria-hidden="true" />
             <div>
-              <AlertTitle>Đã gửi liên kết khôi phục</AlertTitle>
+              <AlertTitle>{t('auth.forgotPassword.successAlertTitle')}</AlertTitle>
               <AlertDescription>
-                {bannerMessage} Vui lòng mở liên kết trong vòng {expiresInMinutes} phút để tạo mật
-                khẩu mới.
+                {t('auth.forgotPassword.successAlertBody', { minutes: expiresInMinutes })}
               </AlertDescription>
             </div>
           </Alert>
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Button asChild className="w-full px-3">
-              <Link href="/login">Quay lại Đăng nhập</Link>
+              <Link href="/login">{t('auth.common.backToLogin')}</Link>
             </Button>
             <Button
               type="button"
@@ -196,7 +209,7 @@ export function ForgotPasswordForm() {
                 setErrorCode(null);
               }}
             >
-              Gửi lại với email khác
+              {t('auth.forgotPassword.tryAnotherEmail')}
             </Button>
           </div>
         </CardContent>
@@ -210,11 +223,8 @@ export function ForgotPasswordForm() {
   return (
     <Card className="w-full shadow-md">
       <CardHeader className="space-y-1 text-center">
-        <CardTitle>Quên mật khẩu</CardTitle>
-        <CardDescription>
-          Nhập địa chỉ email tài khoản Tomato của bạn để nhận liên kết đặt lại mật khẩu (có hiệu lực
-          trong 15 phút).
-        </CardDescription>
+        <CardTitle>{t('auth.forgotPassword.heading')}</CardTitle>
+        <CardDescription>{t('auth.forgotPassword.description')}</CardDescription>
       </CardHeader>
 
       <CardContent>
@@ -223,12 +233,17 @@ export function ForgotPasswordForm() {
             <Alert variant="warning">
               <Clock aria-hidden="true" />
               <div>
-                <AlertTitle>Vui lòng chờ một lát</AlertTitle>
+                <AlertTitle>{t('auth.common.rateLimitTitle')}</AlertTitle>
                 <AlertDescription>
                   {bannerMessage}
                   {retryAfterSeconds > 0 ? (
                     <span className="mt-1 block font-medium">
-                      Thời gian chờ còn lại: {retryAfterSeconds} giây.
+                      {tCount(
+                        'auth.common.rateLimitRemainingOne',
+                        'auth.common.rateLimitRemainingOther',
+                        retryAfterSeconds,
+                        { seconds: retryAfterSeconds },
+                      )}
                     </span>
                   ) : null}
                 </AlertDescription>
@@ -242,18 +257,18 @@ export function ForgotPasswordForm() {
               <div>
                 <AlertTitle>
                   {errorCode === 'NOT_FOUND'
-                    ? 'Không tìm thấy tài khoản'
+                    ? t('auth.forgotPassword.errorTitleNotFound')
                     : errorCode === 'ACCOUNT_SUSPENDED'
-                      ? 'Tài khoản bị tạm đình chỉ'
-                      : 'Không thể gửi yêu cầu'}
+                      ? t('auth.forgotPassword.errorTitleSuspended')
+                      : t('auth.forgotPassword.errorTitleDefault')}
                 </AlertTitle>
                 <AlertDescription>
                   {bannerMessage}
                   {errorCode === 'NOT_FOUND' ? (
                     <span className="mt-1.5 block">
-                      Bạn chưa có tài khoản?{' '}
+                      {t('auth.forgotPassword.noAccountPrompt')}{' '}
                       <Link href="/register" className="font-medium underline">
-                        Đăng ký ngay
+                        {t('auth.forgotPassword.registerNow')}
                       </Link>
                     </span>
                   ) : null}
@@ -265,14 +280,14 @@ export function ForgotPasswordForm() {
 
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="forgot-email">Địa chỉ email</Label>
+            <Label htmlFor="forgot-email">{t('auth.common.emailLabel')}</Label>
             <Input
               id="forgot-email"
               name="email"
               type="email"
               inputMode="email"
               autoComplete="email"
-              placeholder="ban@example.com"
+              placeholder={t('auth.common.emailPlaceholder')}
               value={email}
               onChange={(event) => {
                 setEmail(event.target.value);
@@ -296,14 +311,14 @@ export function ForgotPasswordForm() {
             {isSubmitting ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                Đang gửi liên kết...
+                {t('auth.forgotPassword.submitting')}
               </>
             ) : retryAfterSeconds > 0 ? (
-              `Thử lại sau ${retryAfterSeconds}s`
+              t('auth.common.retryInSeconds', { seconds: retryAfterSeconds })
             ) : (
               <>
                 <KeyRound className="size-4" aria-hidden="true" />
-                Gửi liên kết đặt lại mật khẩu
+                {t('auth.forgotPassword.submit')}
               </>
             )}
           </Button>
@@ -312,9 +327,9 @@ export function ForgotPasswordForm() {
 
       <CardFooter className="flex flex-col gap-2 border-t pt-4 text-center text-sm text-muted-foreground">
         <p>
-          Nhớ lại mật khẩu rồi?{' '}
+          {t('auth.forgotPassword.rememberedPrompt')}{' '}
           <Link href="/login" className="font-medium text-primary hover:underline">
-            Quay lại Đăng nhập
+            {t('auth.common.backToLogin')}
           </Link>
         </p>
       </CardFooter>

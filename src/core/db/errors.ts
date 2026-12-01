@@ -13,8 +13,8 @@ interface MaybeCodedError {
 }
 
 /**
- * Trích xuất mã lỗi PostgreSQL (`SQLSTATE`) từ cả lỗi `pg.DatabaseError` gốc
- * lẫn lỗi bọc `DrizzleQueryError` (nơi mã lỗi thực sự nằm trong chuỗi `error.cause`).
+ * Extracts the PostgreSQL `SQLSTATE` error code from both raw `pg.DatabaseError` instances
+ * and wrapped `DrizzleQueryError` exceptions (where the underlying code lives in `error.cause`).
  */
 export function extractPostgresErrorCode(error: unknown): string | null {
   const visited = new Set<unknown>();

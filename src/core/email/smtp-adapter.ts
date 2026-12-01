@@ -19,13 +19,13 @@ export interface SmtpEmailAdapterOptions {
   readonly connectionTimeoutMs?: number;
   readonly greetingTimeoutMs?: number;
   readonly socketTimeoutMs?: number;
-  /** Cho phép inject transporter giả lập trong unit test. */
+  /** Optional mock transporter injection for unit tests. */
   readonly transporter?: Transporter;
 }
 
 /**
- * Adapter gửi email qua SMTP (Mailpit ở local, Gmail App Password ở production).
- * Không bao giờ ghi log nội dung email (HTML/text/subject) vì chứa mã OTP nhạy cảm.
+ * Generic SMTP email adapter (Mailpit locally, Gmail App Password in production).
+ * Never logs email bodies or subjects (`html`/`text`/`subject`) as they contain sensitive OTPs.
  */
 export class SmtpEmailAdapter implements EmailProvider {
   public readonly provider = 'smtp' as const;
@@ -85,7 +85,7 @@ export class SmtpEmailAdapter implements EmailProvider {
               readonly name?: unknown;
             })
           : null;
-      // Tuyệt đối không log `message.html`, `message.text`, `message.subject` hay thông tin SMTP auth.
+      // Never log `message.html`, `message.text`, `message.subject`, or SMTP auth credentials.
       logger.error(
         {
           component: 'email',

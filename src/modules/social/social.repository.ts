@@ -112,8 +112,8 @@ export class SocialRepository {
   }
 
   /**
-   * Khóa tập bản ghi `users` theo đúng thứ tự `id ASC FOR UPDATE` nhằm triệt tiêu deadlock
-   * giữa các transaction đồng thời thao tác ngược chiều (ví dụ A follow B cùng lúc B block A).
+   * Locks `users` rows strictly in `id ASC FOR UPDATE` order to eliminate deadlocks
+   * between concurrent opposing transactions (e.g., A following B while B blocks A).
    */
   async lockUsersInCanonicalOrder(
     userIds: readonly string[],
@@ -139,8 +139,8 @@ export class SocialRepository {
   }
 
   /**
-   * Truy vấn trạng thái chặn 2 chiều và trạng thái follow 2 chiều trực tiếp từ PostgreSQL
-   * sử dụng index `uq_blocks_blocker_blocked`, `idx_blocks_blocked_blocker` và `uq_follows_follower_followee`.
+   * Queries bidirectional block and follow states directly from PostgreSQL
+   * using indexes `uq_blocks_blocker_blocked`, `idx_blocks_blocked_blocker`, and `uq_follows_follower_followee`.
    */
   async getRelationshipSnapshot(
     actorId: string,
@@ -543,11 +543,11 @@ export class SocialRepository {
   }
 
   /**
-   * Danh sách Người theo dõi của `targetUserId`:
-   * - Sắp xếp chuẩn `ORDER BY follows.created_at DESC, users.public_id DESC`.
-   * - Lọc keyset chính xác theo cặp `(created_at, public_id)` ở độ chính xác microsecond.
-   * - Lọc chặn hai chiều với `viewerUserId` ngay trong SQL.
-   * - Tham số tìm nhanh `q` chỉ tìm trên `handle_normalized` và `full_name` (tuyệt đối không tìm email).
+   * Lists followers of `targetUserId`:
+   * - Canonical ordering: `ORDER BY follows.created_at DESC, users.public_id DESC`.
+   * - Exact keyset pagination on `(created_at, public_id)` at microsecond precision.
+   * - Filters bidirectional blocks against `viewerUserId` directly in SQL.
+   * - Quick search param `q` matches only `handle_normalized` and `full_name` (never email).
    */
   async listFollowers(
     params: ListConnectionsParams,
@@ -557,7 +557,7 @@ export class SocialRepository {
   }
 
   /**
-   * Danh sách Đang theo dõi của `targetUserId` (cùng quy tắc keyset, lọc chặn 2 chiều & tìm nhanh không dùng email).
+   * Lists accounts followed by `targetUserId` (same keyset pagination, bidirectional block filter, and email-free quick search).
    */
   async listFollowing(
     params: ListConnectionsParams,
@@ -662,8 +662,8 @@ export class SocialRepository {
   }
 
   /**
-   * Danh sách Yêu cầu theo dõi đang chờ gửi tới chính `actorUserId`.
-   * Sắp xếp `ORDER BY follows.created_at DESC, users.public_id DESC` và lọc keyset theo `(created_at, public_id)`.
+   * Lists pending incoming follow requests addressed to `actorUserId`.
+   * Ordered by `ORDER BY follows.created_at DESC, users.public_id DESC` with `(created_at, public_id)` keyset pagination.
    */
   async listFollowRequests(
     params: ListSimpleSocialParams,
@@ -713,9 +713,9 @@ export class SocialRepository {
   }
 
   /**
-   * Danh sách tài khoản mà chính `actorUserId` đã chặn.
-   * Giữ hiển thị cả tài khoản đang bị khóa/đình chỉ để người dùng luôn có thể bỏ chặn (tránh kẹt danh sách).
-   * Sắp xếp `ORDER BY blocks.created_at DESC, users.public_id DESC` và lọc keyset theo `(created_at, public_id)`.
+   * Lists accounts blocked by `actorUserId`.
+   * Keeps locked/suspended accounts visible so the user can always unblock them (prevents stale/stuck blocklist entries).
+   * Ordered by `ORDER BY blocks.created_at DESC, users.public_id DESC` with `(created_at, public_id)` keyset pagination.
    */
   async listBlockedUsers(
     params: ListSimpleSocialParams,
@@ -754,8 +754,8 @@ export class SocialRepository {
   }
 
   /**
-   * Khi `blockerId` chặn `blockedId`: nếu tồn tại hội thoại 1-1 giữa 2 người,
-   * tự động chuyển trạng thái hộp thư của người chặn sang `'declined'` và ẩn hội thoại.
+   * When `blockerId` blocks `blockedId`: if a 1-on-1 conversation exists between them,
+   * automatically transitions the blocker's inbox state to `'declined'` and hides the conversation.
    */
   async declineDirectConversationOnBlock(
     blockerId: string,

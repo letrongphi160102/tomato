@@ -137,7 +137,7 @@ export function serializeSudokuBoard(cells: readonly number[]): string {
 }
 
 /**
- * Kiểm tra một bảng 9x9 hoàn chỉnh (`1..9`) tuân thủ đúng luật Sudoku (mỗi hàng, cột, khối 3x3 đủ 1..9 không trùng).
+ * Verify that a completed 9x9 board (`1..9`) satisfies Sudoku rules (each row, column, and 3x3 box contains `1..9` with no duplicates).
  */
 export function isValidSolvedSudokuGrid(cellsOrString: readonly number[] | string): boolean {
   const cells =
@@ -207,8 +207,8 @@ function initBitmasks(cells: readonly number[]): {
 }
 
 /**
- * Đếm số lượng nghiệm hợp lệ của bảng Sudoku (dừng sớm ngay khi đạt `maxSolutions`, mặc định = 2).
- * Dùng chiến lược MRV (Minimum Remaining Values) + bitmask đạt tốc độ ~0.05ms/bảng.
+ * Count valid solutions for a Sudoku board, short-circuiting once `maxSolutions` (default: 2) is reached.
+ * Uses MRV (Minimum Remaining Values) heuristics + bitmasks (~0.05ms per board).
  */
 export function countSudokuSolutions(
   puzzleOrCells: string | readonly number[],
@@ -291,7 +291,7 @@ export function countSudokuSolutions(
 }
 
 /**
- * Giải bảng Sudoku có nghiệm duy nhất và trả về chuỗi 81 ký tự `'1'..'9'` (hoặc `null` nếu vô nghiệm / đa nghiệm).
+ * Solve a uniquely solvable Sudoku board and return an 81-character `'1'..'9'` string (or `null` if unsolvable or non-unique).
  */
 export function solveUniqueSudoku(puzzle81: string): string | null {
   if (!isValidPuzzleFormat(puzzle81)) {
@@ -382,7 +382,7 @@ function generateCompleteSolvedGrid(rng: RandomFn): number[] {
   const colMasks = new Int32Array(9);
   const boxMasks = new Int32Array(9);
 
-  // Điền trước 3 khối chéo độc lập (0, 4, 8) bằng hoán vị ngẫu nhiên để tăng tốc Backtracking.
+  // Seed the 3 independent diagonal 3x3 boxes (0, 4, 8) with random permutations to speed up backtracking.
   for (const diagBox of [0, 4, 8]) {
     const digits = shuffleInPlace([1, 2, 3, 4, 5, 6, 7, 8, 9], rng);
     const baseRow = Math.floor(diagBox / 3) * 3;
@@ -479,11 +479,11 @@ export interface SudokuLogicGrade {
 }
 
 /**
- * Phân tích độ khó suy luận theo kỹ thuật giải của con người:
- * 1. Naked Singles (ô chỉ còn 1 ứng viên duy nhất)
- * 2. Hidden Singles (chữ số chỉ xuất hiện ở 1 ô duy nhất trong hàng/cột/khối 3x3)
- * 3. Naked Pairs (cặp ô cùng đơn vị chia sẻ đúng 2 ứng viên giúp loại trừ các ô còn lại)
- * 4. Số ô bế tắc sau các kỹ thuật cơ bản (đòi hỏi Pointing/Triples/X-Wing/chuỗi loại trừ sâu).
+ * Analyze logical difficulty using human-style solving techniques:
+ * 1. Naked Singles (cells with a single remaining candidate)
+ * 2. Hidden Singles (digits appearing as a candidate in only one cell within a row/column/3x3 box)
+ * 3. Naked Pairs (two cells in the same unit sharing the exact same two candidates, eliminating them from peers)
+ * 4. Stalled cells remaining after basic techniques (requiring Pointing/Triples/X-Wing/deeper chains).
  */
 export function gradeSudokuLogicComplexity(cells: readonly number[]): SudokuLogicGrade {
   const board = [...cells];
@@ -558,7 +558,7 @@ export function gradeSudokuLogicComplexity(cells: readonly number[]): SudokuLogi
   while (true) {
     let progressed = false;
 
-    // Bước 1: Điền Naked Singles.
+    // Step 1: Fill Naked Singles.
     for (let idx = 0; idx < SUDOKU_CELL_COUNT; idx += 1) {
       if (board[idx] === 0 && popcount9(cands[idx]!) === 1) {
         placeCell(idx, lowestDigitFromMask(cands[idx]!));
@@ -569,7 +569,7 @@ export function gradeSudokuLogicComplexity(cells: readonly number[]): SudokuLogi
       continue;
     }
 
-    // Bước 2: Tìm Hidden Singles trong từng hàng / cột / khối 3x3.
+    // Step 2: Find Hidden Singles in each row, column, and 3x3 box.
     for (const unit of units) {
       for (let d = 1; d <= 9; d += 1) {
         const bit = 1 << d;
@@ -603,7 +603,7 @@ export function gradeSudokuLogicComplexity(cells: readonly number[]): SudokuLogi
       continue;
     }
 
-    // Bước 3: Naked Pairs trong từng đơn vị.
+    // Step 3: Apply Naked Pairs within each unit.
     for (const unit of units) {
       for (let a = 0; a < 9; a += 1) {
         const idxA = unit[a]!;
@@ -672,8 +672,8 @@ function carveUniquePuzzleToTargetGivens(
   let givens = SUDOKU_CELL_COUNT;
 
   if (useSymmetricPairs) {
-    // Khử theo cặp đối xứng tâm (idx và 80 - idx) để tạo hình thái bảng cân đối kiểu cổ điển trước,
-    // sau đó tinh chỉnh từng ô đơn lẻ cho khớp chính xác số gợi ý mục tiêu.
+    // Remove clues in rotationally symmetric pairs (idx and 80 - idx) first for classic visual balance,
+    // then fine-tune individual cells to hit the exact target clue count.
     const halfIndices = shuffleInPlace(
       Array.from({ length: 41 }, (_, i) => i),
       rng,
@@ -731,8 +731,8 @@ export interface GeneratedSudokuPuzzle {
 }
 
 /**
- * Sinh bảng Sudoku chuẩn có nghiệm duy nhất theo đúng 1 trong 6 độ khó:
- * `easy` (Dễ), `medium` (Trung bình), `hard` (Khó), `expert` (Chuyên gia), `master` (Bậc thầy), `extreme` (Cực khó).
+ * Generate a standard Sudoku puzzle with a unique solution at one of 6 difficulty tiers:
+ * `easy`, `medium`, `hard`, `expert`, `master`, or `extreme`.
  */
 export function generateUniqueSudoku(
   difficulty: SudokuDifficulty,
@@ -762,8 +762,8 @@ export function generateUniqueSudoku(
 
     const carved = carveUniquePuzzleToTargetGivens(solutionCells, targetGivens, useSymmetric, rng);
 
-    // Nếu lần đục lỗ cực khó (22-23 gợi ý) dừng ở 24 gợi ý do ràng buộc nghiệm duy nhất,
-    // ưu tiên bản đạt đúng dải [minGivens, maxGivens].
+    // If an extreme clue-removal pass (22-23 givens) stalls at 24 due to the unique-solution constraint,
+    // prefer an attempt that lands strictly within [minGivens, maxGivens].
     const grade = gradeSudokuLogicComplexity(carved.puzzle);
     const inTargetBand = carved.givens >= meta.minGivens && carved.givens <= meta.maxGivens;
 
@@ -787,7 +787,7 @@ export function generateUniqueSudoku(
       };
     }
 
-    // Với Dễ & Trung bình, dừng ngay khi tìm được bảng đạt chuẩn trong dải gợi ý để tiết kiệm CPU.
+    // For Easy and Medium tiers, return as soon as a valid board hits the target givens range to save CPU.
     if (
       inTargetBand &&
       ((difficulty === 'easy' && grade.solvedBySinglesOnly && grade.openingNakedSingles >= 4) ||
@@ -808,7 +808,7 @@ export function generateUniqueSudoku(
 }
 
 // ============================================================================
-// Tiện ích tương tác Bàn chơi Sudoku (Ghi chú ứng viên, Tẩy, Tô sáng ô liên quan)
+// Sudoku Board Interaction Helpers (Candidate Notes, Eraser, Peer Highlighting)
 // ============================================================================
 
 export function hasCandidateNote(noteMask: number, digit: number): boolean {
@@ -826,8 +826,8 @@ export function toggleCandidateNote(noteMask: number, digit: number): number {
 }
 
 /**
- * Khi người chơi điền ĐÚNG chữ số `digit` vào ô `(row, col)`:
- * xóa toàn bộ ghi chú của chính ô đó VÀ tự động gỡ chữ số `digit` khỏi ghi chú của các ô cùng hàng, cùng cột và cùng khối 3x3.
+ * When the player places the CORRECT `digit` in `(row, col)`:
+ * clear all candidate notes on that cell AND automatically strip `digit` from peer notes in the same row, column, and 3x3 box.
  */
 export function clearPeerCandidateNotes(
   noteMasks: readonly number[],

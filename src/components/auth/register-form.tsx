@@ -15,6 +15,13 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { UserGender } from '@/core/db/schema/enums';
+import {
+  translateApiError,
+  translateFieldDetails,
+  translateValidationMessage,
+  type I18nKey,
+} from '@/lib/i18n';
+import { useI18n } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 import { registerInputSchema } from '@/modules/auth/auth.schemas';
 
@@ -46,10 +53,10 @@ type FieldErrors = Partial<
   >
 >;
 
-const GENDER_OPTIONS: ReadonlyArray<{ readonly value: UserGender; readonly label: string }> = [
-  { value: 'male', label: 'Nam' },
-  { value: 'female', label: 'Nữ' },
-  { value: 'other', label: 'Khác' },
+const GENDER_OPTIONS: ReadonlyArray<{ readonly value: UserGender; readonly labelKey: I18nKey }> = [
+  { value: 'male', labelKey: 'common.gender.male' },
+  { value: 'female', labelKey: 'common.gender.female' },
+  { value: 'other', labelKey: 'common.gender.other' },
 ];
 
 export interface RegisterFormProps {
@@ -59,6 +66,7 @@ export interface RegisterFormProps {
 
 export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) {
   const router = useRouter();
+  const { messages, t, tCount } = useI18n();
 
   const [fullName, setFullName] = React.useState('');
   const [username, setUsername] = React.useState('');
@@ -113,8 +121,6 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
     setBannerMessage('');
     setErrorCode(null);
 
-    // Kiểm tra nhanh phía client bằng cùng Zod schema để phản hồi tức thì;
-    // máy chủ luôn xác thực độc lập hoàn toàn.
     const clientParsed = registerInputSchema.safeParse({
       fullName,
       username,
@@ -131,12 +137,12 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
       for (const issue of clientParsed.error.issues) {
         const key = issue.path[0] as keyof FieldErrors | undefined;
         if (key && !nextErrors[key]) {
-          nextErrors[key] = issue.message;
+          nextErrors[key] = translateValidationMessage(issue.message, messages);
         }
       }
       setFieldErrors(nextErrors);
       setStatus('error');
-      setBannerMessage('Vui lòng kiểm tra lại các thông tin được đánh dấu bên dưới.');
+      setBannerMessage(t('auth.register.clientCheckMarkedFields'));
       return;
     }
 
@@ -164,7 +170,7 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
         const data = (await response.json()) as RegisterSuccessPayload;
         const now = Date.now();
         setStatus('success');
-        setBannerMessage(data.message);
+        setBannerMessage(t('auth.register.successMessage'));
         savePendingVerificationHint({
           email: clientParsed.data.email,
           savedAt: now,
@@ -177,8 +183,6 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
 
       const errorBody = (await response.json().catch(() => ({}))) as ApiErrorPayload;
       const serverCode = errorBody.error?.code;
-      const serverMessage =
-        errorBody.error?.message ?? 'Không thể hoàn tất đăng ký. Vui lòng thử lại.';
 
       if (response.status === 429 || serverCode === 'RATE_LIMITED') {
         const retryHeader = Number(response.headers.get('Retry-After') ?? '60');
@@ -186,31 +190,45 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
           Number.isFinite(retryHeader) && retryHeader > 0 ? Math.ceil(retryHeader) : 60;
         setRetryAfterSeconds(waitSeconds);
         setStatus('rate_limited');
-        setBannerMessage(serverMessage);
+        setBannerMessage(
+          translateApiError(
+            {
+              code: 'RATE_LIMITED',
+              message: errorBody.error?.message,
+              retryAfterSeconds: waitSeconds,
+            },
+            messages,
+          ),
+        );
         setTurnstileResetSignal((prev) => prev + 1);
         return;
       }
 
-      const nextErrors: FieldErrors = {};
-      for (const detail of errorBody.error?.details ?? []) {
-        const key = detail.field as keyof FieldErrors | undefined;
-        if (key && !nextErrors[key]) {
-          nextErrors[key] = detail.message;
-        }
-      }
+      const translatedMessage = translateApiError(
+        {
+          code: serverCode,
+          message: errorBody.error?.message,
+          fallbackKey: 'auth.register.fallbackError',
+        },
+        messages,
+      );
+
+      const nextErrors = translateFieldDetails<keyof FieldErrors>(
+        errorBody.error?.details,
+        messages,
+      );
       if (serverCode === 'CAPTCHA_INVALID' || serverCode === 'CAPTCHA_REQUIRED') {
-        nextErrors.captchaToken = serverMessage;
+        nextErrors.captchaToken = translatedMessage;
       }
 
       setFieldErrors(nextErrors);
       setErrorCode(serverCode ?? null);
       setStatus('error');
-      setBannerMessage(serverMessage);
-      // Token Turnstile chỉ sử dụng 1 lần: reset để người dùng lấy token mới.
+      setBannerMessage(translatedMessage);
       setTurnstileResetSignal((prev) => prev + 1);
     } catch {
       setStatus('error');
-      setBannerMessage('Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng và thử lại.');
+      setBannerMessage(t('auth.common.networkError'));
       setTurnstileResetSignal((prev) => prev + 1);
     }
   }
@@ -223,7 +241,7 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
   return (
     <Card className="w-full shadow-md">
       <CardHeader className="space-y-1 text-center">
-        <CardTitle>Tạo tài khoản Tomato</CardTitle>
+        <CardTitle>{t('auth.register.heading')}</CardTitle>
       </CardHeader>
 
       <CardContent>
@@ -232,7 +250,7 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
             <Alert variant="success">
               <CheckCircle2 aria-hidden="true" />
               <div>
-                <AlertTitle>Đăng ký thành công</AlertTitle>
+                <AlertTitle>{t('auth.register.successTitle')}</AlertTitle>
                 <AlertDescription>{bannerMessage}</AlertDescription>
               </div>
             </Alert>
@@ -242,12 +260,17 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
             <Alert variant="warning">
               <Clock aria-hidden="true" />
               <div>
-                <AlertTitle>Vui lòng chờ một lát</AlertTitle>
+                <AlertTitle>{t('auth.common.rateLimitTitle')}</AlertTitle>
                 <AlertDescription>
                   {bannerMessage}
                   {retryAfterSeconds > 0 ? (
                     <span className="mt-1 block font-medium">
-                      Thời gian chờ còn lại: {retryAfterSeconds} giây.
+                      {tCount(
+                        'auth.common.rateLimitRemainingOne',
+                        'auth.common.rateLimitRemainingOther',
+                        retryAfterSeconds,
+                        { seconds: retryAfterSeconds },
+                      )}
                     </span>
                   ) : null}
                 </AlertDescription>
@@ -261,15 +284,15 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
               <div className="space-y-2">
                 <AlertTitle>
                   {isEmailConflict
-                    ? 'Email đã được đăng ký'
+                    ? t('auth.register.errorTitleEmailConflict')
                     : isUsernameConflict
-                      ? 'ID tài khoản đã được sử dụng'
-                      : 'Không thể đăng ký'}
+                      ? t('auth.register.errorTitleUsernameConflict')
+                      : t('auth.register.errorTitleDefault')}
                 </AlertTitle>
                 <AlertDescription>{bannerMessage}</AlertDescription>
                 {isEmailConflict ? (
                   <Button asChild size="sm" variant="outline" className="bg-background">
-                    <Link href="/login">Đi tới trang Đăng nhập</Link>
+                    <Link href="/login">{t('auth.register.goToLogin')}</Link>
                   </Button>
                 ) : null}
               </div>
@@ -279,13 +302,13 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
 
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="fullName">Họ tên</Label>
+            <Label htmlFor="fullName">{t('auth.register.fullNameLabel')}</Label>
             <Input
               id="fullName"
               name="fullName"
               type="text"
               autoComplete="name"
-              placeholder="Họ tên"
+              placeholder={t('auth.register.fullNamePlaceholder')}
               value={fullName}
               onChange={(event) => {
                 setFullName(event.target.value);
@@ -304,7 +327,7 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="username">ID Tài khoản</Label>
+            <Label htmlFor="username">{t('auth.register.usernameLabel')}</Label>
             <div className="relative">
               <span
                 aria-hidden="true"
@@ -320,7 +343,7 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                placeholder="id_tai_khoan"
+                placeholder={t('auth.register.usernamePlaceholder')}
                 value={username}
                 onChange={(event) => {
                   setUsername(event.target.value);
@@ -341,14 +364,14 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="email">Địa chỉ email</Label>
+            <Label htmlFor="email">{t('auth.common.emailLabel')}</Label>
             <Input
               id="email"
               name="email"
               type="email"
               inputMode="email"
               autoComplete="email"
-              placeholder="ban@example.com"
+              placeholder={t('auth.common.emailPlaceholder')}
               value={email}
               onChange={(event) => {
                 setEmail(event.target.value);
@@ -367,7 +390,7 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="dateOfBirth">Ngày sinh</Label>
+            <Label htmlFor="dateOfBirth">{t('auth.register.dateOfBirthLabel')}</Label>
             <Input
               id="dateOfBirth"
               name="dateOfBirth"
@@ -389,7 +412,7 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
               </p>
             ) : (
               <p id="dateOfBirth-hint" className="text-xs text-muted-foreground">
-                Bạn phải đủ từ 13 tuổi trở lên để sử dụng Tomato.
+                {t('auth.register.dateOfBirthHint')}
               </p>
             )}
           </div>
@@ -398,7 +421,9 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
             className="space-y-1.5"
             aria-describedby={fieldErrors.gender ? 'gender-error' : undefined}
           >
-            <legend className="text-sm font-medium leading-none">Giới tính</legend>
+            <legend className="text-sm font-medium leading-none">
+              {t('auth.register.genderLabel')}
+            </legend>
             <div className="grid grid-cols-3 gap-2">
               {GENDER_OPTIONS.map((option) => {
                 const selected = gender === option.value;
@@ -414,7 +439,7 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
                       isSubmitting ? 'pointer-events-none opacity-50' : null,
                     )}
                   >
-                    <span>{option.label}</span>
+                    <span>{t(option.labelKey)}</span>
                     <input
                       type="radio"
                       name="gender"
@@ -439,12 +464,12 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
           </fieldset>
 
           <div className="space-y-1.5">
-            <Label htmlFor="password">Mật khẩu</Label>
+            <Label htmlFor="password">{t('auth.common.passwordLabel')}</Label>
             <PasswordInput
               id="password"
               name="password"
               autoComplete="new-password"
-              placeholder="Mật khẩu"
+              placeholder={t('auth.common.newPasswordPlaceholder')}
               value={password}
               onChange={(event) => {
                 setPassword(event.target.value);
@@ -452,14 +477,18 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
               }}
               disabled={isSubmitting}
               aria-invalid={Boolean(fieldErrors.password)}
-              aria-describedby={fieldErrors.password ? 'password-error' : undefined}
+              aria-describedby={fieldErrors.password ? 'password-error' : 'password-hint'}
               required
             />
             {fieldErrors.password ? (
               <p id="password-error" role="alert" className="text-xs text-destructive">
                 {fieldErrors.password}
               </p>
-            ) : null}
+            ) : (
+              <p id="password-hint" className="text-xs leading-relaxed text-muted-foreground">
+                {t('auth.common.passwordPolicyHint')}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -480,10 +509,13 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
                 htmlFor="acceptedTerms"
                 className="block cursor-pointer text-sm leading-snug font-normal text-muted-foreground"
               >
-                Tôi đồng ý với{' '}
-                <span className="font-medium text-foreground">Điều khoản sử dụng</span> và{' '}
-                <span className="font-medium text-foreground">Chính sách quyền riêng tư</span> của
-                Tomato.
+                {t('auth.register.termsPrefix')}{' '}
+                <span className="font-medium text-foreground">{t('auth.register.termsOfUse')}</span>{' '}
+                {t('auth.register.termsAnd')}{' '}
+                <span className="font-medium text-foreground">
+                  {t('auth.register.privacyPolicy')}
+                </span>{' '}
+                {t('auth.register.termsSuffix')}
               </Label>
             </div>
             {fieldErrors.acceptedTerms ? (
@@ -516,12 +548,12 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
             {isSubmitting ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                Đang tạo tài khoản...
+                {t('auth.register.submitting')}
               </>
             ) : retryAfterSeconds > 0 ? (
-              `Thử lại sau ${retryAfterSeconds}s`
+              t('auth.common.retryInSeconds', { seconds: retryAfterSeconds })
             ) : (
-              'Đăng ký tài khoản'
+              t('auth.register.submit')
             )}
           </Button>
         </form>
@@ -529,9 +561,9 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
 
       <CardFooter className="flex flex-col gap-2 border-t pt-4 text-center text-sm text-muted-foreground">
         <p>
-          Đã có tài khoản Tomato?{' '}
+          {t('auth.register.alreadyHaveAccount')}{' '}
           <Link href="/login" className="font-medium text-primary hover:underline">
-            Đăng nhập ngay
+            {t('auth.register.loginNow')}
           </Link>
         </p>
       </CardFooter>

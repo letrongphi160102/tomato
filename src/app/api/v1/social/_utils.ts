@@ -18,7 +18,7 @@ import { PresenceDomainError } from '@/modules/presence/presence.errors';
 import { ProfileDomainError } from '@/modules/profile';
 import { SOCIAL_MESSAGES, SocialDomainError } from '@/modules/social';
 
-const MAX_SOCIAL_JSON_BODY_BYTES = 8 * 1024; // 8 KiB là quá đủ cho payload cài đặt riêng tư/tương tác.
+const MAX_SOCIAL_JSON_BODY_BYTES = 8 * 1024; // 8 KiB is more than enough for privacy and social interaction payloads.
 
 export function extractSearchParamsObject(request: Request): Record<string, string> {
   const url = new URL(request.url);

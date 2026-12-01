@@ -119,13 +119,13 @@ describe('M13 Unit Tests — Emoji grapheme validator, E2EE reply/forward, Realt
       expect(normalizeAndValidateSingleEmoji(quick)).toBe(quick);
     }
 
-    // Chấp nhận tổ hợp phức hợp: cờ quốc gia, tông màu da, gia đình ZWJ, keycap.
+    // Accept complex emoji sequences: regional flag, skin tone modifier, ZWJ family, and keycap.
     expect(isValidSingleReactionEmoji('🇻🇳')).toBe(true);
     expect(isValidSingleReactionEmoji('👍🏽')).toBe(true);
     expect(isValidSingleReactionEmoji('👨‍👩‍👧‍👦')).toBe(true);
     expect(isValidSingleReactionEmoji('1️⃣')).toBe(true);
 
-    // Chặn chuỗi rỗng, ASCII chữ/số, HTML/XSS, BiDi override, và nhiều hơn 1 emoji.
+    // Reject empty strings, ASCII alphanumeric text, HTML/XSS, BiDi overrides, and multiple emojis.
     expect(normalizeAndValidateSingleEmoji('')).toBeNull();
     expect(normalizeAndValidateSingleEmoji('   ')).toBeNull();
     expect(normalizeAndValidateSingleEmoji('a')).toBeNull();
@@ -233,7 +233,7 @@ describe('M13 Unit Tests — Emoji grapheme validator, E2EE reply/forward, Realt
       }),
     ).not.toThrow();
 
-    // Chặn rò rỉ khóa nội bộ / plaintext / ciphertext trong sự kiện M13.
+    // Reject internal key, plaintext, or ciphertext leaks in M13 events.
     expect(() =>
       assertRealtimePayloadSafe({
         id: 'internal-uuid',
@@ -306,7 +306,7 @@ describe('M13 Unit Tests — Emoji grapheme validator, E2EE reply/forward, Realt
       'c-unpinned-new',
     ]);
 
-    // Đoạn chat đã tắt thông báo vẫn chưa đọc trên dòng, nhưng KHÔNG cộng vào huy hiệu đỏ toàn cục.
+    // Muted conversations still show unread state on their row, but do NOT increment the global red badge.
     expect(isConversationUnread(pinnedOlder)).toBe(true);
     expect(isConversationUnreadForBadge(pinnedOlder)).toBe(false);
     expect(isConversationUnreadForBadge(pinnedNewer)).toBe(true);

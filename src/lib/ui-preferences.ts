@@ -13,7 +13,7 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = Object.freeze({
   theme: 'light',
 });
 
-// Hỗ trợ đọc cả định dạng gọn `light|dark|system` lẫn cookie cũ `dark.0.1` để không mất lựa chọn hiện tại của trình duyệt.
+// Support reading both the compact `light|dark|system` format and legacy `dark.0.1` cookies to preserve existing browser preferences.
 const UI_PREFS_COOKIE_REGEX = /^(light|dark|system)(?:\.[01]\.[01])?$/;
 
 export function isValidUiThemeMode(value: unknown): value is UiThemeMode {
@@ -21,8 +21,8 @@ export function isValidUiThemeMode(value: unknown): value is UiThemeMode {
 }
 
 /**
- * Giải mã giá trị cookie `tomato_ui_prefs` (`light` | `dark` | `system`).
- * Mọi giá trị rỗng, sai cấu trúc hoặc chứa ký tự lạ đều trả về `DEFAULT_UI_PREFERENCES` (`light`).
+ * Parse the `tomato_ui_prefs` cookie value (`light` | `dark` | `system`).
+ * Empty, malformed, or unexpected values safely fall back to `DEFAULT_UI_PREFERENCES` (`light`).
  */
 export function parseUiPreferencesCookie(rawValue: string | null | undefined): UiPreferences {
   if (typeof rawValue !== 'string' || rawValue.length === 0 || rawValue.length > 32) {
@@ -47,14 +47,14 @@ export function parseUiPreferencesCookie(rawValue: string | null | undefined): U
 }
 
 /**
- * Tuần tự hóa chế độ màu sang chuỗi enum cố định (`light` | `dark` | `system`, không chứa PII).
+ * Serialize color mode into a fixed enum string (`light` | `dark` | `system`, zero PII).
  */
 export function serializeUiPreferencesCookie(prefs: UiPreferences): string {
   return isValidUiThemeMode(prefs.theme) ? prefs.theme : DEFAULT_UI_PREFERENCES.theme;
 }
 
 /**
- * Tạo chuỗi gán `document.cookie` tuân thủ `SameSite=Lax; Path=/` (tự bật `Secure` khi chạy HTTPS).
+ * Build a `document.cookie` assignment string with `SameSite=Lax; Path=/` (automatically appending `Secure` over HTTPS).
  */
 export function buildUiPreferencesSetCookieString(
   prefs: UiPreferences,

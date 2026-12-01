@@ -27,9 +27,9 @@ function isValidIceUrl(value: unknown): value is string {
 }
 
 /**
- * Lọc phòng thủ danh sách `iceServers` trả về từ dịch vụ ngoài theo allowlist chặt chẽ:
- * chỉ giữ `urls` (`stun:`/`stuns:`/`turn:`/`turns:`), `username` và `credential`;
- * loại bỏ hoàn toàn mọi trường thừa như `apiKey`, `secretKey`, `password`, `label`.
+ * Defensively sanitize external `iceServers` entries against a strict allowlist:
+ * retain only `urls` (`stun:`/`stuns:`/`turn:`/`turns:`), `username`, and `credential`;
+ * strip any extraneous fields such as `apiKey`, `secretKey`, `password`, or `label`.
  */
 export function sanitizeIceServers(raw: unknown): IceServerConfigDto[] {
   if (!Array.isArray(raw)) {
@@ -84,8 +84,8 @@ export function sanitizeIceServers(raw: unknown): IceServerConfigDto[] {
 }
 
 /**
- * Xây dựng bộ ICE servers Metered tiêu chuẩn từ cặp `(username, password)` tạm thời
- * phòng trường hợp endpoint tạo ephemeral credential không trả kèm `apiKey` phụ.
+ * Build the standard Metered ICE server list from a temporary `(username, password)` pair
+ * in case the ephemeral credential endpoint does not return a secondary `apiKey`.
  */
 export function buildMeteredFallbackRelayServers(
   username: string,
@@ -157,12 +157,12 @@ interface CachedEphemeralTurnEntry {
 }
 
 /**
- * Adapter cấp phát TURN credential ngắn hạn từ Metered (0đ trọn đời) với 3 tầng ưu tiên:
- * 1. `METERED_DOMAIN` + `METERED_SECRET_KEY`: tạo ephemeral credential ngắn hạn (`TTL <= 900s`) rồi lấy `iceServers`.
- * 2. `METERED_DOMAIN` + `METERED_TURN_API_KEY`: fallback khi chưa có `METERED_SECRET_KEY` hoặc Tầng 1 lỗi.
- * 3. STUN công khai: fallback an toàn khi mất kết nối hoặc môi trường local/CI.
+ * Adapter issuing short-lived Metered TURN credentials (zero-cost tier) with a 3-tier fallback chain:
+ * 1. `METERED_DOMAIN` + `METERED_SECRET_KEY`: mint an ephemeral credential (`TTL <= 900s`) and fetch `iceServers`.
+ * 2. `METERED_DOMAIN` + `METERED_TURN_API_KEY`: fallback when `METERED_SECRET_KEY` is unset or Tier 1 fails.
+ * 3. Public STUN: safe fallback when offline or running in local/CI environments.
  *
- * Tuyệt đối không bao giờ ghi URL chứa `secretKey`/`apiKey` hoặc mật khẩu TURN ra log/Sentry.
+ * Never log or send URLs containing `secretKey`/`apiKey` or TURN passwords to logs/Sentry.
  */
 export class MeteredTurnCredentialProvider implements TurnCredentialProvider {
   public readonly name = 'metered' as const;
@@ -223,7 +223,7 @@ export class MeteredTurnCredentialProvider implements TurnCredentialProvider {
       const body: unknown = await response.json().catch(() => null);
       return { ok: true, status: response.status, body };
     } catch (error) {
-      // Tuyệt đối KHÔNG log `error.message` vì các HTTP client có thể nhúng URL chứa secretKey/apiKey.
+      // Never log `error.message` because HTTP clients may embed request URLs containing secretKey/apiKey.
       logger.warn(
         {
           component: 'webrtc-turn',
@@ -329,7 +329,7 @@ export class MeteredTurnCredentialProvider implements TurnCredentialProvider {
 
       let iceServers: IceServerConfigDto[] = [];
 
-      // Một số phiên bản API có thể trả thẳng `iceServers` hoặc trả `apiKey` tạm thời.
+      // Some API versions return `iceServers` directly while others return a temporary `apiKey`.
       if (Array.isArray(payload.iceServers)) {
         iceServers = sanitizeIceServers(payload.iceServers);
       }

@@ -8,7 +8,7 @@ import {
 import { getSessionService } from '@/modules/auth';
 import { getProfileService } from '@/modules/profile';
 
-// Bắt buộc dùng Node.js Runtime vì xử lý ảnh bằng `sharp` (native libvips) và `file-type`.
+// Requires Node.js runtime for image processing via `sharp` (native libvips) and `file-type`.
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 

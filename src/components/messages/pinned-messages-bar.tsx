@@ -5,12 +5,10 @@ import { createPortal } from 'react-dom';
 import { ChevronRight, KeyRound, Pin, PinOff, X } from 'lucide-react';
 
 import type { CachedPinnedMessagesState } from '@/components/messages/chat-store-context';
-import {
-  getPinnedMessagePreviewText,
-  PINNED_MESSAGE_NEEDS_PIN_LABEL,
-} from '@/components/messages/message-actions';
+import { getPinnedMessagePreviewText } from '@/components/messages/message-actions';
 import { formatConversationShortTimeVi } from '@/components/messages/message-grouping';
 import { Button } from '@/components/ui/button';
+import { useI18n } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 import type { ChatPeerUserDto } from '@/modules/chat';
 
@@ -30,8 +28,8 @@ export interface PinnedMessagesBarProps {
 }
 
 /**
- * Thanh ghim tin nhắn thu gọn ngay dưới header đoạn chat + hộp thoại danh sách tối đa 5 tin nhắn đã ghim.
- * Hỗ trợ mượt mà trạng thái chưa nhập mã PIN (`needs_restore`) và tự giải mã ngay khi mở khóa.
+ * Compact pinned messages bar below the chat header + modal listing up to 5 pinned messages.
+ * Gracefully handles the locked backup PIN state (`needs_restore`) and auto-decrypts once unlocked.
  */
 export function PinnedMessagesBar({
   pinnedState,
@@ -45,6 +43,7 @@ export function PinnedMessagesBar({
   onUnpinMessage,
   onRequestPinRestore,
 }: PinnedMessagesBarProps) {
+  const { locale, messages, t } = useI18n();
   const isClient = React.useSyncExternalStore(
     EMPTY_SUBSCRIBE,
     () => true,
@@ -113,7 +112,7 @@ export function PinnedMessagesBar({
                     compact ? 'text-[11px]' : 'text-xs',
                   )}
                 >
-                  Tin nhắn đã ghim
+                  {t('messages.pinnedBar.title')}
                 </span>
                 <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
                   {items.length}/{maxPinnedMessages}
@@ -126,9 +125,10 @@ export function PinnedMessagesBar({
                 )}
               >
                 {needsPinRestore && latestItem.message.decryptionFailed
-                  ? PINNED_MESSAGE_NEEDS_PIN_LABEL
+                  ? t('messages.previews.pinnedNeedsPin')
                   : getPinnedMessagePreviewText(latestItem.message, {
                       needsPinSync: needsPinRestore,
+                      messages,
                     })}
               </p>
             </div>
@@ -143,16 +143,16 @@ export function PinnedMessagesBar({
               className="h-6 shrink-0 gap-1 rounded-lg px-2 text-[11px]"
             >
               <KeyRound className="size-3" aria-hidden="true" />
-              <span>Nhập mã PIN</span>
+              <span>{t('messages.thread.enterPinButton')}</span>
             </Button>
           ) : (
             <button
               type="button"
               onClick={onOpenList}
-              aria-label="Xem danh sách tin nhắn đã ghim"
+              aria-label={t('messages.pinnedBar.viewListAria')}
               className="inline-flex shrink-0 items-center gap-0.5 rounded-lg px-1.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              {!compact ? <span>Xem tất cả</span> : null}
+              {!compact ? <span>{t('common.actions.seeAll')}</span> : null}
               <ChevronRight className="size-3.5" aria-hidden="true" />
             </button>
           )}
@@ -164,7 +164,7 @@ export function PinnedMessagesBar({
             <div
               role="dialog"
               aria-modal="true"
-              aria-label="Danh sách tin nhắn đã ghim"
+              aria-label={t('messages.pinnedBar.modalAria')}
               onClick={onCloseList}
               className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
             >
@@ -176,14 +176,17 @@ export function PinnedMessagesBar({
                   <div className="flex items-center gap-2">
                     <Pin className="size-4 text-primary" aria-hidden="true" />
                     <h2 className="text-sm font-semibold text-foreground">
-                      Tin nhắn đã ghim ({totalPinnedCount}/{maxPinnedMessages})
+                      {t('messages.pinnedBar.modalTitle', {
+                        count: totalPinnedCount,
+                        max: maxPinnedMessages,
+                      })}
                     </h2>
                   </div>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    aria-label="Đóng danh sách tin nhắn đã ghim"
+                    aria-label={t('messages.pinnedBar.closeModalAria')}
                     onClick={onCloseList}
                     className="size-8 rounded-full text-muted-foreground hover:text-foreground"
                   >
@@ -195,20 +198,20 @@ export function PinnedMessagesBar({
                   {items.length === 0 ? (
                     <div className="py-10 text-center">
                       <p className="text-xs font-medium text-foreground">
-                        Chưa có tin nhắn nào được ghim
+                        {t('messages.pinnedBar.emptyTitle')}
                       </p>
                       <p className="mt-1 text-[11px] text-muted-foreground">
-                        Bạn có thể ghim tối đa {maxPinnedMessages} tin nhắn quan trọng trong cuộc
-                        trò chuyện này.
+                        {t('messages.pinnedBar.emptyDescription', { max: maxPinnedMessages })}
                       </p>
                     </div>
                   ) : (
                     <ul className="space-y-2">
                       {items.map((entry) => {
                         const isMine = entry.message.dto.isOwnMessage;
-                        const senderLabel = isMine ? 'Bạn' : peer.fullName;
+                        const senderLabel = isMine ? t('common.you') : peer.fullName;
                         const preview = getPinnedMessagePreviewText(entry.message, {
                           needsPinSync: needsPinRestore,
+                          messages,
                         });
                         const isUnpinning = unpinningId === entry.message.dto.public_id;
 
@@ -238,7 +241,12 @@ export function PinnedMessagesBar({
                                   {senderLabel}
                                 </span>
                                 <span className="shrink-0 text-[10px] text-muted-foreground">
-                                  {formatConversationShortTimeVi(entry.message.dto.createdAt)}
+                                  {formatConversationShortTimeVi(
+                                    entry.message.dto.createdAt,
+                                    undefined,
+                                    locale,
+                                    messages,
+                                  )}
                                 </span>
                               </div>
                               <p
@@ -262,7 +270,7 @@ export function PinnedMessagesBar({
                               className="h-7 shrink-0 gap-1 rounded-lg px-2 text-[11px] text-muted-foreground hover:text-destructive"
                             >
                               <PinOff className="size-3.5" aria-hidden="true" />
-                              <span>Bỏ ghim</span>
+                              <span>{t('messages.pinnedBar.unpin')}</span>
                             </Button>
                           </li>
                         );
@@ -272,8 +280,7 @@ export function PinnedMessagesBar({
 
                   {hiddenPinnedCount > 0 ? (
                     <p className="mt-3 rounded-xl border border-dashed bg-muted/30 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
-                      Có {hiddenPinnedCount} tin nhắn đã ghim cũ hơn không còn hiển thị ở phía bạn.
-                      Khi danh sách đạt 5/5, bạn có thể chọn gỡ ghim tin cũ để ghim tin mới.
+                      {t('messages.pinnedBar.hiddenNotice', { count: hiddenPinnedCount })}
                     </p>
                   ) : null}
 
@@ -282,7 +289,7 @@ export function PinnedMessagesBar({
                   onRequestPinRestore ? (
                     <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2">
                       <span className="text-[11px] text-foreground">
-                        {PINNED_MESSAGE_NEEDS_PIN_LABEL}
+                        {t('messages.previews.pinnedNeedsPin')}
                       </span>
                       <Button
                         type="button"
@@ -294,7 +301,7 @@ export function PinnedMessagesBar({
                         }}
                         className="h-7 shrink-0 rounded-lg px-2.5 text-[11px]"
                       >
-                        Nhập mã PIN
+                        {t('messages.thread.enterPinButton')}
                       </Button>
                     </div>
                   ) : null}

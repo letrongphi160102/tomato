@@ -6,12 +6,12 @@ import {
 } from '@/core/security';
 import { getAuthService } from '@/modules/auth';
 
-// Bắt buộc dùng Node.js Runtime vì sử dụng @node-rs/argon2 (native binary), pg, ioredis và nodemailer.
+// Requires Node.js runtime for @node-rs/argon2 (native binary), pg, ioredis, and nodemailer.
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  // Endpoint công khai chưa có cookie phiên nên kiểm tra lớp Origin + Sec-Fetch-Site.
+  // Public endpoint without a session cookie: verify Origin + Sec-Fetch-Site layers.
   const csrfBlocked = enforceCsrfAndOrigin(request, { requireDoubleSubmit: false });
   if (csrfBlocked) {
     return csrfBlocked;
@@ -22,8 +22,8 @@ export async function POST(request: Request) {
     const clientContext = extractRequestClientContext(request);
     const result = await getAuthService().register(body, clientContext);
 
-    // Trả 202 Accepted khi tạo mới hoặc cấp lại OTP cho tài khoản `pending_verification`;
-    // email đã thuộc tài khoản tồn tại (`active`/`locked`/`suspended`/`deleted`) ném 409 CONFLICT theo Mục 4.1.
+    // Return 202 Accepted when creating a new account or re-issuing an OTP for `pending_verification`;
+    // emails belonging to an existing account (`active`/`locked`/`suspended`/`deleted`) throw 409 CONFLICT per Section 4.1.
     return createAuthJsonResponse(result, { status: 202 });
   } catch (error) {
     return handleAuthRouteError(error, 'POST /api/v1/auth/register');

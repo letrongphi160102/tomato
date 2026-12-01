@@ -40,7 +40,7 @@ describe('Unit: Session Classification (Online/Offline/History), Scoped Ticket H
       publicId: 'pub-current',
       familyId: 'fam-current',
       deviceInfo: 'Chrome 130 / Windows 10/11',
-      // Thiết bị hiện tại luôn là Online kể cả lastUsedAt > 15 phút trước.
+      // Current device is always marked Online even when lastUsedAt is more than 15 minutes ago.
       lastUsedAt: new Date(now.getTime() - SESSION_ONLINE_THRESHOLD_MS - 60_000),
     });
     const otherOnline = makeSessionRow({
@@ -166,7 +166,7 @@ describe('Unit: Session Classification (Online/Offline/History), Scoped Ticket H
     expect(pinoOutput).not.toContain(syntheticTicket);
     expect(pinoOutput).toContain('[REDACTED]');
 
-    // 2. Audit Log metadata sanitization: xóa hoàn toàn key nhạy cảm và che value chứa cookie ticket.
+    // 2. Audit Log metadata sanitization: strip sensitive keys completely and redact values containing cookie tickets.
     const sanitizedMeta = sanitizeAuditMetadata({
       ticket: syntheticTicket,
       passwordChangeTicket: syntheticTicket,
@@ -281,7 +281,7 @@ describe('Unit: Session Classification (Online/Offline/History), Scoped Ticket H
       ],
     );
 
-    // 2 phiên active cùng máy Windows gom thành 1 nhóm, đính kèm luôn 2 lần đăng nhập trước đó của máy Windows.
+    // Group 2 active sessions from the same Windows device into 1 entry, attaching its 2 prior logins.
     expect(grouped.activeGroups).toHaveLength(1);
     expect(grouped.activeGroups[0]?.hasCurrent).toBe(true);
     expect(grouped.activeGroups[0]?.activityStatus).toBe('online');
@@ -294,7 +294,7 @@ describe('Unit: Session Classification (Online/Offline/History), Scoped Ticket H
       'win-hist-2',
     ]);
 
-    // Lịch sử thiết bị khác gom 2 lần Android cùng IP thành 1 nhóm và giữ riêng Android ở IP lạ (198.51.100.99).
+    // Group 2 Android logins from the same IP into 1 entry in other-device history, keeping Android from the unfamiliar IP (198.51.100.99) separate.
     expect(grouped.historyGroups).toHaveLength(2);
     expect(grouped.historyGroups[0]?.ipAddress).toBe('42.118.76.117');
     expect(grouped.historyGroups[0]?.entries.map((e) => e.public_id)).toEqual([

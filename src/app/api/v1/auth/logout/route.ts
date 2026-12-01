@@ -12,7 +12,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  // Chống Logout CSRF bằng đủ 3 lớp: Origin + Sec-Fetch-Site + Double-Submit X-CSRF-Token.
+  // Prevent Logout CSRF with all 3 layers: Origin + Sec-Fetch-Site + Double-Submit X-CSRF-Token.
   const csrfBlocked = enforceCsrfAndOrigin(request);
   if (csrfBlocked) {
     return csrfBlocked;

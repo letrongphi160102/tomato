@@ -137,7 +137,7 @@ describe('Security M1: CSRF Guard (Origin + Sec-Fetch-Site + Double-Submit Token
       }),
     ).toMatchObject({ valid: false, reason: 'CSRF_TOKEN_MISMATCH' });
 
-    // Token quá ngắn (< 32 ký tự) dù giống nhau cũng phải bị từ chối.
+    // Reject overly short tokens (< 32 chars) even when both values match.
     const weakTokenReq = new Request('https://tomato.example.com/api/v1/auth/logout', {
       method: 'POST',
       headers: {

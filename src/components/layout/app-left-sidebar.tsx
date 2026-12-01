@@ -9,12 +9,14 @@ import { useCall } from '@/components/calls/call-context';
 import { useChatLogoutActions, useChatUnreadCount } from '@/components/messages/chat-store-context';
 import { useRealtimePresence } from '@/components/realtime/realtime-presence-context';
 import { authFetch, clearAccessTokenFreshness } from '@/lib/auth-client';
+import { useI18n } from '@/lib/i18n/locale-context';
 import { disconnectAllRealtimeConnections } from '@/lib/realtime-client';
 import { cn } from '@/lib/utils';
 
 export function AppLeftSidebar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { t, tCount } = useI18n();
   const realtime = useRealtimePresence();
   const unreadConversationsCount = useChatUnreadCount();
   const chatLogoutActions = useChatLogoutActions();
@@ -24,6 +26,14 @@ export function AppLeftSidebar() {
 
   const unreadMessagesCount = Math.max(0, unreadConversationsCount);
   const unreadMessagesBadgeText = unreadMessagesCount > 99 ? '99+' : String(unreadMessagesCount);
+  const messagesAriaLabel =
+    unreadMessagesCount > 0
+      ? tCount(
+          'navigation.sidebar.messagesUnreadOne',
+          'navigation.sidebar.messagesUnreadOther',
+          unreadMessagesCount,
+        )
+      : t('navigation.sidebar.messages');
 
   const isHomeActive = pathname === '/';
   const isMessagesActive = pathname.startsWith('/messages');
@@ -51,9 +61,9 @@ export function AppLeftSidebar() {
 
   return (
     <>
-      {/* Desktop Hover-Expand Sidebar (Zero Layout Shift: giữ khung 72px, mở rộng trượt nổi 232px khi hover với z-30) */}
+      {/* Desktop Hover-Expand Sidebar (Zero Layout Shift: reserves a 72px rail, overlays smoothly to 232px on hover at z-30) */}
       <aside
-        aria-label="Điều hướng chính"
+        aria-label={t('navigation.sidebar.mainAria')}
         onMouseLeave={(event) => {
           if (
             typeof document !== 'undefined' &&
@@ -63,9 +73,9 @@ export function AppLeftSidebar() {
             document.activeElement.blur();
           }
         }}
-        className="group fixed left-0 top-14 z-30 hidden h-[calc(100vh-3.5rem)] w-[72px] flex-col justify-between overflow-hidden border-r bg-background/92 px-3 py-4 backdrop-blur-md transition-[width,box-shadow] duration-200 ease-out hover:w-[232px] hover:shadow-xl md:flex"
+        className="group fixed left-0 top-14 z-30 hidden h-[calc(100vh-3.5rem)] w-[72px] flex-col justify-between overflow-hidden border-r bg-background/95 px-3 py-4 backdrop-blur transition-[width,box-shadow] duration-200 ease-out hover:w-[232px] hover:shadow-xl md:flex"
       >
-        <nav aria-label="Menu điều hướng" className="flex flex-col gap-1.5">
+        <nav aria-label={t('navigation.sidebar.menuAria')} className="flex flex-col gap-1.5">
           <Link
             href="/"
             aria-current={isHomeActive ? 'page' : undefined}
@@ -81,7 +91,7 @@ export function AppLeftSidebar() {
               <Home className="size-5" aria-hidden="true" />
             </span>
             <span className="truncate pr-3 text-sm whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-              Trang chủ
+              {t('navigation.sidebar.home')}
             </span>
           </Link>
 
@@ -89,11 +99,7 @@ export function AppLeftSidebar() {
             href="/messages"
             aria-current={isMessagesActive ? 'page' : undefined}
             onClick={(event) => event.currentTarget.blur()}
-            aria-label={
-              unreadMessagesCount > 0
-                ? `Tin nhắn (${unreadMessagesCount} cuộc trò chuyện chưa đọc)`
-                : 'Tin nhắn'
-            }
+            aria-label={messagesAriaLabel}
             className={cn(
               'flex h-11 items-center rounded-xl transition-colors',
               isMessagesActive
@@ -113,7 +119,7 @@ export function AppLeftSidebar() {
               ) : null}
             </span>
             <span className="truncate pr-3 text-sm whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-              Tin nhắn
+              {t('navigation.sidebar.messages')}
             </span>
           </Link>
 
@@ -132,7 +138,7 @@ export function AppLeftSidebar() {
               <Gamepad2 className="size-5" aria-hidden="true" />
             </span>
             <span className="truncate pr-3 text-sm whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-              Trò chơi
+              {t('navigation.sidebar.games')}
             </span>
           </Link>
 
@@ -151,7 +157,7 @@ export function AppLeftSidebar() {
               <Settings className="size-5" aria-hidden="true" />
             </span>
             <span className="truncate pr-3 text-sm whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-              Cài đặt
+              {t('navigation.sidebar.settings')}
             </span>
           </Link>
         </nav>
@@ -164,7 +170,7 @@ export function AppLeftSidebar() {
               event.currentTarget.blur();
               void handleLogout();
             }}
-            aria-label="Đăng xuất"
+            aria-label={t('navigation.sidebar.logout')}
             className="flex h-11 w-full items-center rounded-xl font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
           >
             <span className="flex size-12 shrink-0 items-center justify-center">
@@ -175,16 +181,16 @@ export function AppLeftSidebar() {
               )}
             </span>
             <span className="truncate pr-3 text-sm whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-              {loggingOut ? 'Đang đăng xuất...' : 'Đăng xuất'}
+              {loggingOut ? t('navigation.sidebar.loggingOut') : t('navigation.sidebar.logout')}
             </span>
           </button>
         </div>
       </aside>
 
-      {/* Mobile Bottom Navigation Bar (Thân thiện cảm ứng cho màn hình < md) */}
+      {/* Mobile Bottom Navigation Bar (touch-friendly on viewports < md) */}
       <nav
-        aria-label="Điều hướng di động"
-        className="fixed inset-x-0 bottom-0 z-30 flex h-14 items-center justify-around border-t bg-background/92 px-2 backdrop-blur-md md:hidden"
+        aria-label={t('navigation.sidebar.mobileAria')}
+        className="fixed inset-x-0 bottom-0 z-30 flex h-14 items-center justify-around border-t bg-background/95 px-2 backdrop-blur md:hidden"
       >
         <Link
           href="/"
@@ -195,17 +201,13 @@ export function AppLeftSidebar() {
           )}
         >
           <Home className="size-5" aria-hidden="true" />
-          <span>Trang chủ</span>
+          <span>{t('navigation.sidebar.home')}</span>
         </Link>
 
         <Link
           href="/messages"
           aria-current={isMessagesActive ? 'page' : undefined}
-          aria-label={
-            unreadMessagesCount > 0
-              ? `Tin nhắn (${unreadMessagesCount} cuộc trò chuyện chưa đọc)`
-              : 'Tin nhắn'
-          }
+          aria-label={messagesAriaLabel}
           className={cn(
             'relative flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium transition-colors',
             isMessagesActive ? 'text-primary' : 'text-muted-foreground hover:text-foreground',
@@ -222,7 +224,7 @@ export function AppLeftSidebar() {
               </span>
             ) : null}
           </span>
-          <span>Tin nhắn</span>
+          <span>{t('navigation.sidebar.messages')}</span>
         </Link>
 
         <Link
@@ -234,7 +236,7 @@ export function AppLeftSidebar() {
           )}
         >
           <Gamepad2 className="size-5" aria-hidden="true" />
-          <span>Trò chơi</span>
+          <span>{t('navigation.sidebar.games')}</span>
         </Link>
 
         <Link
@@ -246,7 +248,7 @@ export function AppLeftSidebar() {
           )}
         >
           <Settings className="size-5" aria-hidden="true" />
-          <span>Cài đặt</span>
+          <span>{t('navigation.sidebar.settings')}</span>
         </Link>
 
         <button
@@ -260,7 +262,7 @@ export function AppLeftSidebar() {
           ) : (
             <LogOut className="size-5" aria-hidden="true" />
           )}
-          <span>Đăng xuất</span>
+          <span>{t('navigation.sidebar.logout')}</span>
         </button>
       </nav>
     </>

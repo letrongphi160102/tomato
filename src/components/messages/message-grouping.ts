@@ -1,10 +1,19 @@
 import type { DecryptedMessageMediaPayload, DecryptedMessageReplyPayload } from '@/lib/e2ee/types';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
+import {
+  formatLocalizedConversationShortTime,
+  formatLocalizedExactMessageTooltipTime,
+  formatLocalizedMessageMenuTimestamp,
+  formatLocalizedMessageTimeDivider,
+} from '@/lib/i18n/formatters';
+import { viMessages } from '@/lib/i18n/messages/vi';
+import type { I18nMessages } from '@/lib/i18n/types';
 import type { ChatMessageDto, ConversationSummaryDto } from '@/modules/chat';
 
-/** Các tin nhắn liên tiếp của cùng 1 người gửi cách nhau dưới 3 phút được gom vào cùng 1 cụm. */
+/** Consecutive messages from the same sender less than 3 minutes apart are grouped into a single cluster. */
 export const MESSAGE_CLUSTER_WINDOW_MS = 3 * 60 * 1000;
 
-/** Chèn dòng thời gian ngăn cách ở giữa (Time Divider) khi 2 tin nhắn cách nhau từ 15 phút trở lên. */
+/** Insert a centered time divider when two messages are 15 minutes or more apart. */
 export const MESSAGE_TIME_DIVIDER_GAP_MS = 15 * 60 * 1000;
 
 export type MessageBubbleClusterPosition = 'single' | 'first' | 'middle' | 'last';
@@ -38,17 +47,11 @@ function isSameLocalCalendarDay(dateA: Date, dateB: Date): boolean {
   );
 }
 
-function formatHHmm(date: Date): string {
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `${hours}:${minutes}`;
-}
-
 /**
- * Kiểm tra có cần chèn mốc thời gian ngăn cách (Time Divider) trước tin nhắn hiện tại hay không:
- * - Luôn chèn ở tin nhắn đầu tiên của danh sách đang hiển thị.
- * - Chèn khi qua ngày dương lịch mới.
- * - Chèn khi 2 tin nhắn cách nhau từ 15 phút trở lên.
+ * Determines whether to insert a time divider before the current message:
+ * - Always insert before the first rendered message.
+ * - Insert when crossing into a new calendar day.
+ * - Insert when two messages are at least 15 minutes apart.
  */
 export function shouldInsertTimeDivider(
   previousCreatedAtIso: string | null,
@@ -71,90 +74,48 @@ export function shouldInsertTimeDivider(
 }
 
 /**
- * Định dạng nhãn mốc thời gian ngăn cách ở giữa khung chat (chuẩn Messenger / Instagram):
- * - Cùng ngày hôm nay: "23:45"
- * - Hôm qua: "Hôm qua 14:20"
- * - Cùng năm: "20 thg 11, 09:15"
- * - Khác năm: "20 thg 11, 2025, 09:15"
+ * Formats the centered chat time divider label (Messenger / Instagram style, localized):
+ * - Today: `"HH:mm"` (e.g. `"23:45"`)
+ * - Yesterday: localized "Yesterday" prefix + `"HH:mm"`
+ * - Same year: day + short month + `"HH:mm"`
+ * - Different year: day + short month + year + `"HH:mm"`
  */
-export function formatMessageTimeDividerVi(isoTimestamp: string, now: Date = new Date()): string {
-  const parsedMs = Date.parse(isoTimestamp);
-  if (Number.isNaN(parsedMs)) {
-    return '';
-  }
-  const date = new Date(parsedMs);
-  const timePart = formatHHmm(date);
-
-  if (isSameLocalCalendarDay(date, now)) {
-    return timePart;
-  }
-
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  if (isSameLocalCalendarDay(date, yesterday)) {
-    return `Hôm qua ${timePart}`;
-  }
-
-  const day = date.getDate();
-  const month = date.getMonth() + 1;
-
-  if (date.getFullYear() === now.getFullYear()) {
-    return `${day} thg ${month}, ${timePart}`;
-  }
-
-  return `${day} thg ${month}, ${date.getFullYear()}, ${timePart}`;
+export function formatMessageTimeDividerVi(
+  isoTimestamp: string,
+  now: Date = new Date(),
+  locale: Locale = DEFAULT_LOCALE,
+  messages: I18nMessages = viMessages,
+): string {
+  return formatLocalizedMessageTimeDivider(isoTimestamp, locale, messages, now);
 }
 
 /**
- * Định dạng thời gian chi tiết hiển thị trong Radix Tooltip khi hover/focus lên bong bóng tin nhắn:
- * Ví dụ: "23:54 • 24 thg 11, 2026"
+ * Formats the detailed timestamp shown in the Radix Tooltip on message bubble hover/focus.
  */
-export function formatExactMessageTooltipTimeVi(isoTimestamp: string): string {
-  const parsedMs = Date.parse(isoTimestamp);
-  if (Number.isNaN(parsedMs)) {
-    return '';
-  }
-  const date = new Date(parsedMs);
-  const timePart = formatHHmm(date);
-  const day = date.getDate();
-  const month = date.getMonth() + 1;
-  const year = date.getFullYear();
-  return `${timePart} • ${day} thg ${month}, ${year}`;
+export function formatExactMessageTooltipTimeVi(
+  isoTimestamp: string,
+  locale: Locale = DEFAULT_LOCALE,
+  messages: I18nMessages = viMessages,
+): string {
+  return formatLocalizedExactMessageTooltipTime(isoTimestamp, locale, messages);
 }
 
 /**
- * Định dạng thời gian ngắn gọn cho danh sách hội thoại bên trái `/messages`.
+ * Formats a compact relative/short timestamp for the left conversation list in `/messages`.
  */
 export function formatConversationShortTimeVi(
   isoTimestamp: string | null,
   nowMs: number = Date.now(),
+  locale: Locale = DEFAULT_LOCALE,
+  messages: I18nMessages = viMessages,
 ): string {
-  if (!isoTimestamp) {
-    return '';
-  }
-  const parsed = Date.parse(isoTimestamp);
-  if (Number.isNaN(parsed)) {
-    return '';
-  }
-  const diffSec = Math.max(0, Math.floor((nowMs - parsed) / 1000));
-  if (diffSec < 60) {
-    return 'Vừa xong';
-  }
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) {
-    return `${diffMin} phút`;
-  }
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) {
-    return `${diffHours} giờ`;
-  }
-  const date = new Date(parsed);
-  return `${date.getDate()} thg ${date.getMonth() + 1}`;
+  return formatLocalizedConversationShortTime(isoTimestamp, locale, messages, nowMs);
 }
 
 /**
- * Kiểm tra một cuộc hội thoại có đang chứa tin nhắn chưa đọc từ đối phương hay không.
- * Luôn xét mốc `GREATEST(lastReadSeq, clearedBeforeSeq)` để xóa đoạn chat có tin chưa đọc
- * vẫn xóa sạch trạng thái chưa đọc mà không cần tăng giả `lastReadSeq`.
+ * Checks whether a conversation has unread messages from the peer.
+ * Evaluates against `GREATEST(lastReadSeq, clearedBeforeSeq)` so clearing a conversation
+ * with unread messages clears its unread state without artificially advancing `lastReadSeq`.
  */
 export function isConversationUnread(conv: ConversationSummaryDto): boolean {
   const effectiveReadFloor = Math.max(conv.myState.lastReadSeq, conv.myState.clearedBeforeSeq ?? 0);
@@ -174,21 +135,17 @@ export function isConversationUnread(conv: ConversationSummaryDto): boolean {
 }
 
 /**
- * Định dạng thời gian hiển thị đầu menu thao tác tin nhắn (`⋮`), ví dụ "23:28 T6".
+ * Formats the timestamp header at the top of the message action menu (`...`), e.g. time + short weekday.
  */
-export function formatMessageMenuTimestampVi(isoTimestamp: string): string {
-  const parsedMs = Date.parse(isoTimestamp);
-  if (Number.isNaN(parsedMs)) {
-    return '';
-  }
-  const date = new Date(parsedMs);
-  const timePart = formatHHmm(date);
-  const dayNames = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'] as const;
-  return `${timePart} ${dayNames[date.getDay()] ?? ''}`.trim();
+export function formatMessageMenuTimestampVi(
+  isoTimestamp: string,
+  messages: I18nMessages = viMessages,
+): string {
+  return formatLocalizedMessageMenuTimestamp(isoTimestamp, messages);
 }
 
 /**
- * Kiểm tra cuộc trò chuyện chưa đọc để cộng vào huy hiệu đỏ toàn cục (loại trừ cuộc trò chuyện đã tắt thông báo).
+ * Checks whether a conversation counts toward the global unread badge (excludes muted conversations).
  */
 export function isConversationUnreadForBadge(conv: ConversationSummaryDto): boolean {
   if (conv.myState.isMuted) {
@@ -198,9 +155,9 @@ export function isConversationUnreadForBadge(conv: ConversationSummaryDto): bool
 }
 
 /**
- * Sắp xếp danh sách hội thoại hộp thư Chính:
- * - Các đoạn chat đã ghim luôn nổi lên trên cùng, sắp xếp theo `pinnedAt` mới nhất trước.
- * - Các đoạn chat chưa ghim xếp theo thời điểm hoạt động gần nhất (`lastMessageAt ?? createdAt`) giảm dần.
+ * Sorts conversations in the Primary inbox:
+ * - Pinned conversations always float to the top, ordered by `pinnedAt` descending.
+ * - Unpinned conversations are ordered by most recent activity (`lastMessageAt ?? createdAt`) descending.
  */
 export function sortPrimaryConversationsWithPins(
   items: readonly ConversationSummaryDto[],
@@ -250,16 +207,18 @@ function canClusterTogether(
 }
 
 /**
- * Tính toán danh sách hiển thị tin nhắn chuẩn Messenger / Instagram:
- * - Chèn `timeDividerLabel` ở đầu cuộc trò chuyện, khi qua ngày mới hoặc cách nhau >= 15 phút.
- * - Gom nhóm các tin nhắn liên tiếp cùng người gửi cách nhau < 3 phút (`single` | `first` | `middle` | `last`).
- * - Chỉ hiển thị avatar nhỏ của đối phương ở tin cuối cùng của mỗi cụm (`single` hoặc `last`).
- * - Xác định duy nhất 1 tin nhắn mới nhất của mình đã được đối phương xem (`seq <= peerLastReadSeq`) để gắn nhãn "Đã xem".
+ * Computes the Messenger / Instagram-style message display items:
+ * - Inserts `timeDividerLabel` at the start of the thread, across calendar days, or after >= 15-minute gaps.
+ * - Clusters consecutive messages from the same sender within 3 minutes (`single` | `first` | `middle` | `last`).
+ * - Renders the peer's mini avatar only on the last message of each cluster (`single` or `last`).
+ * - Identifies the single latest outgoing message seen by the peer (`seq <= peerLastReadSeq`) for the "Seen" indicator.
  */
 export function buildClusteredMessageEntries<TItem extends GroupableMessageItem>(
   items: readonly TItem[],
   peerLastReadSeq: number | null,
   now: Date = new Date(),
+  locale: Locale = DEFAULT_LOCALE,
+  messages: I18nMessages = viMessages,
 ): ClusteredMessageEntry<TItem>[] {
   if (items.length === 0) {
     return [];
@@ -268,13 +227,13 @@ export function buildClusteredMessageEntries<TItem extends GroupableMessageItem>
   const dividers: (string | null)[] = items.map((item, idx) => {
     const prevIso = idx > 0 ? (items[idx - 1]?.dto.createdAt ?? null) : null;
     if (shouldInsertTimeDivider(prevIso, item.dto.createdAt)) {
-      return formatMessageTimeDividerVi(item.dto.createdAt, now);
+      return formatMessageTimeDividerVi(item.dto.createdAt, now, locale, messages);
     }
     return null;
   });
 
-  // Chỉ gắn nhãn "Đã xem" hoặc "Đã gửi" cho tin nhắn mới nhất của cả cuộc trò chuyện
-  // khi tin nhắn đó do chính mình gửi (đã gửi thành công, chưa bị thu hồi, và chưa có tin trả lời nào của đối phương phía sau).
+  // Attach a "Seen" or "Sent" delivery indicator only to the latest message in the thread
+  // when sent by the current user (delivered, not unsent, and with no subsequent peer reply).
   let lastReadOwnClientMsgId: string | null = null;
   let latestOwnSentUnreadClientMsgId: string | null = null;
 

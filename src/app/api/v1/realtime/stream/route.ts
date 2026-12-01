@@ -117,7 +117,7 @@ export async function GET(request: Request) {
           try {
             controller.close();
           } catch {
-            // Stream có thể đã được đóng bởi runtime.
+            // The stream may already have been closed by the runtime.
           }
         };
 

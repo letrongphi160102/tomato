@@ -3,20 +3,20 @@ import 'server-only';
 import '@/core/validation/zod-config';
 import { z } from 'zod';
 
-/** Thời hạn đổ chuông tối đa trước khi tự chuyển `missed` (45 giây). */
+/** Maximum ringing duration before automatically transitioning to `missed` (45 seconds). */
 export const CALL_RING_TIMEOUT_MS = 45_000;
-/** Ngưỡng dung sai tối thiểu khi phía callee gửi yêu cầu `timeout` (43 giây). */
+/** Minimum elapsed grace threshold when the callee submits a `timeout` action (43 seconds). */
 export const CALL_CALLEE_TIMEOUT_MIN_ELAPSED_MS = 43_000;
-/** Thời hạn mất tín hiệu duy trì kết nối (`heartbeat`) cho phiên `connected` trước khi auto-sweep (2 phút). */
+/** Keepalive (`heartbeat`) timeout for `connected` sessions before auto-sweep (2 minutes). */
 export const CALL_HEARTBEAT_STALE_MS = 120_000;
-/** Thời gian chờ chống spam gọi lại ngay sau khi bị từ chối (30 giây). */
+/** Anti-spam redial cooldown after a call is declined (30 seconds). */
 export const CALL_DECLINE_COOLDOWN_SECONDS = 30;
-/** Giới hạn tối đa kích thước SDP (32 KB — tương thích SDP đa codec Chrome/Safari mới). */
+/** Maximum SDP payload size (32 KB -- accommodates modern multi-codec Chrome/Safari SDPs). */
 export const MAX_CALL_SDP_LENGTH = 32_768;
-/** Giới hạn tối đa kích thước một gói ICE candidate (2 KB). */
+/** Maximum payload size for a single ICE candidate (2 KB). */
 export const MAX_CALL_ICE_CANDIDATE_LENGTH = 2_048;
 
-// Chỉ chấp nhận UUIDv4 cho `public_id`, từ chối UUIDv7 nội bộ.
+// Accept only UUIDv4 for `public_id`; reject internal UUIDv7 identifiers.
 const PUBLIC_UUID_V4_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 

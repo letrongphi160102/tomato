@@ -5,13 +5,13 @@ import { AuthDomainError } from '@/modules/auth/auth.errors';
 import { AUTH_MESSAGES } from '@/modules/auth/auth.messages';
 
 /**
- * Danh tính đã xác thực ở tầng server (chứa khóa chính nội bộ UUIDv7).
- * Tuyệt đối KHÔNG trả trực tiếp đối tượng này ra HTTP response.
+ * Server-verified authenticated principal (contains internal UUIDv7 primary keys).
+ * NEVER serialize or return this object directly in an HTTP response.
  */
 export interface AuthenticatedPrincipal {
   readonly user: UserRow;
   readonly session: SessionRow;
-  /** Mốc hết hạn của Access Token JWT hiện tại (Unix ms) để client chủ động làm mới trước khi hết hạn. */
+  /** Expiration timestamp of the current Access Token JWT (Unix ms) for proactive client refresh. */
   readonly accessTokenExpiresAtMs?: number;
 }
 
@@ -29,8 +29,8 @@ function isActivePrincipal(
 }
 
 /**
- * Nguyên tắc Deny by default (Mục 6.5):
- * Chỉ cho phép xem hoặc thao tác tập phiên của đúng chủ sở hữu tài khoản đang hoạt động.
+ * Deny-by-default policy (Section 6.5):
+ * Only allow viewing or managing sessions belonging to the active account owner.
  */
 export function canAccessUserSessions(
   principal: AuthenticatedPrincipal | null | undefined,
@@ -43,8 +43,8 @@ export function canAccessUserSessions(
 }
 
 /**
- * Nguyên tắc Deny by default chống IDOR / BOLA:
- * Chỉ cho phép thu hồi phiên khi phiên tồn tại và `targetSession.userId === principal.user.id`.
+ * Deny-by-default anti-IDOR / BOLA policy:
+ * Only allow session revocation when the session exists and `targetSession.userId === principal.user.id`.
  */
 export function canRevokeSession(
   principal: AuthenticatedPrincipal | null | undefined,
@@ -57,9 +57,9 @@ export function canRevokeSession(
 }
 
 /**
- * Kiểm tra quyền sở hữu phiên trước khi thu hồi 1 thiết bị cụ thể.
- * Nếu phiên không tồn tại HOẶC thuộc về người dùng khác, luôn trả cùng mã `404 Not Found`
- * để ngăn kẻ tấn công dò sự tồn tại phiên của người khác (IDOR / BOLA).
+ * Verify session ownership before revoking a specific device session.
+ * Returns a uniform `404 Not Found` whether the session does not exist OR belongs to another user
+ * to prevent cross-account session enumeration (IDOR / BOLA).
  */
 export function assertCanRevokeSession(
   principal: AuthenticatedPrincipal | null | undefined,
@@ -101,8 +101,8 @@ export function assertCanRevokeUserSessions(
 }
 
 /**
- * Nguyên tắc Deny by default: chỉ cho phép chính chủ tài khoản `active` có phiên hợp lệ
- * yêu cầu OTP và thực hiện đổi mật khẩu cho chính tài khoản của mình.
+ * Deny-by-default policy: only allow an `active` account owner with a valid session
+ * to request an OTP and change their own password.
  */
 export function canChangeOwnPassword(
   principal: AuthenticatedPrincipal | null | undefined,

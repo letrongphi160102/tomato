@@ -53,6 +53,8 @@ import { ConfirmDialog } from '@/components/social/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { authFetch } from '@/lib/auth-client';
+import { formatLocalizedPresenceStatus } from '@/lib/i18n/formatters';
+import { useI18n } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 import type { ConversationSummaryDto } from '@/modules/chat';
 
@@ -91,6 +93,12 @@ export interface MessagesViewProps {
 }
 
 export function MessagesView({ currentUserPublicId, currentUserHandle }: MessagesViewProps) {
+  const { locale, messages: i18nMessages, t, tCount } = useI18n();
+  const i18nMessagesRef = React.useRef(i18nMessages);
+  React.useEffect(() => {
+    i18nMessagesRef.current = i18nMessages;
+  }, [i18nMessages]);
+
   const router = useRouter();
   const searchParams = useSearchParams();
   const realtime = useRealtimePresence();
@@ -201,7 +209,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
   const setActiveTab = chatStore?.setActiveTab;
   const setMessagesViewportActive = chatStore?.setMessagesViewportActive;
 
-  // Đánh dấu khung chat `/messages` đang thực sự mở trên màn hình; tự động hủy ngay khi rời sang Trang chủ `/` hoặc route khác.
+  // Mark the `/messages` view as actively mounted; cleared immediately upon navigating to `/` or another route.
   React.useEffect(() => {
     if (!setMessagesViewportActive) {
       return;
@@ -212,7 +220,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
     };
   }, [setMessagesViewportActive]);
 
-  // Khởi tạo trạng thái khóa E2EE cá nhân (Singleton — chỉ chạy nếu chưa có trong RAM).
+  // Initialize personal E2EE key state (singleton - runs only if not already loaded in RAM).
   React.useEffect(() => {
     if (!refreshOwnE2eeStatus) {
       return;
@@ -220,7 +228,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
     void refreshOwnE2eeStatus();
   }, [refreshOwnE2eeStatus]);
 
-  // Đồng bộ tab từ URL query param `?tab=pending` nếu có.
+  // Sync active inbox tab from the `?tab=pending` URL query parameter if present.
   React.useEffect(() => {
     if (!setActiveTab) {
       return;
@@ -230,8 +238,8 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
     }
   }, [activeTab, setActiveTab, tabQueryParam]);
 
-  // Tải danh sách hội thoại: nếu đã có sẵn trong RAM cache thì chạy đồng bộ ngầm (background: true),
-  // hiển thị danh sách ngay lập tức mà không nháy "Đang tải hộp thư...".
+  // Load conversation list: if already warm in RAM cache, refresh in the background (`background: true`)
+  // and render immediately without flashing the inbox loading state.
   React.useEffect(() => {
     if (!loadConversations) {
       return;
@@ -239,7 +247,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
     void loadConversations(activeTab, { background: hasLoadedCurrentTab });
   }, [activeTab, hasLoadedCurrentTab, loadConversations]);
 
-  // Xử lý query `?conversation=<convPublicId>` từ thông báo.
+  // Handle `?conversation=<convPublicId>` deep link from notifications.
   React.useEffect(() => {
     if (
       !targetConversationParam ||
@@ -255,7 +263,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
     }
   }, [conversations, openConversationThread, targetConversationParam]);
 
-  // Xử lý query `?to=<userPublicId>` từ nút "Nhắn tin" trên trang cá nhân `/u/[handle]`.
+  // Handle `?to=<userPublicId>` deep link from the "Message" button on `/u/[handle]`.
   React.useEffect(() => {
     if (
       !targetToPublicIdParam ||
@@ -271,23 +279,27 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
         router.replace('/messages', { scroll: false });
       })
       .catch((err) => {
-        setChatError(err instanceof Error ? err.message : 'Không thể mở cuộc trò chuyện.');
+        setChatError(
+          err instanceof Error
+            ? err.message
+            : i18nMessagesRef.current.messages.errors.openConversation,
+        );
       });
   }, [currentUserPublicId, openOrCreateDirectConversation, router, targetToPublicIdParam]);
 
-  // Khi đang có `selectedConversation` từ RAM cache, đảm bảo luồng tin nhắn của hội thoại đó đã được mở/đồng bộ ngầm.
+  // When `selectedConversation` is restored from RAM cache, ensure its message stream is opened and synced in the background.
   const selectedConvPublicId = selectedConversation?.public_id ?? null;
   React.useEffect(() => {
     if (!selectedConversation || !openConversationThread) {
       return;
     }
     void openConversationThread(selectedConversation);
-    // Chỉ kích hoạt khi đổi ID cuộc hội thoại đang chọn.
+    // Trigger only when the selected conversation ID changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedConvPublicId, openConversationThread]);
 
-  // Suy dẫn trực tiếp tin nhắn đang chỉnh sửa: tự động đóng `MessageEditBanner` ngay lập tức (0 cascading render)
-  // khi đổi đoạn chat hoặc khi tin bị thu hồi / xóa 1 phía từ tab khác / đạt giới hạn sửa.
+  // Derive the active editing message directly so `MessageEditBanner` closes immediately (zero cascading renders)
+  // when switching threads or when the message is unsent, deleted for self in another tab, or hits the edit limit.
   const editingMessage = React.useMemo<DecryptedMessageViewItem | null>(() => {
     if (!editingTarget || !selectedConversation) {
       return null;
@@ -350,8 +362,8 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
     }, 3000);
   }, []);
 
-  // Nhịp cập nhật đồng hồ nhẹ (10 giây/lần) CHỈ khi đang có tin nhắn của mình nằm trong cửa sổ 5 phút
-  // để tự động ẩn 2 nút "Chỉnh sửa" và "Thu hồi" đúng thời điểm.
+  // Lightweight clock tick (every 10s) ONLY while an outgoing message is within the 5-minute window
+  // so the "Edit" and "Unsend" actions hide right on time.
   const hasOwnRecentMessage = React.useMemo(
     () => messages.some((m) => canRecallMessage(m, nowMs)),
     [messages, nowMs],
@@ -386,7 +398,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
     };
   }, [hasOwnRecentMessage]);
 
-  // Giữ nguyên vị trí cuộn (Scroll Anchoring) khi nạp tin nhắn cũ lên đầu + Cuộn thông minh khi mở/mở lại đoạn chat hoặc có tin mới.
+  // Preserve scroll position (scroll anchoring) when prepending older messages + smart auto-scroll on thread open/reopen or new messages.
   React.useLayoutEffect(() => {
     const container = messagesContainerRef.current;
     const convId = selectedConversation?.public_id ?? null;
@@ -406,7 +418,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
 
     const anchor = scrollAnchorRef.current;
 
-    // 1. Scroll Anchoring khi chèn thêm trang tin nhắn cũ hơn (`beforeSeq`) lên đầu danh sách.
+    // 1. Scroll anchoring when prepending an older page of messages (`beforeSeq`).
     if (anchor && anchor.convId === convId && messages.length > anchor.prevCount) {
       const heightDiff = container.scrollHeight - anchor.prevScrollHeight;
       container.scrollTop = anchor.prevScrollTop + heightDiff;
@@ -510,16 +522,16 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
         emoji,
       });
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : 'Không thể thả cảm xúc lúc này.');
+      setChatError(error instanceof Error ? error.message : t('messages.errors.reactMessage'));
     }
   }
 
   async function handleCopyMessage(item: DecryptedMessageViewItem) {
     try {
       await navigator.clipboard.writeText(item.plaintext);
-      showTransientNotice('Đã sao chép tin nhắn');
+      showTransientNotice(t('messages.toasts.copiedMessage'));
     } catch {
-      setChatError('Trình duyệt không cho phép sao chép vào bộ nhớ tạm.');
+      setChatError(t('messages.toasts.clipboardDenied'));
     }
   }
 
@@ -534,7 +546,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
           conversationPublicId: selectedConversation.public_id,
           messagePublicId: item.dto.public_id,
         });
-        showTransientNotice('Đã gỡ ghim tin nhắn');
+        showTransientNotice(t('messages.toasts.unpinnedMessage'));
         return;
       }
 
@@ -543,7 +555,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
         messagePublicId: item.dto.public_id,
       });
       if (outcome.ok) {
-        showTransientNotice('Đã ghim tin nhắn');
+        showTransientNotice(t('messages.toasts.pinnedMessage'));
         return;
       }
 
@@ -562,7 +574,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
         setPinnedListOpen(true);
       }
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : 'Không thể cập nhật ghim tin nhắn.');
+      setChatError(error instanceof Error ? error.message : t('messages.errors.pinMessage'));
     }
   }
 
@@ -580,7 +592,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
       });
       if (outcome.ok) {
         setConfirmReplaceHiddenPinTarget(null);
-        showTransientNotice('Đã gỡ ghim tin cũ và ghim tin nhắn mới');
+        showTransientNotice(t('messages.toasts.replacedHiddenPin'));
       } else {
         setDialogError(outcome.message);
       }
@@ -600,11 +612,13 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
         conversationPublicId: conv.public_id,
         pinned: nextPinned,
       });
-      showTransientNotice(nextPinned ? 'Đã ghim đoạn chat' : 'Đã bỏ ghim đoạn chat');
-    } catch (error) {
-      setChatError(
-        error instanceof Error ? error.message : 'Không thể cập nhật ghim đoạn chat lúc này.',
+      showTransientNotice(
+        nextPinned
+          ? t('messages.toasts.pinnedConversation')
+          : t('messages.toasts.unpinnedConversation'),
       );
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : t('messages.errors.pinConversation'));
     }
   }
 
@@ -619,11 +633,13 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
         conversationPublicId: conv.public_id,
         muted: nextMuted,
       });
-      showTransientNotice(nextMuted ? 'Đã tắt thông báo đoạn chat' : 'Đã bật thông báo đoạn chat');
-    } catch (error) {
-      setChatError(
-        error instanceof Error ? error.message : 'Không thể cập nhật thông báo đoạn chat lúc này.',
+      showTransientNotice(
+        nextMuted
+          ? t('messages.toasts.mutedConversation')
+          : t('messages.toasts.unmutedConversation'),
       );
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : t('messages.errors.muteConversation'));
     }
   }
 
@@ -681,9 +697,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
       setConfirmRecallTarget(null);
       setTapSelectedMsg(null);
     } catch (error) {
-      setDialogError(
-        error instanceof Error ? error.message : 'Không thể thu hồi tin nhắn lúc này.',
-      );
+      setDialogError(error instanceof Error ? error.message : t('messages.errors.recallMessage'));
     } finally {
       setActionBusy(false);
     }
@@ -704,7 +718,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
         messagePublicId: item.dto.public_id,
       });
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : 'Không thể xóa tin nhắn lúc này.');
+      setChatError(error instanceof Error ? error.message : t('messages.errors.deleteMessage'));
     }
   }
 
@@ -723,7 +737,9 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
         setEditingTarget(null);
       }
     } catch (error) {
-      setDialogError(error instanceof Error ? error.message : 'Không thể xóa đoạn chat lúc này.');
+      setDialogError(
+        error instanceof Error ? error.message : t('messages.errors.deleteConversation'),
+      );
     } finally {
       setActionBusy(false);
     }
@@ -758,9 +774,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
         setEditingTarget(null);
         return true;
       } catch (error) {
-        setChatError(
-          error instanceof Error ? error.message : 'Không thể chỉnh sửa tin nhắn lúc này.',
-        );
+        setChatError(error instanceof Error ? error.message : t('messages.errors.editMessage'));
         return false;
       } finally {
         setEditSaving(false);
@@ -768,21 +782,23 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
     }
 
     if (!selectedConversation.canSendMoreMessages) {
-      setChatError(
-        'Bạn chỉ có thể gửi tối đa 3 tin nhắn trước khi người nhận chấp nhận cuộc trò chuyện.',
-      );
+      setChatError(t('errors.api.CHAT_PENDING_LIMIT_REACHED'));
       return false;
     }
 
     if (peerKeyBundle && peerKeyBundle.devices.length === 0) {
       setChatError(
-        `@${selectedConversation.peer.handle} chưa kích hoạt hộp thư trên thiết bị nào. Bạn có thể nhắn tin khi họ trực tuyến.`,
+        t('messages.thread.recipientNotReadyOnlineError', {
+          handle: selectedConversation.peer.handle,
+        }),
       );
       return false;
     }
 
     setChatError(null);
-    const replyPayload = replyingMessage ? buildReplyPayloadFromMessage(replyingMessage) : null;
+    const replyPayload = replyingMessage
+      ? buildReplyPayloadFromMessage(replyingMessage, i18nMessages)
+      : null;
     setReplyingTarget(null);
     scrollTrackerRef.current.isNearBottom = true;
 
@@ -794,7 +810,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
       });
       return true;
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : 'Không thể gửi tin nhắn lúc này.');
+      setChatError(error instanceof Error ? error.message : t('messages.errors.sendMessage'));
       return true;
     }
   }
@@ -811,7 +827,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
         retryClientMsgId: clientMsgId,
       });
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : 'Không thể gửi tin nhắn lúc này.');
+      setChatError(error instanceof Error ? error.message : t('messages.errors.sendMessage'));
     }
   }
 
@@ -824,7 +840,9 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
     try {
       await chatStore.acceptSelectedPendingConversation(selectedConversation.public_id);
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : 'Không thể thực hiện thao tác.');
+      setChatError(
+        error instanceof Error ? error.message : t('messages.errors.acceptConversation'),
+      );
     } finally {
       setActionBusy(false);
     }
@@ -839,7 +857,9 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
     try {
       await chatStore.declineSelectedPendingConversation(selectedConversation.public_id);
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : 'Không thể xóa cuộc trò chuyện.');
+      setChatError(
+        error instanceof Error ? error.message : t('messages.errors.declineConversation'),
+      );
     } finally {
       setActionBusy(false);
     }
@@ -899,8 +919,15 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
   const hiddenUndecryptedCount = messages.length - visibleMessages.length;
 
   const clusteredMessages = React.useMemo(
-    () => buildClusteredMessageEntries(visibleMessages, effectivePeerLastReadSeq),
-    [effectivePeerLastReadSeq, visibleMessages],
+    () =>
+      buildClusteredMessageEntries(
+        visibleMessages,
+        effectivePeerLastReadSeq,
+        undefined,
+        locale,
+        i18nMessages,
+      ),
+    [effectivePeerLastReadSeq, i18nMessages, locale, visibleMessages],
   );
 
   const ownKeyFingerprints = React.useMemo(
@@ -915,9 +942,9 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
   return (
     <TooltipProvider delayDuration={180}>
       <div className="flex h-[calc(100dvh-10rem-2px)] min-h-0 overflow-hidden rounded-2xl border bg-background shadow-sm md:h-[calc(100dvh-7.5rem-2px)]">
-        {/* Cột trái: Danh sách hội thoại & 2 Tab Chính / Tin nhắn đang chờ */}
+        {/* Left column: Conversation list & Primary / Message Requests tabs */}
         <section
-          aria-label="Danh sách tin nhắn"
+          aria-label={t('messages.inbox.listAria')}
           className={cn(
             'flex w-full flex-col border-r sm:w-80 lg:w-96',
             selectedConversation ? 'hidden sm:flex' : 'flex',
@@ -935,8 +962,8 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label="Mã PIN tin nhắn"
-                title="Mã PIN tin nhắn"
+                aria-label={t('messages.inbox.pinButtonAria')}
+                title={t('messages.inbox.pinButtonAria')}
                 onClick={() =>
                   setPinModalMode(
                     needsMandatoryPinCreate
@@ -961,8 +988,8 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label="Soạn tin nhắn mới"
-                title="Tin nhắn mới"
+                aria-label={t('messages.inbox.newMessageButtonAria')}
+                title={t('messages.inbox.newMessageButtonTitle')}
                 onClick={() => setNewMessageModalOpen(true)}
                 className="size-8 rounded-full"
               >
@@ -971,8 +998,12 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
             </div>
           </div>
 
-          {/* 2 Tab: Chính & Tin nhắn đang chờ */}
-          <div role="tablist" aria-label="Phân loại hộp thư" className="grid grid-cols-2 border-b">
+          {/* Tabs: Primary & Message Requests */}
+          <div
+            role="tablist"
+            aria-label={t('messages.inbox.tabsAria')}
+            className="grid grid-cols-2 border-b"
+          >
             <button
               type="button"
               role="tab"
@@ -985,7 +1016,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                   : 'border-transparent text-muted-foreground hover:text-foreground',
               )}
             >
-              Chính
+              {t('messages.inbox.tabPrimary')}
             </button>
 
             <button
@@ -1000,7 +1031,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                   : 'border-transparent text-muted-foreground hover:text-foreground',
               )}
             >
-              <span>Tin nhắn đang chờ</span>
+              <span>{t('messages.inbox.tabPending')}</span>
               {pendingCount > 0 ? (
                 <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-none text-primary-foreground">
                   {pendingCount > 99 ? '99+' : pendingCount}
@@ -1012,7 +1043,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
           {needsPinRestore ? (
             <div className="flex items-center justify-between gap-2 border-b bg-primary/5 px-4 py-2.5">
               <p className="text-xs leading-snug text-foreground">
-                Nhập mã PIN để đồng bộ các tin nhắn trước đây
+                {t('messages.thread.pinRestoreBanner')}
               </p>
               <Button
                 type="button"
@@ -1021,7 +1052,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                 onClick={() => setPinModalMode('restore')}
                 className="h-7 shrink-0 rounded-lg px-2.5 text-xs"
               >
-                Nhập mã PIN
+                {t('messages.thread.enterPinButton')}
               </Button>
             </div>
           ) : null}
@@ -1047,7 +1078,11 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
 
           <div className="flex-1 overflow-y-auto">
             {loadingConversations ? (
-              <ul role="status" aria-label="Đang tải hộp thư" className="divide-y">
+              <ul
+                role="status"
+                aria-label={t('messages.inbox.loadingInboxAria')}
+                className="divide-y"
+              >
                 {Array.from({ length: 6 }, (_, idx) => (
                   <li key={idx} className="flex h-[68px] items-center gap-3 px-4 py-3">
                     <span className="size-10 shrink-0 animate-pulse rounded-full bg-muted" />
@@ -1068,13 +1103,13 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                 </div>
                 <p className="mt-3 text-sm font-medium text-foreground">
                   {activeTab === 'primary'
-                    ? 'Chưa có cuộc trò chuyện nào'
-                    : 'Không có tin nhắn đang chờ'}
+                    ? t('messages.inbox.emptyPrimaryTitle')
+                    : t('messages.inbox.emptyPendingTitle')}
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                   {activeTab === 'primary'
-                    ? 'Hãy gửi lời chào tới bạn bè để bắt đầu trò chuyện.'
-                    : 'Tin nhắn từ những người bạn chưa kết nối sẽ xuất hiện tại đây.'}
+                    ? t('messages.inbox.emptyPrimaryDescription')
+                    : t('messages.inbox.emptyPendingDescription')}
                 </p>
                 {activeTab === 'primary' ? (
                   <Button
@@ -1083,7 +1118,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                     onClick={() => setNewMessageModalOpen(true)}
                     className="mt-4 h-8 rounded-lg text-xs"
                   >
-                    Gửi tin nhắn
+                    {t('messages.inbox.sendMessageButton')}
                   </Button>
                 ) : null}
               </div>
@@ -1099,7 +1134,8 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                   const peerPres = canShowDot
                     ? (presences[conv.peer.public_id.toLowerCase()] ?? null)
                     : null;
-                  const previewText = previewsByConvId[conv.public_id] ?? 'Tin nhắn mới';
+                  const previewText =
+                    previewsByConvId[conv.public_id] ?? t('messages.inbox.defaultPreview');
 
                   return (
                     <li
@@ -1125,7 +1161,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                           />
                           {peerPres?.isOnline ? (
                             <span
-                              aria-label="Đang hoạt động"
+                              aria-label={t('common.presence.activeNow')}
                               className="absolute bottom-0 right-0 size-3 rounded-full bg-emerald-500 ring-2 ring-background"
                             />
                           ) : null}
@@ -1144,13 +1180,13 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                               </p>
                               {conv.myState.isPinned ? (
                                 <Pin
-                                  aria-label="Đoạn chat đã ghim"
+                                  aria-label={t('messages.inbox.pinnedConvIconAria')}
                                   className="size-3 shrink-0 text-primary"
                                 />
                               ) : null}
                               {conv.myState.isMuted ? (
                                 <BellOff
-                                  aria-label="Đã tắt thông báo"
+                                  aria-label={t('messages.inbox.mutedConvIconAria')}
                                   className="size-3 shrink-0 text-muted-foreground"
                                 />
                               ) : null}
@@ -1163,7 +1199,12 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                                   : 'text-muted-foreground',
                               )}
                             >
-                              {formatConversationShortTimeVi(conv.lastMessageAt ?? conv.createdAt)}
+                              {formatConversationShortTimeVi(
+                                conv.lastMessageAt ?? conv.createdAt,
+                                undefined,
+                                locale,
+                                i18nMessages,
+                              )}
                             </span>
                           </div>
                           <p
@@ -1180,7 +1221,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
 
                         {isUnread ? (
                           <span
-                            aria-label="Tin nhắn chưa đọc"
+                            aria-label={t('messages.inbox.unreadMessageDotAria')}
                             className={cn(
                               'size-2.5 shrink-0 rounded-full',
                               conv.myState.isMuted ? 'bg-muted-foreground/45' : 'bg-primary',
@@ -1212,9 +1253,9 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
           </div>
         </section>
 
-        {/* Cột phải: Khung trò chuyện */}
+        {/* Right column: Active conversation pane */}
         <section
-          aria-label="Nội dung cuộc trò chuyện"
+          aria-label={t('messages.inbox.threadAria')}
           className={cn(
             'flex min-w-0 flex-1 flex-col',
             selectedConversation ? 'flex' : 'hidden sm:flex',
@@ -1225,9 +1266,11 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
               <div className="flex size-16 items-center justify-center rounded-full border-2 border-foreground/80 text-foreground">
                 <MessageCircle className="size-7" aria-hidden="true" />
               </div>
-              <h2 className="mt-4 text-lg font-semibold text-foreground">Tin nhắn của bạn</h2>
+              <h2 className="mt-4 text-lg font-semibold text-foreground">
+                {t('messages.inbox.yourMessagesHeading')}
+              </h2>
               <p className="mt-1 max-w-xs text-sm text-muted-foreground">
-                Gửi tin nhắn riêng tư và trò chuyện trực tiếp với bạn bè trên Tomato.
+                {t('messages.inbox.yourMessagesDescription')}
               </p>
               <Button
                 type="button"
@@ -1235,20 +1278,20 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                 onClick={() => setNewMessageModalOpen(true)}
                 className="mt-5 rounded-lg"
               >
-                Gửi tin nhắn
+                {t('messages.inbox.sendMessageButton')}
               </Button>
             </div>
           ) : (
             <div className="flex min-h-0 flex-1">
               <div className="flex min-w-0 flex-1 flex-col">
-                {/* Thanh tiêu đề đoạn chat */}
+                {/* Conversation header bar */}
                 <header className="flex items-center justify-between border-b px-4 py-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label="Quay lại danh sách"
+                      aria-label={t('messages.inbox.backToListAria')}
                       onClick={() => chatStore?.selectConversation(null)}
                       className="size-8 rounded-full sm:hidden"
                     >
@@ -1279,7 +1322,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                         </p>
                         <p className="truncate text-xs text-muted-foreground">
                           {selectedPeerPresence
-                            ? selectedPeerPresence.label
+                            ? formatLocalizedPresenceStatus(selectedPeerPresence, i18nMessages)
                             : `@${selectedConversation.peer.handle}`}
                         </p>
                       </div>
@@ -1293,7 +1336,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label="Thông tin đoạn chat"
+                      aria-label={t('messages.inbox.chatInfoAria')}
                       aria-expanded={infoDrawerOpen}
                       onClick={() => setInfoDrawerOpen((prev) => !prev)}
                       className={cn(
@@ -1306,7 +1349,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                   </div>
                 </header>
 
-                {/* Thanh tin nhắn đã ghim thu gọn (tối đa 5 tin) */}
+                {/* Collapsible pinned messages bar (up to 5 messages) */}
                 {!isViewingPendingRequest && !selectedConversation.isAwaitingPeerAcceptance ? (
                   <PinnedMessagesBar
                     pinnedState={activePinnedState}
@@ -1324,13 +1367,13 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                         conversationPublicId: selectedConversation.public_id,
                         messagePublicId: msgId,
                       });
-                      showTransientNotice('Đã gỡ ghim tin nhắn');
+                      showTransientNotice(t('messages.toasts.unpinnedMessage'));
                     }}
                     onRequestPinRestore={() => setPinModalMode('restore')}
                   />
                 ) : null}
 
-                {/* Lịch sử tin nhắn (Cuộn lên để tải thêm + Gom cụm bong bóng + Tooltip giờ) */}
+                {/* Message history (scroll up to load older + clustered bubbles + timestamp tooltips) */}
                 <div
                   ref={messagesContainerRef}
                   onScroll={handleMessagesScroll}
@@ -1339,7 +1382,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                   {loadingOlderMessages ? (
                     <div className="mb-3 flex items-center justify-center py-1">
                       <Loader2
-                        aria-label="Đang tải tin nhắn cũ hơn"
+                        aria-label={t('messages.thread.loadingOlderAria')}
                         className="size-4 animate-spin text-muted-foreground"
                       />
                     </div>
@@ -1361,7 +1404,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                       </p>
                       <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-muted/60 px-3 py-1 text-[11px] text-muted-foreground">
                         <Lock className="size-3" aria-hidden="true" />
-                        <span>Tin nhắn được bảo vệ riêng tư</span>
+                        <span>{t('messages.thread.privateProtectionBadge')}</span>
                       </div>
                     </div>
                   ) : null}
@@ -1369,7 +1412,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                   {loadingInitialMessages ? (
                     <div className="flex items-center justify-center py-8">
                       <Loader2
-                        aria-label="Đang đồng bộ tin nhắn"
+                        aria-label={t('messages.thread.syncingMessagesAria')}
                         className="size-4 animate-spin text-muted-foreground"
                       />
                     </div>
@@ -1388,7 +1431,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                         className="h-8 gap-1.5 rounded-lg px-3 text-xs"
                       >
                         <RotateCcw className="size-3.5" aria-hidden="true" />
-                        <span>Thử lại</span>
+                        <span>{t('common.actions.retry')}</span>
                       </Button>
                     </div>
                   ) : (
@@ -1397,7 +1440,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                         <div className="mx-auto mb-4 flex w-full max-w-md items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2.5">
                           <div className="flex items-center gap-2 text-xs text-foreground">
                             <KeyRound className="size-4 shrink-0 text-primary" aria-hidden="true" />
-                            <span>Nhập mã PIN để đồng bộ các tin nhắn trước đây</span>
+                            <span>{t('messages.thread.pinRestoreBanner')}</span>
                           </div>
                           <Button
                             type="button"
@@ -1406,12 +1449,12 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                             onClick={() => setPinModalMode('restore')}
                             className="h-7 shrink-0 rounded-lg px-2.5 text-xs"
                           >
-                            Nhập mã PIN
+                            {t('messages.thread.enterPinButton')}
                           </Button>
                         </div>
                       ) : pinSyncState === 'synced' && hiddenUndecryptedCount > 0 ? (
                         <p className="mx-auto mb-4 max-w-md text-center text-[11px] text-muted-foreground">
-                          Một số tin nhắn cũ hơn không khả dụng trên thiết bị này.
+                          {t('messages.thread.someOlderUnavailable')}
                         </p>
                       ) : null}
 
@@ -1484,15 +1527,13 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                   </p>
                 ) : null}
 
-                {/* Banner cho người nhận khi cuộc trò chuyện ở mục "Tin nhắn đang chờ" */}
+                {/* Recipient banner when the conversation is in "Message Requests" */}
                 {isViewingPendingRequest ? (
                   <div className="border-t bg-muted/30 p-4 text-center">
                     <p className="text-xs leading-relaxed text-muted-foreground">
-                      <span className="font-semibold text-foreground">
-                        @{selectedConversation.peer.handle}
-                      </span>{' '}
-                      muốn gửi tin nhắn cho bạn. Họ sẽ không biết bạn đã xem cho đến khi bạn chấp
-                      nhận.
+                      {t('messages.thread.pendingIncomingFull', {
+                        handle: selectedConversation.peer.handle,
+                      })}
                     </p>
                     <div className="mt-3 flex items-center justify-center gap-2.5">
                       <Button
@@ -1503,7 +1544,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                         className="h-8 rounded-lg px-4 text-xs"
                       >
                         <Check className="size-3.5" aria-hidden="true" />
-                        <span>Chấp nhận</span>
+                        <span>{t('common.actions.accept')}</span>
                       </Button>
 
                       <Button
@@ -1515,7 +1556,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                         className="h-8 rounded-lg px-4 text-xs"
                       >
                         <Trash2 className="size-3.5" aria-hidden="true" />
-                        <span>Xóa</span>
+                        <span>{t('common.actions.delete')}</span>
                       </Button>
 
                       <Button
@@ -1527,7 +1568,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                         className="h-8 rounded-lg px-3 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
                       >
                         <Ban className="size-3.5" aria-hidden="true" />
-                        <span>Chặn</span>
+                        <span>{t('common.actions.block')}</span>
                       </Button>
                     </div>
                   </div>
@@ -1536,19 +1577,23 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                     {selectedConversation.isAwaitingPeerAcceptance ? (
                       <div className="mb-2 flex items-center justify-between rounded-xl bg-muted/60 px-3 py-1.5 text-[11px] text-muted-foreground">
                         <span>
-                          Đang chờ @{selectedConversation.peer.handle} chấp nhận tin nhắn (chỉ gửi
-                          văn bản)
+                          {t('messages.thread.awaitingAcceptanceFull', {
+                            handle: selectedConversation.peer.handle,
+                          })}
                         </span>
                         <span className="font-semibold text-foreground">
-                          Còn {selectedConversation.myState.pendingMessagesRemaining}/3 tin
+                          {t('messages.thread.pendingRemaining', {
+                            count: selectedConversation.myState.pendingMessagesRemaining,
+                          })}
                         </span>
                       </div>
                     ) : null}
 
                     {recipientHasZeroKeys ? (
                       <div className="rounded-xl border border-dashed bg-muted/40 px-4 py-3 text-center text-xs text-muted-foreground">
-                        @{selectedConversation.peer.handle} chưa kích hoạt hộp thư trên thiết bị
-                        nào. Bạn sẽ có thể gửi tin nhắn ngay khi họ đăng nhập.
+                        {t('messages.thread.recipientNotReadyFull', {
+                          handle: selectedConversation.peer.handle,
+                        })}
                       </div>
                     ) : (
                       <ChatComposerWithMedia
@@ -1562,13 +1607,13 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                           replyingMessage
                             ? {
                                 recipientLabel: replyingMessage.dto.isOwnMessage
-                                  ? 'chính mình'
+                                  ? t('common.yourself')
                                   : selectedConversation.peer.fullName,
                                 previewText:
                                   replyingMessage.dto.messageType === 'image'
-                                    ? 'Hình ảnh'
+                                    ? t('messages.previews.imageShort')
                                     : replyingMessage.dto.messageType === 'voice'
-                                      ? 'Tin nhắn thoại'
+                                      ? t('messages.previews.voice')
                                       : replyingMessage.plaintext,
                               }
                             : null
@@ -1582,7 +1627,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                             return;
                           }
                           const replyPayload = replyingMessage
-                            ? buildReplyPayloadFromMessage(replyingMessage)
+                            ? buildReplyPayloadFromMessage(replyingMessage, i18nMessages)
                             : null;
                           setReplyingTarget(null);
                           scrollTrackerRef.current.isNearBottom = true;
@@ -1597,7 +1642,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                             return;
                           }
                           const replyPayload = replyingMessage
-                            ? buildReplyPayloadFromMessage(replyingMessage)
+                            ? buildReplyPayloadFromMessage(replyingMessage, i18nMessages)
                             : null;
                           setReplyingTarget(null);
                           scrollTrackerRef.current.isNearBottom = true;
@@ -1681,9 +1726,11 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
       {selectedConversation ? (
         <ConfirmDialog
           open={confirmBlockOpen}
-          title={`Chặn @${selectedConversation.peer.handle}?`}
-          description="Người này sẽ không thể tìm thấy trang cá nhân hay nhắn tin cho bạn trên Tomato. Họ sẽ không nhận được thông báo khi bị chặn."
-          confirmLabel="Chặn"
+          title={t('messages.dialogs.blockPeerTitle', {
+            handle: selectedConversation.peer.handle,
+          })}
+          description={t('messages.dialogs.blockPeerDescription')}
+          confirmLabel={t('common.actions.block')}
           destructive
           loading={actionBusy}
           onClose={() => {
@@ -1697,9 +1744,9 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
 
       <ConfirmDialog
         open={confirmRecallTarget !== null}
-        title="Thu hồi tin nhắn?"
-        description="Tin nhắn này sẽ bị thu hồi với mọi người trong cuộc trò chuyện. Bạn không thể hoàn tác thao tác này."
-        confirmLabel="Thu hồi"
+        title={t('messages.dialogs.recallTitle')}
+        description={t('messages.dialogs.recallDescription')}
+        confirmLabel={t('messages.dialogs.recallConfirm')}
         destructive
         loading={actionBusy}
         errorMessage={confirmRecallTarget ? dialogError : null}
@@ -1714,9 +1761,9 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
 
       <ConfirmDialog
         open={confirmDeleteConvTarget !== null}
-        title="Xóa đoạn chat?"
-        description="Toàn bộ lịch sử trò chuyện trước thời điểm này sẽ bị xóa khỏi danh sách của bạn. Người kia vẫn giữ nguyên đoạn chat này."
-        confirmLabel="Xóa đoạn chat"
+        title={t('messages.dialogs.deleteConvTitle')}
+        description={t('messages.dialogs.deleteConvDescription')}
+        confirmLabel={t('messages.dialogs.deleteConvConfirm')}
         destructive
         loading={actionBusy}
         errorMessage={confirmDeleteConvTarget ? dialogError : null}
@@ -1731,9 +1778,13 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
 
       <ConfirmDialog
         open={confirmReplaceHiddenPinTarget !== null}
-        title="Danh sách tin nhắn đã ghim đã đầy"
-        description={`Cuộc trò chuyện đang có tối đa 5 tin nhắn được ghim (bao gồm ${confirmReplaceHiddenPinTarget?.hiddenPinnedCount ?? 1} tin cũ không còn hiển thị ở phía bạn). Bạn có muốn gỡ ghim tin cũ nhất để ghim tin nhắn này không?`}
-        confirmLabel="Gỡ tin cũ và ghim"
+        title={t('messages.dialogs.replaceHiddenPinTitle')}
+        description={tCount(
+          'messages.dialogs.replaceHiddenPinDescriptionOne',
+          'messages.dialogs.replaceHiddenPinDescriptionOther',
+          confirmReplaceHiddenPinTarget?.hiddenPinnedCount ?? 1,
+        )}
+        confirmLabel={t('messages.dialogs.replaceHiddenPinConfirm')}
         loading={actionBusy}
         errorMessage={confirmReplaceHiddenPinTarget ? dialogError : null}
         onClose={() => {
@@ -1761,8 +1812,12 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
           if (result.succeeded.length > 0 && result.failed.length === 0) {
             showTransientNotice(
               result.succeeded.length === 1
-                ? `Đã chuyển tiếp tới ${result.succeeded[0]!.target.fullName}`
-                : `Đã chuyển tiếp tới ${result.succeeded.length} người`,
+                ? t('messages.toasts.forwardedOne', {
+                    name: result.succeeded[0]!.target.fullName,
+                  })
+                : t('messages.toasts.forwardedMany', {
+                    count: result.succeeded.length,
+                  }),
             );
           }
           return result;

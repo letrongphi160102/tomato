@@ -38,7 +38,7 @@ function toOwnedArrayBufferBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
 }
 
 /**
- * Kiểm tra magic bytes chuẩn cho PNG / JPEG / WebP và từ chối tuyệt đối SVG / dữ liệu giả mạo.
+ * Validate standard magic bytes for PNG / JPEG / WebP and strictly reject SVG or spoofed payloads.
  */
 export function detectSupportedChatImageMime(
   bytes: Uint8Array,
@@ -59,7 +59,7 @@ export function detectSupportedChatImageMime(
     );
   }
 
-  // Chặn SVG được ngụy trang đuôi .png/.jpg (bắt đầu bằng <svg, <?xml, <!doctype).
+  // Block SVG payloads disguised with .png/.jpg extensions (starting with <svg, <?xml, or <!doctype).
   const headAscii = new TextDecoder('utf-8', { fatal: false })
     .decode(bytes.subarray(0, Math.min(256, bytes.byteLength)))
     .trimStart()
@@ -162,7 +162,7 @@ export function sanitizeThumbnailDataUrl(value: unknown): string | undefined {
 }
 
 /**
- * Chuẩn hóa chuỗi mẫu biên độ âm thanh thành mảng số nguyên 0..100 dài đúng `barCount` (mặc định 32 thanh).
+ * Normalize audio amplitude samples into an integer array (0..100) of exact length `barCount` (defaults to 32 bars).
  */
 export function normalizeWaveformBars(
   samples: readonly number[],
@@ -200,7 +200,7 @@ export function normalizeWaveformBars(
 }
 
 /**
- * Kiểm tra & chuẩn hóa trường `media` giải mã được từ phong bì E2EE của tin nhắn.
+ * Validate and normalize the decrypted `media` metadata field from a message's E2EE envelope.
  */
 export function sanitizeDecryptedMessageMediaPayload(
   raw: unknown,
@@ -286,8 +286,8 @@ export function sanitizeDecryptedMessageMediaPayload(
 }
 
 /**
- * Chuỗi AAD gắn chặt tệp bản mã với đúng cuộc trò chuyện, người gửi, clientMsgId và loại tệp.
- * Ngăn chặn triệt để tấn công tráo tệp đính kèm giữa 2 tin nhắn khác nhau.
+ * Canonical AAD binding the encrypted media blob to its exact conversation, sender, clientMsgId, and media kind.
+ * Prevents attachment-swapping attacks across different messages.
  */
 export function buildMediaAadString(params: {
   readonly conversationPublicId: string;
@@ -321,8 +321,8 @@ export interface EncryptedMediaBinaryResult {
 }
 
 /**
- * Mã hóa nhị phân tệp ảnh HD / tin nhắn thoại bằng khóa tệp độc lập AES-256-GCM 256-bit,
- * tính mã băm toàn vẹn SHA-256 của bản mã và xóa sạch khóa thô khỏi RAM ngay sau khi mã hóa.
+ * Encrypt HD photo or voice-note bytes with an independent 256-bit AES-256-GCM file key,
+ * compute the ciphertext SHA-256 integrity hash, and zero out raw key material in RAM immediately afterward.
  */
 export async function encryptMediaBinary(
   params: EncryptMediaBinaryParams,
@@ -386,7 +386,7 @@ export async function encryptMediaBinary(
       fileIv,
     };
   } finally {
-    // Xóa sạch khóa thô và IV thô khỏi bộ đệm RAM ngay sau khi dùng.
+    // Zero out raw key and IV buffers in RAM immediately after use.
     rawFileKey.fill(0);
     rawFileIv.fill(0);
   }
@@ -404,7 +404,7 @@ export interface DecryptMediaBinaryParams {
 }
 
 /**
- * Xác minh toàn vẹn SHA-256 fail-closed trước khi giải mã bản mã nhị phân AES-256-GCM trong RAM.
+ * Fail-closed SHA-256 integrity check prior to decrypting AES-256-GCM binary ciphertext in RAM.
  */
 export async function decryptMediaBinary(
   params: DecryptMediaBinaryParams,
@@ -507,7 +507,7 @@ async function decodeImageElementForCanvas(blob: Blob): Promise<{
         dispose: () => bitmap.close(),
       };
     } catch {
-      // Dự phòng qua HTMLImageElement trên trình duyệt cũ không hỗ trợ option imageOrientation.
+      // Fall back to HTMLImageElement on older browsers that do not support the imageOrientation option.
     }
   }
 
@@ -532,10 +532,10 @@ async function decodeImageElementForCanvas(blob: Blob): Promise<{
 }
 
 /**
- * Chuẩn hóa ảnh HD trên Client trước khi mã hóa:
- * - Kiểm tra dung lượng <= 10 MB và magic bytes (chỉ JPEG/PNG/WebP, cấm SVG).
- * - Xoay đúng chiều & xóa sạch 100% EXIF/GPS qua Canvas API, giữ cạnh dài tối đa 2048px (HD).
- * - Sinh thumbnail mờ nhẹ (~32px) để hiển thị mượt trong lúc tải ảnh HD.
+ * Normalize HD images on the client prior to encryption:
+ * - Enforce size <= 10 MB and valid magic bytes (JPEG/PNG/WebP only; SVG rejected).
+ * - Auto-orient and strip 100% of EXIF/GPS metadata via Canvas API, capping the longest edge at 2048px (HD).
+ * - Generate a lightweight blurred thumbnail (~32px) for smooth progressive loading while fetching the HD image.
  */
 export async function prepareHdImageForEncryption(
   file: File | Blob,
@@ -580,7 +580,7 @@ export async function prepareHdImageForEncryption(
 
     ctx.drawImage(decoded.source, 0, 0, targetWidth, targetHeight);
 
-    // Ưu tiên WebP chất lượng cao (0.88), tự fallback sang JPEG nếu trình duyệt không xuất được WebP.
+    // Prefer high-quality WebP (0.88), falling back to JPEG if the browser cannot encode WebP.
     const qualitySteps = [0.88, 0.8, 0.72] as const;
     let encodedBlob: Blob | null = null;
     let encodedMime: 'image/webp' | 'image/jpeg' = 'image/webp';
@@ -607,7 +607,7 @@ export async function prepareHdImageForEncryption(
       throw new E2eeCryptoError('MEDIA_TOO_LARGE', 'Ảnh sau khi nén vẫn vượt quá 10 MB.');
     }
 
-    // Tạo ảnh thu nhỏ mờ nhẹ (cạnh dài tối đa 32px) cho trải nghiệm tải mượt mà.
+    // Generate a tiny blurred placeholder thumbnail (max 32px long edge) for smooth progressive loading.
     const thumbScale = Math.min(
       1,
       MAX_CHAT_IMAGE_THUMBNAIL_DIMENSION / Math.max(targetWidth, targetHeight),
@@ -624,7 +624,7 @@ export async function prepareHdImageForEncryption(
       thumbnailDataUrl = sanitizeThumbnailDataUrl(rawThumb);
     }
 
-    // Dọn kích thước canvas ngay để giải phóng bộ nhớ GPU/RAM.
+    // Reset canvas dimensions immediately to release GPU/RAM backing buffers.
     canvas.width = 0;
     canvas.height = 0;
     thumbCanvas.width = 0;
@@ -645,8 +645,8 @@ export async function prepareHdImageForEncryption(
 }
 
 /**
- * Chọn codec ghi âm tương thích tốt nhất trên trình duyệt hiện tại
- * (ưu tiên Opus/WebM trên Chrome/Firefox/Edge, tự động fallback MP4/AAC cho Safari/iOS).
+ * Select the most compatible audio recording codec supported by the current browser
+ * (preferring Opus/WebM on Chrome/Firefox/Edge and falling back to MP4/AAC on Safari/iOS).
  */
 export function pickSupportedVoiceRecorderMimeType(): string {
   if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
@@ -668,8 +668,8 @@ export function pickSupportedVoiceRecorderMimeType(): string {
 }
 
 /**
- * Tạo tên file tải ảnh xuống an toàn tự sinh theo thời gian cục bộ (`tomato-photo-YYYYMMDD-HHmmss.webp/.jpg/.png`),
- * tuyệt đối không tin bất kỳ tên file gốc hay chuỗi bên ngoài nào.
+ * Generate a safe local-timestamp download filename (`tomato-photo-YYYYMMDD-HHmmss.webp/.jpg/.png`),
+ * never trusting original filenames or untrusted external strings.
  */
 export function buildSafePhotoDownloadFileName(mimeType?: string, now: Date = new Date()): string {
   const pad = (value: number) => String(value).padStart(2, '0');

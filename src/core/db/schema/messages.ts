@@ -50,7 +50,7 @@ export interface MessageCallEventMetaRecord {
 export const messages = pgTable(
   'messages',
   {
-    // Khóa chính nội bộ UUIDv7; tuyệt đối không lộ ra API/URL.
+    // Internal UUIDv7 primary key; never expose in APIs or URLs.
     id: uuid('id').primaryKey(),
     publicId: varchar('public_id', { length: 36 }).notNull().unique(),
     conversationId: uuid('conversation_id')

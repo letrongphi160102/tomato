@@ -87,7 +87,7 @@ export class PresenceRepository {
   }
 
   /**
-   * Tìm tập `candidateId` có quan hệ theo dõi lẫn nhau (`following` ở cả 2 chiều) với `viewerId`.
+   * Finds the subset of `candidateId` values that mutually follow `viewerId` (`following` in both directions).
    */
   async findMutualFollowPeerIds(
     viewerId: string,
@@ -135,8 +135,8 @@ export class PresenceRepository {
   }
 
   /**
-   * Trả tập người dùng có chung hội thoại 1-1 với `viewerId` mà CẢ HAI BÊN đều đang ở trạng thái Hộp thư chính (`primary`).
-   * Nếu hội thoại còn ở `pending` hoặc `declined`, tuyệt đối không cấp quyền xem trạng thái hoạt động.
+   * Returns users who share a 1-on-1 conversation with `viewerId` where BOTH sides are in Primary inbox (`primary`).
+   * If a conversation is still `pending` or `declined`, never grant visibility into active status.
    */
   async findPrimaryConversationPeerIds(
     viewerId: string,

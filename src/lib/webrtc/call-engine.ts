@@ -1,4 +1,6 @@
 import type { IceServerConfigDto } from '@/core/webrtc/types';
+import { viMessages } from '@/lib/i18n/messages/vi';
+import type { I18nMessages } from '@/lib/i18n/types';
 
 export type CallSignalPayload =
   | {
@@ -26,37 +28,51 @@ export interface CallEngineCallbacks {
 }
 
 /**
- * Dịch lỗi quyền hoặc phần cứng micro/camera sang thông báo tiếng Việt tự nhiên (0% từ kỹ thuật).
+ * Map microphone/camera permission or hardware errors to jargon-free localized user messages.
  */
-export function mapMediaDeviceErrorToFriendlyVi(error: unknown, requestedVideo: boolean): string {
+export function mapMediaDeviceError(
+  error: unknown,
+  requestedVideo: boolean,
+  messages: I18nMessages = viMessages,
+): string {
   const errName = error instanceof Error ? error.name : '';
   if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
     return requestedVideo
-      ? 'Bạn đã từ chối quyền truy cập micro hoặc camera. Hãy bấm vào biểu tượng ổ khóa trên thanh địa chỉ trình duyệt để cấp quyền rồi thử lại.'
-      : 'Bạn đã từ chối quyền truy cập micro. Hãy bấm vào biểu tượng ổ khóa trên thanh địa chỉ trình duyệt để cấp quyền rồi thử lại.';
+      ? messages.calls.mediaErrors.permissionDeniedVideo
+      : messages.calls.mediaErrors.permissionDeniedAudio;
   }
   if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
     return requestedVideo
-      ? 'Không tìm thấy micro hoặc camera trên thiết bị này.'
-      : 'Không tìm thấy micro trên thiết bị này.';
+      ? messages.calls.mediaErrors.notFoundVideo
+      : messages.calls.mediaErrors.notFoundAudio;
   }
   if (errName === 'NotReadableError' || errName === 'TrackStartError') {
-    return 'Micro hoặc camera đang được sử dụng bởi một ứng dụng khác. Hãy đóng ứng dụng đó rồi thử lại.';
+    return messages.calls.mediaErrors.inUse;
   }
   if (errName === 'OverconstrainedError') {
-    return 'Không thể khởi động camera với chất lượng mặc định trên thiết bị này.';
+    return messages.calls.mediaErrors.overconstrained;
   }
   if (errName === 'SecurityError') {
-    return 'Trình duyệt chỉ hỗ trợ gọi thoại và gọi video qua kết nối an toàn.';
+    return messages.calls.mediaErrors.security;
   }
-  return 'Không thể kết nối với micro hoặc camera lúc này. Vui lòng thử lại.';
+  return messages.calls.mediaErrors.fallback;
 }
 
 /**
- * Thu luồng micro (và camera nếu gọi video). Nếu gọi video nhưng máy không có camera
- * hoặc không mở được camera, tự động thử hạ xuống chỉ micro và trả về thông báo nhẹ nhàng.
+ * Map microphone/camera permission or hardware errors to jargon-free Vietnamese user messages.
  */
-export async function acquireLocalCallMediaStream(wantVideo: boolean): Promise<{
+export function mapMediaDeviceErrorToFriendlyVi(error: unknown, requestedVideo: boolean): string {
+  return mapMediaDeviceError(error, requestedVideo, viMessages);
+}
+
+/**
+ * Acquire microphone (and camera for video calls) media streams. If a video call cannot find
+ * or open a camera, automatically fall back to audio-only and return a gentle user notice.
+ */
+export async function acquireLocalCallMediaStream(
+  wantVideo: boolean,
+  messages: I18nMessages = viMessages,
+): Promise<{
   readonly stream: MediaStream;
   readonly hasVideo: boolean;
   readonly notice?: string;
@@ -66,7 +82,7 @@ export async function acquireLocalCallMediaStream(wantVideo: boolean): Promise<{
     !navigator.mediaDevices ||
     typeof navigator.mediaDevices.getUserMedia !== 'function'
   ) {
-    throw new Error('Trình duyệt hiện tại chưa hỗ trợ gọi thoại hoặc gọi video.');
+    throw new Error(messages.calls.notices.browserUnsupported);
   }
 
   try {
@@ -97,7 +113,7 @@ export async function acquireLocalCallMediaStream(wantVideo: boolean): Promise<{
         errName === 'OverconstrainedError' ||
         errName === 'NotReadableError')
     ) {
-      // Thử fallback xuống chỉ micro để vẫn trả lời/gọi được khi máy không có webcam.
+      // Fall back to audio-only so calls can still connect on devices without a webcam.
       try {
         const audioOnlyStream = await navigator.mediaDevices.getUserMedia({
           audio: {
@@ -110,14 +126,14 @@ export async function acquireLocalCallMediaStream(wantVideo: boolean): Promise<{
         return {
           stream: audioOnlyStream,
           hasVideo: false,
-          notice: 'Không tìm thấy camera trên thiết bị — cuộc gọi đang dùng âm thanh.',
+          notice: messages.calls.notices.cameraFallbackAudioOnly,
         };
       } catch (audioErr) {
-        throw new Error(mapMediaDeviceErrorToFriendlyVi(audioErr, false));
+        throw new Error(mapMediaDeviceError(audioErr, false, messages));
       }
     }
 
-    throw new Error(mapMediaDeviceErrorToFriendlyVi(error, wantVideo));
+    throw new Error(mapMediaDeviceError(error, wantVideo, messages));
   }
 }
 
@@ -129,23 +145,24 @@ export function stopAllMediaStreamTracks(stream: MediaStream | null | undefined)
     try {
       track.stop();
     } catch {
-      // Bỏ qua nếu track đã dừng trước đó.
+      // Ignore if the track has already stopped.
     }
   }
 }
 
 /**
- * Engine quản lý kết nối cuộc gọi P2P (`RTCPeerConnection` với mã hóa bắt buộc DTLS-SRTP):
- * - Đệm (queue) toàn bộ `offer` và `ice-candidate` đến sớm (trước khi bấm Trả lời / trước `setRemoteDescription`),
- *   sau đó xả hàng đợi theo đúng thứ tự.
- * - Hỗ trợ tái đàm phán (renegotiation) an toàn (polite/impolite) khi nâng cấp từ gọi thoại lên video
- *   hoặc bật/tắt camera ngay trong lúc cuộc gọi đang diễn ra (`connected`).
- * - Giải phóng triệt để mọi `MediaStreamTrack` và đóng `RTCPeerConnection` khi kết thúc.
+ * P2P call connection engine (`RTCPeerConnection` with mandatory DTLS-SRTP encryption):
+ * - Buffers early `offer` and `ice-candidate` signals arriving before Answering or before `setRemoteDescription`,
+ *   then flushes the queue in order.
+ * - Supports collision-safe polite/impolite renegotiation when upgrading voice calls to video
+ *   or toggling the camera mid-call (`connected`).
+ * - Thoroughly stops all `MediaStreamTrack` instances and closes the `RTCPeerConnection` on teardown.
  */
 export class PeerCallEngine {
   private readonly isPolite: boolean;
   private readonly callbacks: CallEngineCallbacks;
   private readonly peerConnectionFactory: (config: RTCConfiguration) => RTCPeerConnection;
+  private readonly getMessages: () => I18nMessages;
 
   private pc: RTCPeerConnection | null = null;
   private videoSender: RTCRtpSender | null = null;
@@ -161,12 +178,14 @@ export class PeerCallEngine {
     readonly isCaller: boolean;
     readonly callbacks: CallEngineCallbacks;
     readonly peerConnectionFactory?: (config: RTCConfiguration) => RTCPeerConnection;
+    readonly getMessages?: () => I18nMessages;
   }) {
-    // Người nhận (callee) đóng vai trò `polite` để tự động nhường khi xảy ra va chạm glare lúc nâng cấp video.
+    // The callee acts as the `polite` peer to automatically yield on glare collisions during video upgrades.
     this.isPolite = !options.isCaller;
     this.callbacks = options.callbacks;
     this.peerConnectionFactory =
       options.peerConnectionFactory ?? ((config) => new RTCPeerConnection(config));
+    this.getMessages = options.getMessages ?? (() => viMessages);
   }
 
   isInitialized(): boolean {
@@ -281,7 +300,7 @@ export class PeerCallEngine {
       }
 
       if (this.remoteStream) {
-        // Tạo tham chiếu MediaStream mới chứa đúng tập track hiện tại để React cập nhật UI video mượt mà.
+        // Create a fresh MediaStream reference with the active tracks so React reliably re-renders the video UI.
         const snapshot =
           typeof MediaStream !== 'undefined'
             ? new MediaStream(this.remoteStream.getTracks())
@@ -300,7 +319,7 @@ export class PeerCallEngine {
   }
 
   /**
-   * Tạo và gửi SDP Offer (dùng cho bước thiết lập ban đầu lẫn tái đàm phán nâng cấp thoại -> video).
+   * Create and send an SDP Offer (used for both initial call setup and voice-to-video renegotiation).
    */
   async createAndSendOffer(options?: { readonly iceRestart?: boolean }): Promise<void> {
     if (this.destroyed || !this.pc) {
@@ -331,9 +350,9 @@ export class PeerCallEngine {
   }
 
   /**
-   * Nhận tín hiệu từ đối phương:
-   * - Nếu `RTCPeerConnection` chưa sẵn sàng (nhận sớm khi đang `ringing`), đệm toàn bộ vào hàng đợi.
-   * - Nếu đã sẵn sàng, xử lý ngay theo đúng chuẩn polite/impolite và tự xả hàng đợi ICE sau `setRemoteDescription`.
+   * Handle an incoming peer signal:
+   * - If `RTCPeerConnection` is not ready yet (e.g., arriving early while `ringing`), buffer it in the queue.
+   * - Otherwise, process it immediately using polite/impolite negotiation rules and flush queued ICE candidates after `setRemoteDescription`.
    */
   async handleRemoteSignal(signal: CallSignalPayload): Promise<void> {
     if (this.destroyed) {
@@ -357,7 +376,7 @@ export class PeerCallEngine {
 
     if (signal.type === 'offer') {
       if (!this.pc) {
-        // Giữ tối đa offer mới nhất nếu nhận sớm trước khi bấm Trả lời.
+        // Retain only the latest early offer received before Answering.
         this.pendingOffers = [signal.sdp];
         return;
       }
@@ -375,8 +394,8 @@ export class PeerCallEngine {
   }
 
   /**
-   * Xả toàn bộ `offer` và `ice-candidate` đã đệm từ sớm theo đúng thứ tự
-   * ngay sau khi `initializePeerConnection()` hoàn tất (ví dụ khi người nhận vừa bấm Trả lời).
+   * Flush all buffered early `offer` and `ice-candidate` signals in order
+   * right after `initializePeerConnection()` completes (e.g., once the callee clicks Answer).
    */
   async flushPendingSignalsAfterInit(): Promise<void> {
     if (this.destroyed || !this.pc) {
@@ -410,7 +429,7 @@ export class PeerCallEngine {
       try {
         await this.pc.setLocalDescription({ type: 'rollback' });
       } catch {
-        // Một số trình duyệt không cần rollback tường minh trước khi nhận offer mới.
+        // Some browsers do not require an explicit rollback before accepting a new offer.
       }
     }
 
@@ -455,7 +474,7 @@ export class PeerCallEngine {
     try {
       await this.pc.addIceCandidate(candidate);
     } catch {
-      // Bỏ qua candidate cũ/hết hạn trong lúc chuyển mạng hoặc đóng kết nối.
+      // Ignore stale or expired ICE candidates during network handoffs or connection teardown.
     }
   }
 
@@ -494,11 +513,11 @@ export class PeerCallEngine {
   }
 
   /**
-   * Bật/tắt camera trong lúc đang gọi:
-   * - Khi tắt camera (`enable = false`): gọi `sender.replaceTrack(null)` + `track.stop()` để tắt ngay đèn LED phần cứng,
-   *   tuyệt đối không chạm tới audio track, và gửi tín hiệu cập nhật chiều `recvonly` để máy đối phương chuyển mượt về avatar (0 khung hình đơ/đen).
-   * - Khi bật lại camera (`enable = true`): cấp track video mới, gắn lại qua `replaceTrack` (hoặc `addTrack` nếu nâng cấp từ gọi thoại)
-   *   và khôi phục chiều `sendrecv` mượt mà.
+   * Toggle camera mid-call:
+   * - Disabling (`enable = false`): call `sender.replaceTrack(null)` + `track.stop()` to immediately turn off the hardware camera LED
+   *   without touching the audio track, and renegotiate `recvonly` so the remote peer transitions cleanly to the avatar (no frozen/black frame).
+   * - Enabling (`enable = true`): acquire a new video track, attach it via `replaceTrack` (or `addTrack` when upgrading from voice),
+   *   and restore `sendrecv` smoothly.
    */
   async setCameraEnabled(enable: boolean): Promise<{
     readonly enabled: boolean;
@@ -515,7 +534,7 @@ export class PeerCallEngine {
         try {
           await sender.replaceTrack(null);
         } catch {
-          // Bỏ qua nếu kết nối đang đóng.
+          // Ignore if the connection is closing.
         }
       }
 
@@ -524,7 +543,7 @@ export class PeerCallEngine {
         try {
           track.stop();
         } catch {
-          // Bỏ qua nếu track đã dừng trước đó.
+          // Ignore if the track has already stopped.
         }
         this.localStream?.removeTrack(track);
       }
@@ -566,7 +585,7 @@ export class PeerCallEngine {
       return { enabled: true };
     }
 
-    // Nâng cấp từ gọi thoại -> gọi video hoặc bật lại camera sau khi đã dừng phần cứng.
+    // Upgrade from voice to video or re-enable the camera after stopping the hardware track.
     if (
       typeof navigator === 'undefined' ||
       !navigator.mediaDevices ||
@@ -574,7 +593,7 @@ export class PeerCallEngine {
     ) {
       return {
         enabled: false,
-        errorMessage: 'Thiết bị hiện tại không hỗ trợ bật camera.',
+        errorMessage: this.getMessages().calls.notices.cameraUnsupported,
       };
     }
 
@@ -598,7 +617,7 @@ export class PeerCallEngine {
         this.localStream = new MediaStream();
       }
       if (this.localStream) {
-        // Chỉ loại bỏ các video track cũ đã ended, tuyệt đối giữ nguyên audio track đang nói chuyện.
+        // Remove only ended video tracks; leave the active audio track untouched.
         for (const oldTrack of this.localStream.getVideoTracks()) {
           oldTrack.stop();
           this.localStream.removeTrack(oldTrack);
@@ -642,7 +661,7 @@ export class PeerCallEngine {
     } catch (error) {
       return {
         enabled: false,
-        errorMessage: mapMediaDeviceErrorToFriendlyVi(error, true),
+        errorMessage: mapMediaDeviceError(error, true, this.getMessages()),
       };
     }
   }
@@ -663,7 +682,7 @@ export class PeerCallEngine {
       try {
         this.pc.close();
       } catch {
-        // Bỏ qua lỗi khi đóng peer connection.
+        // Ignore errors when closing the peer connection.
       }
       this.pc = null;
     }

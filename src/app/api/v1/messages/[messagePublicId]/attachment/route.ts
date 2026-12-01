@@ -14,9 +14,9 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /**
- * Cổng tải xuống bản mã đính kèm chống BOLA:
- * - Mặc định trả JSON `{ attachmentPublicId, mediaKind, downloadUrl, ciphertextSha256, ciphertextSizeBytes }`.
- * - Khi `?download=1` (adapter Local/Memory): trả trực tiếp luồng byte `application/octet-stream` sau khi xác thực lại đủ ReBAC + RLS.
+ * BOLA-hardened encrypted attachment download endpoint:
+ * - Defaults to returning JSON `{ attachmentPublicId, mediaKind, downloadUrl, ciphertextSha256, ciphertextSizeBytes }`.
+ * - With `?download=1` (Local/Memory adapter): streams raw `application/octet-stream` bytes after re-verifying ReBAC + RLS.
  */
 export async function GET(
   request: Request,

@@ -48,7 +48,7 @@ describe('Unit M2: Auth Zod Schemas & Validation Rules', () => {
     expect(parsed.username).toBe('minh_anh.99');
     expect(parsed.fullName).toBe('Nguyễn Minh Anh');
     expect(parsed.gender).toBe('male');
-    // Tuyệt đối không trim mật khẩu: khoảng trắng đầu/cuối phải được bảo toàn.
+    // Never trim passwords: leading and trailing whitespace must be preserved.
     expect(parsed.password).toBe(rawPassword.normalize('NFKC'));
   });
 
@@ -60,13 +60,13 @@ describe('Unit M2: Auth Zod Schemas & Validation Rules', () => {
     expect(hasVietnameseDiacritics('Đơn giản thôi')).toBe(true);
     expect(hasVietnameseDiacritics('mat khau a\u0301 2026')).toBe(true);
 
-    // Không ép chữ hoa/số/ký tự đặc biệt: chỉ cần >= 12 ký tự không dấu tiếng Việt.
+    // Do not require uppercase/digits/special characters: only >= 12 characters without Vietnamese diacritics.
     const simpleLowercase = registerSchema.safeParse(
       buildValidRegisterPayload({ password: 'quiet river morning walk' }),
     );
     expect(simpleLowercase.success).toBe(true);
 
-    // Chặn các mật khẩu có dấu tiếng Việt hoặc chữ đ/Đ.
+    // Reject passwords containing Vietnamese diacritics or d-stroke.
     for (const vnPass of [
       'mật khẩu an toàn 2026',
       'Mat khau tieng Viet co dau 2026 á',
@@ -183,29 +183,29 @@ describe('Unit M2: Auth Zod Schemas & Validation Rules', () => {
   });
 
   it('kiểm tra nghiêm ngặt ngày sinh hợp lệ và ranh giới đúng 13 tuổi (kể cả năm nhuận)', () => {
-    // Ngày không tồn tại trên lịch thực tế.
+    // Nonexistent calendar date.
     expect(parseStrictIsoDate('2024-02-30')).toBeNull();
     expect(parseStrictIsoDate('2023-02-29')).toBeNull();
     expect(parseStrictIsoDate('2024-02-29')).toEqual({ year: 2024, month: 2, day: 29 });
 
-    // Sinh nhật 29/02 năm nhuận: trước 01/03 chưa đủ 13 tuổi, sang 01/03 đủ 13 tuổi.
+    // Feb 29 leap-year birthday: under 13 before Mar 1, turns 13 on Mar 1.
     const leapDob = parseStrictIsoDate('2012-02-29')!;
     expect(calculateAgeYears(leapDob, new Date('2025-02-28T12:00:00Z'))).toBe(12);
     expect(calculateAgeYears(leapDob, new Date('2025-03-01T12:00:00Z'))).toBe(13);
 
-    // Đúng ngày sinh nhật 13 tuổi (2013-11-22 tại mốc 2026-11-22) -> HỢP LỆ.
+    // Exact 13th birthday (2013-11-22 as of 2026-11-22) -> VALID.
     const exact13 = registerSchema.safeParse(
       buildValidRegisterPayload({ dateOfBirth: '2013-11-22' }),
     );
     expect(exact13.success).toBe(true);
 
-    // Thiếu 1 ngày mới đủ 13 tuổi (2013-11-23 tại mốc 2026-11-22) -> BỊ CHẶN.
+    // 1 day shy of 13th birthday (2013-11-23 as of 2026-11-22) -> REJECTED.
     const underageByOneDay = registerSchema.safeParse(
       buildValidRegisterPayload({ dateOfBirth: '2013-11-23' }),
     );
     expect(underageByOneDay.success).toBe(false);
 
-    // Ngày ảo hoặc ngày tương lai -> BỊ CHẶN.
+    // Invalid or future date -> REJECTED.
     expect(
       registerSchema.safeParse(buildValidRegisterPayload({ dateOfBirth: '2010-02-30' })).success,
     ).toBe(false);
@@ -263,7 +263,7 @@ describe('Unit M2: Auth Zod Schemas & Validation Rules', () => {
     expect(resetOk.success).toBe(true);
     if (resetOk.success) {
       expect(resetOk.data.token).toBe(validResetToken);
-      // Không trim khoảng trắng ở mật khẩu mới.
+      // Do not trim whitespace in the new password.
       expect(resetOk.data.newPassword).toBe('  my brand new safe passphrase 2026  ');
     }
 
@@ -288,7 +288,7 @@ describe('Unit M2: Auth Zod Schemas & Validation Rules', () => {
       }).success,
     ).toBe(false);
 
-    // Bước 1b đổi mật khẩu: validate mã OTP 6 chữ số độc lập.
+    // Password change step 1b: validate the 6-digit OTP independently.
     const verifyOtpOk = verifyPasswordChangeOtpInputSchema.safeParse({ otpCode: ' 049821 ' });
     expect(verifyOtpOk.success).toBe(true);
     if (verifyOtpOk.success) {
@@ -297,7 +297,7 @@ describe('Unit M2: Auth Zod Schemas & Validation Rules', () => {
     expect(verifyPasswordChangeOtpInputSchema.safeParse({ otpCode: '12345' }).success).toBe(false);
     expect(verifyPasswordChangeOtpInputSchema.safeParse({ otpCode: '12ab56' }).success).toBe(false);
 
-    // Bước 2 đổi mật khẩu: cấm trùng mật khẩu hiện tại (kể cả sau chuẩn hóa NFKC).
+    // Password change step 2: disallow reusing the current password (even after NFKC normalization).
     const samePass = changePasswordInputSchema.safeParse({
       currentPassword: 'old safe passphrase 2026!',
       newPassword: 'old safe passphrase 2026!',

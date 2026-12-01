@@ -441,7 +441,7 @@ describe('Security M4: CSRF 3 lớp, Rate-Limit-First, Referrer Protection, Toke
     const currentPassword = 'current strong passphrase 2026!';
     const hashed = await hashPassword(currentPassword);
     const otpCode = '739204';
-    // Cố tình gán hash sinh theo miền `email_verify` thay vì `password_change`.
+    // Intentionally inject a hash derived under the `email_verify` domain instead of `password_change`.
     const wrongDomainOtpHash = hashOtpCode(otpCode, {
       userId: principal.user.id,
       purpose: 'email_verify',
@@ -506,7 +506,7 @@ describe('Security M4: CSRF 3 lớp, Rate-Limit-First, Referrer Protection, Toke
       userAgent: 'Vitest',
     };
 
-    // 1. Nhảy thẳng vào Bước 2 khi chưa có ticket Bước 1 -> trả 403 TOKEN_INVALID ngay trước khi mở transaction hay Argon2id.
+    // 1. Skipping straight to Step 2 without a Step 1 ticket -> returns 403 TOKEN_INVALID before starting a transaction or Argon2id.
     await expect(
       service.changePassword(
         principal,
@@ -526,7 +526,7 @@ describe('Security M4: CSRF 3 lớp, Rate-Limit-First, Referrer Protection, Toke
     );
     expect(txSpy).not.toHaveBeenCalled();
 
-    // 2. Bước 1b: hash lưu trong DB thuộc miền `email_verify` -> bị từ chối 400 TOKEN_INVALID và tăng attemptCount.
+    // 2. Step 1b: DB-stored hash belongs to the `email_verify` domain -> rejected with 400 TOKEN_INVALID and increments attemptCount.
     await expect(service.verifyPasswordChangeOtp(principal, { otpCode }, ctx)).rejects.toSatisfy(
       (err: unknown) =>
         err instanceof AuthDomainError && err.status === 400 && err.code === 'TOKEN_INVALID',
@@ -690,7 +690,7 @@ describe('Security M4: CSRF 3 lớp, Rate-Limit-First, Referrer Protection, Toke
         resetFailedLoginAttempts: vi.fn().mockResolvedValue(undefined),
         consumeAllUnconsumedTokensByPurpose: vi.fn().mockResolvedValue(undefined),
         revokeAllUserSessions: vi.fn().mockResolvedValue(1),
-        // Giả lập thu hồi phiên hiện tại thất bại bất ngờ sau khi đã cập nhật password trong tx.
+        // Simulate an unexpected failure revoking the current session after updating the password inside tx.
         revokeSessionById: vi.fn().mockResolvedValue(false),
       } as unknown as AuthRepository,
       emailProvider: { provider: 'memory', send: vi.fn() },
@@ -714,7 +714,7 @@ describe('Security M4: CSRF 3 lớp, Rate-Limit-First, Referrer Protection, Toke
     );
     expect(txRolledBack).toHaveBeenCalledTimes(1);
 
-    // Kiểm tra logoutCurrentSession khóa đúng thứ tự `users FOR SHARE` -> `advisory(familyId)` -> `revokeSessionFamily`.
+    // Verify logoutCurrentSession acquires locks in order: `users FOR SHARE` -> `advisory(familyId)` -> `revokeSessionFamily`.
     const sessionSvc = new SessionService({
       rateLimiter: makeAllowRateLimiter(),
       auditLogService: {

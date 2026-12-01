@@ -4,6 +4,7 @@ import * as React from 'react';
 import { RefreshCw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { useI18n } from '@/lib/i18n/locale-context';
 
 const TURNSTILE_SCRIPT_SRC =
   'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
@@ -58,7 +59,7 @@ function loadTurnstileScript(nonce?: string): Promise<void> {
         'error',
         () => {
           turnstileScriptPromise = null;
-          reject(new Error('TURNSTILE_SCRIPT_LOAD_FAILED'));
+          reject(new Error('SECURITY_CHECK_SCRIPT_LOAD_FAILED'));
         },
         { once: true },
       );
@@ -69,14 +70,14 @@ function loadTurnstileScript(nonce?: string): Promise<void> {
     script.src = TURNSTILE_SCRIPT_SRC;
     script.async = true;
     script.defer = true;
-    // Gắn CSP nonce (nếu có) để tương thích cả CSP Level 2 lẫn `strict-dynamic`.
+    // Attach the CSP nonce (if present) for compatibility with both CSP Level 2 and `strict-dynamic`.
     if (nonce) {
       script.nonce = nonce;
     }
     script.onload = () => resolve();
     script.onerror = () => {
       turnstileScriptPromise = null;
-      reject(new Error('TURNSTILE_SCRIPT_LOAD_FAILED'));
+      reject(new Error('SECURITY_CHECK_SCRIPT_LOAD_FAILED'));
     };
     document.head.appendChild(script);
   });
@@ -97,6 +98,7 @@ export function TurnstileWidget({
   resetSignal,
   onTokenChange,
 }: TurnstileWidgetProps) {
+  const { locale, t } = useI18n();
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const widgetIdRef = React.useRef<string | null>(null);
   const onTokenChangeRef = React.useRef(onTokenChange);
@@ -108,8 +110,11 @@ export function TurnstileWidget({
   const [loadState, setLoadState] = React.useState<'loading' | 'ready' | 'error'>('loading');
   const [reloadCount, setReloadCount] = React.useState(0);
 
+  // Re-mount cleanly whenever siteKey, nonce, reloadCount, or locale changes,
+  // clearing any stale captchaToken so submission never reuses an invalidated token.
   React.useEffect(() => {
     let active = true;
+    onTokenChangeRef.current('');
 
     async function mountWidget() {
       setLoadState('loading');
@@ -126,8 +131,8 @@ export function TurnstileWidget({
 
         widgetIdRef.current = window.turnstile.render(containerRef.current, {
           sitekey: siteKey,
-          theme: 'light',
-          language: 'vi',
+          theme: 'auto',
+          language: locale,
           callback: (token) => {
             onTokenChangeRef.current(token);
           },
@@ -156,9 +161,9 @@ export function TurnstileWidget({
         widgetIdRef.current = null;
       }
     };
-  }, [siteKey, nonce, reloadCount]);
+  }, [siteKey, nonce, reloadCount, locale]);
 
-  // Token Turnstile chỉ dùng được một lần: tự động reset widget sau mỗi lần submit lỗi.
+  // Tokens are single-use: automatically reset the widget after a failed submission.
   React.useEffect(() => {
     if (resetSignal > 0 && widgetIdRef.current && window.turnstile) {
       onTokenChangeRef.current('');
@@ -171,11 +176,11 @@ export function TurnstileWidget({
       <div
         ref={containerRef}
         className="flex min-h-[65px] items-center justify-center rounded-md border border-dashed border-border/70 bg-muted/20 p-2"
-        aria-label="Xác nhận bảo mật"
+        aria-label={t('auth.securityCheck.ariaLabel')}
       />
       {loadState === 'loading' ? (
         <p className="text-xs text-muted-foreground" aria-live="polite">
-          Đang tải bước xác nhận bảo mật...
+          {t('auth.securityCheck.loading')}
         </p>
       ) : null}
       {loadState === 'error' ? (
@@ -183,9 +188,7 @@ export function TurnstileWidget({
           role="alert"
           className="flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive"
         >
-          <span>
-            Không thể tải bước xác nhận bảo mật. Kiểm tra kết nối mạng hoặc trình chặn nội dung.
-          </span>
+          <span>{t('auth.securityCheck.loadError')}</span>
           <Button
             type="button"
             variant="outline"
@@ -196,7 +199,7 @@ export function TurnstileWidget({
             }}
           >
             <RefreshCw className="size-3.5" aria-hidden="true" />
-            Thử lại
+            {t('auth.securityCheck.retry')}
           </Button>
         </div>
       ) : null}

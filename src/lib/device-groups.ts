@@ -53,13 +53,13 @@ function toTimestamp(isoString: string): number {
 }
 
 /**
- * Gom nhóm thiết bị giống nhau (cùng `deviceInfo` + `ipAddress`) theo phong cách Facebook:
- * - Các phiên đang hoạt động trên cùng thiết bị và IP được gom vào 1 thẻ thiết bị duy nhất
- *   (thiết bị hiện tại luôn đứng đầu; vẫn giữ đủ `public_id` từng phiên để đăng xuất chính xác).
- * - Các lần đăng nhập cũ của chính thiết bị đang hoạt động được đính gọn vào `pastLogins`
- *   của thiết bị đó thay vì lặp lại dưới danh sách lịch sử.
- * - Các lần đăng nhập cũ trên thiết bị khác được gom theo `(deviceInfo, ipAddress)` thành 1 dòng
- *   kèm danh sách mốc thời gian để mở rộng xem chi tiết; khác IP luôn tách riêng để dễ phát hiện truy cập lạ.
+ * Group identical devices (matching `deviceInfo` + `ipAddress`) in Facebook-style device cards:
+ * - Active sessions sharing the same device and IP are merged into a single device card
+ *   (current device always pinned first; individual session `public_id` values are kept for targeted sign-out).
+ * - Past logins from an active device are nested under that card's `pastLogins`
+ *   instead of duplicating entries in the history list.
+ * - Past logins from other devices are grouped by `(deviceInfo, ipAddress)` into expandable rows
+ *   with login timestamps; distinct IPs are always kept separate so unfamiliar access stands out.
  */
 export function groupDevicesForDisplay(
   sessions: readonly DeviceSessionRecord[],

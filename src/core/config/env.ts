@@ -3,7 +3,7 @@ import 'server-only';
 import '@/core/validation/zod-config';
 import { z } from 'zod';
 
-// Các dummy key test công khai chính thức của Cloudflare Turnstile — chỉ cho phép ở dev/test.
+// Official public Cloudflare Turnstile dummy test keys - allowed only in dev/test.
 const CLOUDFLARE_DUMMY_SITE_KEYS = new Set([
   '1x00000000000000000000AA',
   '2x00000000000000000000AB',
@@ -31,7 +31,7 @@ const optionalString = () => z.preprocess(emptyToUndefined, z.string().trim().mi
 
 const optionalUrl = () => z.preprocess(emptyToUndefined, z.url().optional());
 
-// Tránh dùng z.coerce.boolean() vì trong JavaScript Boolean("false") === true.
+// Avoid z.coerce.boolean() because Boolean("false") === true in JavaScript.
 const strictBooleanString = (defaultValue: boolean) =>
   z.preprocess(
     emptyToUndefined,
@@ -160,7 +160,7 @@ const rawEnvSchema = z
   .superRefine((data, ctx) => {
     const isProduction = data.NODE_ENV === 'production';
 
-    // Production bắt buộc HTTPS để cookie __Host- và HSTS hoạt động đúng chuẩn bảo mật.
+    // Production requires HTTPS so __Host- cookies and HSTS work according to security standards.
     if (isProduction && !isValidUrlWithProtocols(data.APP_URL, ['https:'])) {
       ctx.addIssue({
         code: 'custom',
@@ -169,7 +169,7 @@ const rawEnvSchema = z
       });
     }
 
-    // Kiểm tra danh sách ALLOWED_ORIGINS hợp lệ nếu được cung cấp.
+    // Validate ALLOWED_ORIGINS entries if provided.
     if (data.ALLOWED_ORIGINS !== undefined) {
       const origins = data.ALLOWED_ORIGINS.split(',')
         .map((item) => item.trim())
@@ -193,7 +193,7 @@ const rawEnvSchema = z
       }
     }
 
-    // Kiểm tra cấu hình Redis theo từng adapter.
+    // Validate adapter-specific Redis configuration.
     if (data.REDIS_PROVIDER === 'local') {
       if (!data.REDIS_URL || !isValidUrlWithProtocols(data.REDIS_URL, ['redis:', 'rediss:'])) {
         ctx.addIssue({
@@ -223,7 +223,7 @@ const rawEnvSchema = z
       }
     }
 
-    // Không cho phép dùng chung khóa mật mã giữa JWT và OTP để cô lập rủi ro lộ khóa.
+    // Disallow sharing cryptographic secrets between JWT and OTP to isolate key-compromise blast radius.
     if (data.JWT_SECRET === data.OTP_SECRET) {
       ctx.addIssue({
         code: 'custom',
@@ -232,7 +232,7 @@ const rawEnvSchema = z
       });
     }
 
-    // Kiểm tra bản đồ Pepper Secrets và đảm bảo CURRENT_PEPPER_VERSION có tồn tại.
+    // Validate the pepper secrets map and ensure CURRENT_PEPPER_VERSION exists.
     const pepperMap = parsePepperSecretsJson(data.PASSWORD_PEPPER_SECRETS);
     if (!pepperMap) {
       ctx.addIssue({
@@ -261,9 +261,9 @@ const rawEnvSchema = z
       }
     }
 
-    // Kiểm tra cấu hình Email Provider (`mailpit` | `gmail` | `brevo`, giữ `smtp` để tương thích ngược).
+    // Validate Email Provider configuration (`mailpit` | `gmail` | `brevo`, keeping `smtp` for backward compatibility).
     if (data.EMAIL_PROVIDER === 'mailpit') {
-      // Chặn tuyệt đối việc dùng Mailpit cục bộ trong môi trường production.
+      // Strictly forbid using local Mailpit in production.
       if (isProduction) {
         ctx.addIssue({
           code: 'custom',
@@ -317,7 +317,7 @@ const rawEnvSchema = z
       });
     }
 
-    // Ngăn chặn tuyệt đối việc vô tình đưa dummy key Turnstile (luôn pass) lên Production.
+    // Strictly block deploying always-pass Turnstile dummy keys to production.
     if (isProduction) {
       if (CLOUDFLARE_DUMMY_SITE_KEYS.has(data.NEXT_PUBLIC_TURNSTILE_SITE_KEY)) {
         ctx.addIssue({
@@ -335,7 +335,7 @@ const rawEnvSchema = z
       }
     }
 
-    // Kiểm tra cấu hình lưu trữ Media theo từng adapter (`local` | `vercel_blob`).
+    // Validate adapter-specific media storage configuration (`local` | `vercel_blob`).
     const effectiveStorageProvider =
       data.STORAGE_PROVIDER ?? (data.BLOB_READ_WRITE_TOKEN ? 'vercel_blob' : 'local');
     if (effectiveStorageProvider === 'vercel_blob' && !data.BLOB_READ_WRITE_TOKEN) {
@@ -346,9 +346,9 @@ const rawEnvSchema = z
       });
     }
 
-    // Kiểm tra cấu hình hạ tầng Realtime theo từng adapter (`local` | `ably`).
-    // Ở môi trường test (`NODE_ENV=test`), mặc định chọn `'local'` nếu không chỉ định tường minh
-    // để ngăn test cục bộ vô tình gọi mạng ra Ably dù `.env.local` có sẵn `ABLY_API_KEY`.
+    // Validate adapter-specific realtime configuration (`local` | `ably`).
+    // In test environments (`NODE_ENV=test`), default to `'local'` unless explicitly set
+    // so local tests never make outbound calls to Ably even when `.env.local` defines `ABLY_API_KEY`.
     const effectiveRealtimeProvider =
       data.REALTIME_PROVIDER ?? (data.NODE_ENV !== 'test' && data.ABLY_API_KEY ? 'ably' : 'local');
     if (effectiveRealtimeProvider === 'ably') {
@@ -419,7 +419,7 @@ export class EnvValidationError extends Error {
   public readonly issues: readonly { path: string; message: string }[];
 
   constructor(issues: readonly { path: string; message: string }[]) {
-    // Tuyệt đối chỉ xuất tên biến và mô tả lỗi, KHÔNG xuất giá trị thực tế ra log/stderr.
+    // Emit only variable names and validation messages - NEVER log actual secret values to logs/stderr.
     const summary = issues
       .map((issue) => `  - ${issue.path || 'ENV'}: ${issue.message}`)
       .join('\n');

@@ -16,6 +16,8 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { translateApiError, translateFieldDetails, translateValidationMessage } from '@/lib/i18n';
+import { useI18n } from '@/lib/i18n/locale-context';
 import { resetPasswordInputSchema } from '@/modules/auth/auth.schemas';
 
 interface ApiErrorPayload {
@@ -26,16 +28,11 @@ interface ApiErrorPayload {
   };
 }
 
-interface ResetPasswordSuccessPayload {
-  readonly reset: true;
-  readonly message: string;
-}
-
 type FormStatus = 'idle' | 'loading' | 'success' | 'error' | 'rate_limited';
 type FieldErrors = Partial<Record<'newPassword' | 'confirmPassword', string>>;
 
-// Lưu tạm token đặt lại mật khẩu duy nhất trong bộ nhớ JS (tuyệt đối không lưu localStorage/sessionStorage)
-// để đọc đồng bộ qua `useSyncExternalStore` và xóa ngay `?token=` khỏi browser history mà không gây cascading render.
+// Keep the password reset token exclusively in JS memory (never in localStorage or sessionStorage)
+// so `useSyncExternalStore` can read it synchronously and strip `?token=` from browser history without cascading renders.
 let inMemoryResetToken: string | null = null;
 const resetTokenListeners = new Set<() => void>();
 
@@ -74,6 +71,7 @@ function clearInMemoryResetToken(): void {
 const getServerResetTokenSnapshot = (): string | null => null;
 
 export function ResetPasswordForm() {
+  const { messages, t, tCount } = useI18n();
   const tokenSnapshot = React.useSyncExternalStore(
     subscribeResetToken,
     getClientResetTokenSnapshot,
@@ -94,7 +92,6 @@ export function ResetPasswordForm() {
   React.useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.has('token')) {
-      // Xóa ngay query `?token=...` khỏi thanh địa chỉ và browser history để tránh rò rỉ qua Referer / lịch sử trình duyệt.
       window.history.replaceState(null, '', window.location.pathname);
     }
   }, []);
@@ -137,9 +134,9 @@ export function ResetPasswordForm() {
     setErrorCode(null);
 
     if (newPassword !== confirmPassword) {
-      setFieldErrors({ confirmPassword: 'Xác nhận mật khẩu mới không khớp.' });
+      setFieldErrors({ confirmPassword: t('auth.common.confirmPasswordMismatchField') });
       setStatus('error');
-      setBannerMessage('Mật khẩu xác nhận chưa trùng khớp. Vui lòng kiểm tra lại.');
+      setBannerMessage(t('auth.common.confirmPasswordMismatchBanner'));
       return;
     }
 
@@ -152,18 +149,16 @@ export function ResetPasswordForm() {
       let tokenIssueMessage: string | null = null;
       for (const issue of clientParsed.error.issues) {
         if (issue.path[0] === 'newPassword' && !nextErrors.newPassword) {
-          nextErrors.newPassword = issue.message;
+          nextErrors.newPassword = translateValidationMessage(issue.message, messages);
         } else if (issue.path[0] === 'token' && !tokenIssueMessage) {
-          tokenIssueMessage = issue.message;
+          tokenIssueMessage = translateValidationMessage(issue.message, messages);
         }
       }
       setFieldErrors(nextErrors);
       setErrorCode(tokenIssueMessage ? 'TOKEN_INVALID' : 'VALIDATION_ERROR');
       setStatus('error');
       setBannerMessage(
-        nextErrors.newPassword ??
-          tokenIssueMessage ??
-          'Thông tin nhập vào chưa hợp lệ. Vui lòng kiểm tra lại.',
+        nextErrors.newPassword ?? tokenIssueMessage ?? t('errors.api.VALIDATION_ERROR'),
       );
       return;
     }
@@ -184,20 +179,17 @@ export function ResetPasswordForm() {
       });
 
       if (response.ok) {
-        const data = (await response.json()) as ResetPasswordSuccessPayload;
-        // Xóa sạch mật khẩu và token khỏi bộ nhớ trình duyệt ngay khi hoàn tất.
+        await response.json().catch(() => null);
         clearInMemoryResetToken();
         setNewPassword('');
         setConfirmPassword('');
         setStatus('success');
-        setBannerMessage(data.message);
+        setBannerMessage(t('auth.resetPassword.successAlertBody'));
         return;
       }
 
       const errorBody = (await response.json().catch(() => ({}))) as ApiErrorPayload;
       const serverCode = errorBody.error?.code ?? null;
-      const serverMessage =
-        errorBody.error?.message ?? 'Không thể đặt lại mật khẩu. Vui lòng thử lại.';
 
       if (response.status === 429 || serverCode === 'RATE_LIMITED') {
         const retryHeader = Number(response.headers.get('Retry-After') ?? '60');
@@ -206,25 +198,37 @@ export function ResetPasswordForm() {
         setRetryAfterSeconds(waitSeconds);
         setStatus('rate_limited');
         setErrorCode('RATE_LIMITED');
-        setBannerMessage(serverMessage);
+        setBannerMessage(
+          translateApiError(
+            {
+              code: 'RATE_LIMITED',
+              message: errorBody.error?.message,
+              retryAfterSeconds: waitSeconds,
+            },
+            messages,
+          ),
+        );
         return;
       }
 
-      const nextErrors: FieldErrors = {};
-      for (const detail of errorBody.error?.details ?? []) {
-        if (detail.field === 'newPassword' && !nextErrors.newPassword) {
-          nextErrors.newPassword = detail.message;
-        }
-      }
-
+      const nextErrors = translateFieldDetails<'newPassword'>(errorBody.error?.details, messages);
       setFieldErrors(nextErrors);
       setErrorCode(serverCode);
       setStatus('error');
-      setBannerMessage(serverMessage);
+      setBannerMessage(
+        translateApiError(
+          {
+            code: serverCode,
+            message: errorBody.error?.message,
+            fallbackKey: 'auth.resetPassword.fallbackError',
+          },
+          messages,
+        ),
+      );
     } catch {
       setStatus('error');
       setErrorCode(null);
-      setBannerMessage('Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng và thử lại.');
+      setBannerMessage(t('auth.common.networkError'));
     }
   }
 
@@ -233,7 +237,7 @@ export function ResetPasswordForm() {
       <Card className="w-full shadow-md">
         <CardContent className="flex flex-col items-center justify-center gap-3 py-12 text-center">
           <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
-          <p className="text-sm text-muted-foreground">Đang tải...</p>
+          <p className="text-sm text-muted-foreground">{t('common.actions.loading')}</p>
         </CardContent>
       </Card>
     );
@@ -246,24 +250,22 @@ export function ResetPasswordForm() {
           <div className="mb-2 flex size-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
             <CheckCircle2 className="size-6" aria-hidden="true" />
           </div>
-          <CardTitle>Đặt lại mật khẩu thành công</CardTitle>
-          <CardDescription>
-            Mật khẩu mới đã được áp dụng và tất cả các thiết bị cũ đã được đăng xuất.
-          </CardDescription>
+          <CardTitle>{t('auth.resetPassword.successHeading')}</CardTitle>
+          <CardDescription>{t('auth.resetPassword.successSubtitle')}</CardDescription>
         </CardHeader>
 
         <CardContent className="space-y-4">
           <Alert variant="success" aria-live="polite">
             <CheckCircle2 aria-hidden="true" />
             <div>
-              <AlertTitle>Mật khẩu mới đã có hiệu lực</AlertTitle>
-              <AlertDescription>{bannerMessage}</AlertDescription>
+              <AlertTitle>{t('auth.resetPassword.successAlertTitle')}</AlertTitle>
+              <AlertDescription>{t('auth.resetPassword.successAlertBody')}</AlertDescription>
             </div>
           </Alert>
 
           <Button asChild size="lg" className="w-full">
             <Link href="/login" rel="noreferrer">
-              Đăng nhập bằng mật khẩu mới
+              {t('auth.resetPassword.loginWithNewPassword')}
             </Link>
           </Button>
         </CardContent>
@@ -278,22 +280,19 @@ export function ResetPasswordForm() {
           <div className="mb-2 flex size-12 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
             <ShieldAlert className="size-6" aria-hidden="true" />
           </div>
-          <CardTitle>Liên kết đặt lại mật khẩu không hợp lệ</CardTitle>
-          <CardDescription>
-            Liên kết không còn hiệu lực hoặc trang vừa được tải lại. Vui lòng mở lại liên kết trong
-            hộp thư hoặc yêu cầu liên kết mới.
-          </CardDescription>
+          <CardTitle>{t('auth.resetPassword.invalidLinkTitle')}</CardTitle>
+          <CardDescription>{t('auth.resetPassword.invalidLinkDescription')}</CardDescription>
         </CardHeader>
 
         <CardContent className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Button asChild className="w-full px-3">
             <Link href="/forgot-password" rel="noreferrer">
-              Yêu cầu liên kết mới
+              {t('auth.resetPassword.requestNewLink')}
             </Link>
           </Button>
           <Button asChild variant="outline" className="w-full px-3">
             <Link href="/login" rel="noreferrer">
-              Quay lại Đăng nhập
+              {t('auth.common.backToLogin')}
             </Link>
           </Button>
         </CardContent>
@@ -308,11 +307,8 @@ export function ResetPasswordForm() {
   return (
     <Card className="w-full shadow-md">
       <CardHeader className="space-y-1 text-center">
-        <CardTitle>Tạo mật khẩu mới</CardTitle>
-        <CardDescription>
-          Nhập mật khẩu mới dài 12–128 ký tự (không dấu tiếng Việt). Sau khi hoàn tất, các thiết bị
-          đang đăng nhập trước đó sẽ tự động được đăng xuất.
-        </CardDescription>
+        <CardTitle>{t('auth.resetPassword.heading')}</CardTitle>
+        <CardDescription>{t('auth.resetPassword.description')}</CardDescription>
       </CardHeader>
 
       <CardContent>
@@ -321,12 +317,17 @@ export function ResetPasswordForm() {
             <Alert variant="warning">
               <Clock aria-hidden="true" />
               <div>
-                <AlertTitle>Vui lòng chờ một lát</AlertTitle>
+                <AlertTitle>{t('auth.common.rateLimitTitle')}</AlertTitle>
                 <AlertDescription>
                   {bannerMessage}
                   {retryAfterSeconds > 0 ? (
                     <span className="mt-1 block font-medium">
-                      Thời gian chờ còn lại: {retryAfterSeconds} giây.
+                      {tCount(
+                        'auth.common.rateLimitRemainingOne',
+                        'auth.common.rateLimitRemainingOther',
+                        retryAfterSeconds,
+                        { seconds: retryAfterSeconds },
+                      )}
                     </span>
                   ) : null}
                 </AlertDescription>
@@ -340,10 +341,10 @@ export function ResetPasswordForm() {
               <div>
                 <AlertTitle>
                   {errorCode === 'TOKEN_EXPIRED'
-                    ? 'Liên kết đã hết hạn'
+                    ? t('auth.resetPassword.errorTitleExpired')
                     : errorCode === 'TOKEN_INVALID'
-                      ? 'Liên kết không hợp lệ'
-                      : 'Đặt lại mật khẩu chưa thành công'}
+                      ? t('auth.resetPassword.errorTitleInvalid')
+                      : t('auth.resetPassword.errorTitleDefault')}
                 </AlertTitle>
                 <AlertDescription>
                   {bannerMessage}
@@ -354,7 +355,7 @@ export function ResetPasswordForm() {
                         rel="noreferrer"
                         className="font-medium underline"
                       >
-                        Yêu cầu liên kết đặt lại mật khẩu mới
+                        {t('auth.resetPassword.requestNewLinkFull')}
                       </Link>
                     </span>
                   ) : null}
@@ -366,12 +367,12 @@ export function ResetPasswordForm() {
 
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="reset-new-password">Mật khẩu mới</Label>
+            <Label htmlFor="reset-new-password">{t('auth.common.newPasswordLabel')}</Label>
             <PasswordInput
               id="reset-new-password"
               name="newPassword"
               autoComplete="new-password"
-              placeholder="Tối thiểu 12 ký tự, không dấu tiếng Việt"
+              placeholder={t('auth.common.newPasswordPlaceholder')}
               value={newPassword}
               onChange={(event) => {
                 setNewPassword(event.target.value);
@@ -384,9 +385,11 @@ export function ResetPasswordForm() {
               }
               required
             />
-            <p id="reset-new-password-hint" className="text-xs text-muted-foreground">
-              Độ dài từ 12 đến 128 ký tự, cho phép khoảng trắng, không dấu tiếng Việt và không trùng
-              email/họ tên/ID tài khoản.
+            <p
+              id="reset-new-password-hint"
+              className="text-xs leading-relaxed text-muted-foreground"
+            >
+              {t('auth.common.passwordPolicyHint')}
             </p>
             {fieldErrors.newPassword ? (
               <p id="reset-new-password-error" role="alert" className="text-xs text-destructive">
@@ -396,12 +399,14 @@ export function ResetPasswordForm() {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="reset-confirm-password">Xác nhận mật khẩu mới</Label>
+            <Label htmlFor="reset-confirm-password">
+              {t('auth.common.confirmNewPasswordLabel')}
+            </Label>
             <PasswordInput
               id="reset-confirm-password"
               name="confirmPassword"
               autoComplete="new-password"
-              placeholder="Nhập lại mật khẩu mới"
+              placeholder={t('auth.common.confirmNewPasswordPlaceholder')}
               value={confirmPassword}
               onChange={(event) => {
                 setConfirmPassword(event.target.value);
@@ -429,14 +434,14 @@ export function ResetPasswordForm() {
             {isSubmitting ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                Đang cập nhật mật khẩu...
+                {t('auth.resetPassword.submitting')}
               </>
             ) : retryAfterSeconds > 0 ? (
-              `Thử lại sau ${retryAfterSeconds}s`
+              t('auth.common.retryInSeconds', { seconds: retryAfterSeconds })
             ) : (
               <>
                 <KeyRound className="size-4" aria-hidden="true" />
-                Đặt lại mật khẩu
+                {t('auth.resetPassword.submit')}
               </>
             )}
           </Button>
@@ -445,7 +450,7 @@ export function ResetPasswordForm() {
 
       <CardFooter className="flex justify-center border-t pt-4 text-sm text-muted-foreground">
         <Link href="/login" rel="noreferrer" className="font-medium text-primary hover:underline">
-          Quay lại trang Đăng nhập
+          {t('auth.common.backToLoginPage')}
         </Link>
       </CardFooter>
     </Card>

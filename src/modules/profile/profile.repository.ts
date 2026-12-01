@@ -89,8 +89,8 @@ export class ProfileRepository {
   }
 
   /**
-   * Khóa `pg_advisory_xact_lock` theo phạm vi transaction (tương thích hoàn toàn với Neon PgBouncer
-   * transaction pooling) nhằm tuần tự hóa 2 request đồng thời tranh chấp cùng 1 `@handle` mới.
+   * Acquires a transaction-scoped `pg_advisory_xact_lock` (fully compatible with Neon PgBouncer
+   * transaction pooling) to serialize concurrent requests claiming the same new `@handle`.
    */
   async acquireHandleLock(handleNormalized: string, tx: DatabaseTransaction): Promise<void> {
     const lockKey = `tomato:handle:${handleNormalized}`;
@@ -168,7 +168,7 @@ export class ProfileRepository {
     if (params.handle !== undefined) {
       patch.handle = params.handle;
       patch.handleNormalized = params.handle;
-      // Giữ đồng bộ 1-1 với cột `username` từ Giai đoạn 1.
+      // Keep 1:1 in sync with the Phase 1 `username` column.
       patch.username = params.handle;
       if (params.handleChanged) {
         patch.handleChangedAt = params.now;
@@ -210,13 +210,13 @@ export class ProfileRepository {
   }
 
   /**
-   * Tìm kiếm người dùng tối ưu chỉ trên bảng `users` (tuyệt đối KHÔNG join email `auth_identities`):
-   * - Chỉ trả các tài khoản đang `active`, chưa bị xóa (`deleted_at IS NULL`),
-   *   và KHÔNG có quan hệ chặn hai chiều với `viewerUserId`.
-   * - Xếp hạng ưu tiên:
-   *   0: Khớp chính xác `@handle`
-   *   1: Khớp tiền tố `@handle` (`LIKE prefix%` — dùng B-Tree `varchar_pattern_ops`)
-   *   2: Khớp tên hiển thị `full_name` (`ILIKE` hoặc tương đồng `pg_trgm` — dùng GIN `gin_trgm_ops`)
+   * Optimized user search strictly on the `users` table (NEVER joins `auth_identities` email):
+   * - Returns only `active`, non-deleted (`deleted_at IS NULL`) accounts
+   *   with NO bidirectional block against `viewerUserId`.
+   * - Ranking priority:
+   *   0: Exact `@handle` match
+   *   1: `@handle` prefix match (`LIKE prefix%` via B-Tree `varchar_pattern_ops`)
+   *   2: Display name `full_name` match (`ILIKE` or `pg_trgm` similarity via GIN `gin_trgm_ops`)
    */
   async searchActiveUsers(
     params: SearchUsersParams,

@@ -21,7 +21,7 @@ export interface NotificationPolicyResource {
 }
 
 /**
- * Tầng Policy ReBAC tập trung cho Thông báo (Deny-by-default, fail-closed).
+ * Centralized ReBAC policy layer for Notifications (deny-by-default, fail-closed).
  */
 export function authorizeNotificationAction(
   actor: AuthenticatedPrincipal | null | undefined,

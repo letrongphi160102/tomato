@@ -9,8 +9,8 @@ const IDB_DATABASE_NAME = 'tomato_e2ee_keystore_v1';
 const IDB_STORE_NAME = 'device_keys';
 const IDB_VERSION = 1;
 
-// Bộ nhớ đệm đọc xuyên suốt (read-through RAM cache) + fallback khi IndexedDB không khả dụng.
-// Lưu ý bảo mật: `CryptoKey` riêng tư luôn có `extractable: false`, tuyệt đối không ghi ra localStorage/sessionStorage.
+// Read-through RAM cache + fallback when IndexedDB is unavailable.
+// Security note: private `CryptoKey` handles always have `extractable: false` and are never written to localStorage/sessionStorage.
 const memoryKeystore = new Map<string, E2eeDeviceKeyPairMaterial>();
 let sharedDbPromise: Promise<IDBDatabase> | null = null;
 
@@ -42,7 +42,7 @@ function getSharedKeystoreDb(): Promise<IDBDatabase> {
         try {
           db.close();
         } catch {
-          // Bỏ qua nếu kết nối đã đóng.
+          // Ignore if the connection is already closed.
         }
       };
       db.onclose = () => {
@@ -110,13 +110,13 @@ async function idbPut(key: string, value: E2eeDeviceKeyPairMaterial): Promise<vo
     });
   } catch {
     sharedDbPromise = null;
-    // Đã lưu trong memoryKeystore làm fallback an toàn.
+    // Already stored in memoryKeystore as a safe fallback.
   }
 }
 
 /**
- * Lưu một cặp khóa thiết bị (hoặc khóa khôi phục từ mã PIN / bootstrap) đã ở trạng thái `extractable: false`
- * vào IndexedDB theo cả slot (`primary` / `backup` / `bootstrap`) và `keyFingerprint`.
+ * Persist a non-extractable (`extractable: false`) device key pair (or PIN-restored / bootstrap key pair)
+ * in IndexedDB indexed by both slot (`primary` / `backup` / `bootstrap`) and `keyFingerprint`.
  */
 export async function saveDeviceKeyMaterial(
   material: E2eeDeviceKeyPairMaterial,
@@ -153,8 +153,8 @@ export async function getDeviceKeyMaterialByFingerprint(
 }
 
 /**
- * Nạp cặp khóa khởi tạo hộp thư mặc định (Pre-Key Bootstrap) vào IndexedDB với `extractable: false`
- * và xóa sạch thành phần khóa riêng `d` trong RAM để giải mã được các tin nhắn gửi đến lúc tài khoản ngoại tuyến.
+ * Import the default inbox Pre-Key Bootstrap pair into IndexedDB with `extractable: false`
+ * and scrub private scalar `d` from RAM so messages received while offline can be decrypted.
  */
 export async function importAndStoreBootstrapKeyMaterial(
   userPublicId: string,
@@ -227,8 +227,8 @@ export async function importAndStoreBootstrapKeyMaterial(
 }
 
 /**
- * Lấy toàn bộ các khóa giải mã hiện có của người dùng trên trình duyệt này
- * (bao gồm khóa thiết bị chính, khóa hộp thư mặc định và khóa đồng bộ từ mã PIN nếu có).
+ * Retrieve all decryption key pairs available for the user in this browser
+ * (including the primary device key, default inbox bootstrap key, and PIN sync key if present).
  */
 export async function listLocalDeviceKeyMaterials(
   userPublicId: string,
@@ -252,8 +252,8 @@ export async function listLocalDeviceKeyMaterials(
 }
 
 /**
- * Sinh cặp khóa thiết bị mới bằng WebCrypto với khóa riêng `extractable: false`
- * (ECDH P-256 để thỏa thuận khóa + ECDSA P-256 để ký xác thực người gửi) và lưu vào IndexedDB.
+ * Generate a new device key pair via WebCrypto with `extractable: false` private keys
+ * (ECDH P-256 for key agreement + ECDSA P-256 for sender authentication) and persist it to IndexedDB.
  */
 export async function getOrCreatePrimaryDeviceKeyMaterial(
   userPublicId: string,
@@ -276,7 +276,7 @@ export async function getOrCreatePrimaryDeviceKeyMaterial(
   const [identityPair, signingPair] = await Promise.all([
     cryptoObj.subtle.generateKey(
       { name: 'ECDH', namedCurve: 'P-256' },
-      false, // extractable: false — khóa riêng không thể xuất ra khỏi WebCrypto/IndexedDB
+      false, // extractable: false -- private keys cannot be exported out of WebCrypto/IndexedDB
       ['deriveBits'],
     ),
     cryptoObj.subtle.generateKey(

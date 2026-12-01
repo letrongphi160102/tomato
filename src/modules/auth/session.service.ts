@@ -32,14 +32,14 @@ export const SESSION_ABSOLUTE_TTL_DAYS = 30;
 export const SESSION_ABSOLUTE_TTL_MS = SESSION_ABSOLUTE_TTL_DAYS * 24 * 60 * 60 * 1000;
 export const SESSION_IDLE_TTL_DAYS = 14;
 export const SESSION_IDLE_TTL_MS = SESSION_IDLE_TTL_DAYS * 24 * 60 * 60 * 1000;
-/** Thiết bị khác có hoạt động trong 15 phút gần đây được phân loại là "Đang hoạt động" (Online). */
+/** Other devices active within the last 15 minutes are classified as "Active" (Online). */
 export const SESSION_ONLINE_THRESHOLD_MS = 15 * 60 * 1000;
-/** Tiết lưu cập nhật `last_used_at` tối đa 5 phút/lần trên API đọc để tối ưu chi phí ghi Neon Free. */
+/** Throttle `last_used_at` updates to at most once every 5 minutes on read APIs to minimize Neon Free write load. */
 export const SESSION_LAST_USED_TOUCH_INTERVAL_MS = 5 * 60 * 1000;
-/** Giới hạn số thiết bị/lịch sử đăng nhập gần nhất trả về cho trang quản lý thiết bị. */
+/** Maximum number of recent active devices and login history entries returned for the device management page. */
 export const SESSION_LIST_MAX_ITEMS = 25;
-// Địa chỉ IPv4 chưa xác định theo RFC 1122 dùng cho cột `sessions.ip_address INET NOT NULL`
-// khi request chạy cục bộ không đi qua reverse proxy gắn header IP.
+// Unspecified IPv4 address per RFC 1122 used for `sessions.ip_address INET NOT NULL`
+// when local requests do not pass through a reverse proxy that attaches client IP headers.
 export const FALLBACK_SESSION_IP_ADDRESS = '0.0.0.0';
 
 const MIN_OPAQUE_REFRESH_TOKEN_LENGTH = 32;
@@ -148,8 +148,8 @@ type RevokeAllSessionsTransactionOutcome =
   { readonly kind: 'revoked'; readonly count: number } | { readonly kind: 'unauthorized' };
 
 /**
- * Kiểm tra thống nhất một bản ghi phiên có còn đang hoạt động hợp lệ (chưa thu hồi,
- * chưa quá hạn tuyệt đối 30 ngày và chưa quá hạn không hoạt động 14 ngày) hay không.
+ * Uniformly checks whether a session record is still active and valid (not revoked,
+ * within the 30-day absolute lifetime, and within the 14-day idle timeout).
  */
 export function isSessionCurrentlyActive(
   session: Pick<SessionRow, 'revokedAt' | 'expiresAt' | 'lastUsedAt'>,
@@ -175,10 +175,10 @@ export function toPublicUserProfile(user: UserRow): PublicUserProfile {
 }
 
 /**
- * Phân loại tập bản ghi đại diện theo từng `family_id` thành:
- * - `sessions`: thiết bị đang có phiên hợp lệ (thiết bị hiện tại lên đầu; phân biệt `online` <= 15p vs `offline` > 15p).
- * - `history`: lịch sử thiết bị đã đăng xuất (`logged_out`) hoặc hết hạn (`expired`).
- * Không bao giờ trả về khóa nội bộ `id`, `userId`, `familyId` hay `refreshTokenHash`.
+ * Classifies representative session records per `family_id` into:
+ * - `sessions`: devices with active valid sessions (current device first; distinguishes `online` <= 15m vs `offline` > 15m).
+ * - `history`: previously signed-out (`logged_out`) or expired (`expired`) device sessions.
+ * Never exposes internal identifiers `id`, `userId`, `familyId`, or `refreshTokenHash`.
  */
 export function classifyDeviceSessions(
   rows: readonly SessionRow[],
@@ -251,10 +251,10 @@ export function classifyDeviceSessions(
 }
 
 /**
- * Tầng nghiệp vụ Quản lý Phiên & Thiết bị (tách biệt hoàn toàn khỏi Next.js HTTP/Cookies).
- * - Quản lý vòng đời Access Token (15p), Refresh Token (>=256-bit, SHA-256, family_id),
- *   xoay vòng nguyên tử trong DB Transaction, phát hiện tái sử dụng (Reuse Detection),
- *   hạn tuyệt đối 30 ngày, hạn không hoạt động 14 ngày và phân quyền chống IDOR qua `auth.policy.ts`.
+ * Session & Device Management domain service (completely decoupled from Next.js HTTP/Cookies).
+ * - Manages Access Token (15m) and Refresh Token (>=256-bit, SHA-256, `family_id`) lifecycles,
+ *   atomic rotation inside DB transactions, token reuse detection,
+ *   30-day absolute expiry, 14-day idle timeout, and anti-IDOR authorization via `auth.policy.ts`.
  */
 export class SessionService {
   private readonly repository: AuthRepository;
@@ -270,9 +270,9 @@ export class SessionService {
   }
 
   /**
-   * Khởi tạo phiên mới cho thiết bị đăng nhập:
-   * sinh UUIDv7 nội bộ, `public_id` công khai, `family_id`, Refresh Token >= 256-bit (chỉ lưu SHA-256),
-   * Access Token JWT 15 phút (`sub`, `sid`) và CSRF Token 256-bit mới chống CSRF fixation.
+   * Creates a new session for a newly authenticated device:
+   * generates an internal UUIDv7, public `public_id`, `family_id`, >= 256-bit Refresh Token (stored only as SHA-256),
+   * 15-minute Access Token JWT (`sub`, `sid`), and a fresh 256-bit CSRF Token to prevent CSRF fixation.
    */
   async createSessionForUser(
     user: UserRow,
@@ -327,8 +327,8 @@ export class SessionService {
   }
 
   /**
-   * Xác thực Access Token JWT và đối chiếu đồng bộ phiên/tài khoản trong PostgreSQL
-   * để đảm bảo thao tác đăng xuất / thu hồi thiết bị có hiệu lực ngay lập tức trên mọi API Auth.
+   * Verifies the Access Token JWT and synchronously checks session and account state in PostgreSQL
+   * so sign-out and device revocation take effect immediately across all Auth APIs.
    */
   async authenticateAccessToken(accessToken: string | null): Promise<AuthenticatedPrincipal> {
     if (!accessToken || accessToken.trim().length === 0) {
@@ -382,8 +382,8 @@ export class SessionService {
       });
     }
 
-    // Tiết lưu cập nhật `last_used_at` (tối đa 5 phút/lần) để hiển thị trạng thái Online/Offline
-    // sát thực tế mà không gây tải ghi liên tục lên PostgreSQL Serverless (Neon Free).
+    // Throttle `last_used_at` updates (at most once every 5 minutes) to keep Online/Offline status
+    // accurate without causing continuous write load on Serverless PostgreSQL (Neon Free).
     let effectiveSession = session;
     if (
       currentTime.getTime() - session.lastUsedAt.getTime() >= SESSION_LAST_USED_TOUCH_INTERVAL_MS &&
@@ -403,11 +403,11 @@ export class SessionService {
   }
 
   /**
-   * Xoay vòng Refresh Token nguyên tử trong DB Transaction kèm Reuse Detection (Mục 6.2):
-   * - Nếu phát hiện Refresh Token cũ đã từng bị xoay vòng (`token_rotated` / `token_reuse`)
-   *   -> thu hồi TOÀN BỘ phiên còn sống cùng `family_id`, ghi Audit Log `TOKEN_REUSE_DETECTED`,
-   *   yêu cầu Route Handler xóa cookie và trả `401`.
-   * - Kiểm tra cả hạn tuyệt đối (30 ngày) và hạn không hoạt động (14 ngày).
+   * Atomically rotates a Refresh Token inside a DB transaction with reuse detection (Section 6.2):
+   * - If a previously rotated Refresh Token is presented (`token_rotated` / `token_reuse`)
+   *   -> revokes ALL active sessions sharing `family_id`, records a `TOKEN_REUSE_DETECTED` audit log,
+   *   and instructs the Route Handler to clear cookies and return `401`.
+   * - Enforces both the 30-day absolute expiry and the 14-day idle timeout.
    */
   async refreshSession(
     refreshToken: string | null,
@@ -438,8 +438,8 @@ export class SessionService {
     const currentTime = this.now();
     const tokenHash = hashTokenSha256(refreshToken);
 
-    // Quan trọng: trả về kết quả phân nhánh thay vì throw bên trong transaction,
-    // để lệnh thu hồi toàn bộ `family_id` và bản ghi `TOKEN_REUSE_DETECTED` LUÔN được COMMIT.
+    // Important: return a discriminated result instead of throwing inside the transaction
+    // so revoking the entire `family_id` and writing `TOKEN_REUSE_DETECTED` are ALWAYS committed.
     const outcome = await this.repository
       .getDb()
       .transaction<RefreshTransactionOutcome>(async (tx) => {
@@ -535,7 +535,7 @@ export class SessionService {
               deviceInfo,
               ipAddress,
               lastUsedAt: currentTime,
-              // Giữ nguyên mốc đăng nhập ban đầu và hạn tuyệt đối 30 ngày của chuỗi phiên.
+              // Preserve the original login timestamp and 30-day absolute expiry of the session family.
               expiresAt: session.expiresAt,
               createdAt: session.createdAt,
             },
@@ -587,8 +587,8 @@ export class SessionService {
   }
 
   /**
-   * Đăng xuất thiết bị hiện tại: thu hồi phiên trong DB (hỗ trợ cả khi Access Token đã hết hạn
-   * bằng cách dự phòng tra cứu Refresh Token đang hoạt động) và ghi Audit Log `SESSION_REVOKED`.
+   * Signs out the current device: revokes the session in the DB (supporting expired Access Tokens
+   * by falling back to the active Refresh Token) and writes a `SESSION_REVOKED` audit log.
    */
   async logoutCurrentSession(
     tokens: { readonly accessToken: string | null; readonly refreshToken: string | null },
@@ -601,8 +601,8 @@ export class SessionService {
       try {
         const claims = await verifyAccessToken(tokens.accessToken, { currentDate: currentTime });
         const match = await this.repository.findSessionWithUserByPublicId(claims.sid);
-        // Chấp nhận cả phiên vừa xoay vòng (`token_rotated`) để triệt tiêu race condition
-        // khi 1 tab vừa chạy Silent Refresh `S1 -> S2` ngay trước lúc tab khác bấm Đăng xuất bằng AT1.
+        // Also accept a just-rotated session (`token_rotated`) to eliminate the race condition
+        // where one tab completes Silent Refresh (`S1 -> S2`) right before another tab signs out with AT1.
         if (
           match &&
           match.user.publicId === claims.sub &&
@@ -611,7 +611,7 @@ export class SessionService {
           targetSession = match.session;
         }
       } catch {
-        // Access Token có thể đã hết hạn sau 15 phút; rơi sang kiểm tra Refresh Token bên dưới.
+        // Access Token may have expired after 15 minutes; fall back to Refresh Token lookup below.
       }
     }
 
@@ -634,9 +634,9 @@ export class SessionService {
     if (targetSession) {
       const sessionToRevoke = targetSession;
       await this.repository.getDb().transaction(async (tx) => {
-        // Tuân thủ thứ tự khóa chuẩn (`users FOR SHARE` -> `advisory(familyId)` -> `sessions`)
-        // và thu hồi toàn bộ chuỗi `family_id` của thiết bị hiện tại để triệt tiêu race condition
-        // khi `/refresh` vừa xoay vòng `RT1 -> RT2` song song trong cùng mili-giây với `/logout`.
+        // Follow the canonical lock order (`users FOR SHARE` -> `advisory(familyId)` -> `sessions`)
+        // and revoke the entire `family_id` chain of the current device to eliminate the race condition
+        // when `/refresh` rotates `RT1 -> RT2` concurrently in the same millisecond as `/logout`.
         await this.repository.lockUserById(sessionToRevoke.userId, tx, 'share');
         await this.repository.acquireSessionFamilyLock(sessionToRevoke.familyId, tx);
         const revokedIds = await this.repository.revokeSessionFamily(
@@ -704,8 +704,8 @@ export class SessionService {
   }
 
   /**
-   * Thu hồi 1 thiết bị cụ thể theo `session.public_id`.
-   * Bắt buộc kiểm tra chủ sở hữu qua `assertCanRevokeSession` (Deny by default -> 404 nếu sai chủ).
+   * Revokes a specific device session by `session.public_id`.
+   * Enforces ownership via `assertCanRevokeSession` (deny-by-default -> 404 on mismatch).
    */
   async revokeSession(
     principal: AuthenticatedPrincipal,
@@ -721,8 +721,8 @@ export class SessionService {
       });
     }
 
-    // Phòng thủ chiều sâu chống IDOR: lọc chủ sở hữu `user_id` ngay tại tầng SQL,
-    // đồng thời tiếp tục kiểm tra tập trung qua `auth.policy.ts` (Deny by default).
+    // Defense-in-depth against IDOR: filter by owner `user_id` at the SQL layer
+    // while also enforcing centralized authorization via `auth.policy.ts` (deny-by-default).
     const targetSession = await this.repository.findSessionByPublicIdForUser(
       parsedId.data,
       principal.user.id,
@@ -743,8 +743,8 @@ export class SessionService {
     const txOutcome = await this.repository
       .getDb()
       .transaction<RevokeSessionTransactionOutcome>(async (tx) => {
-        // Tuân thủ thứ tự khóa toàn cục (`users FOR SHARE` -> `advisory(familyId)` -> `sessions`)
-        // và tái kiểm tra trạng thái user/phiên hiện tại/phiên mục tiêu trong transaction chống TOCTOU.
+        // Follow the global lock order (`users FOR SHARE` -> `advisory(familyId)` -> `sessions`)
+        // and re-verify user, current session, and target session state inside the transaction to prevent TOCTOU.
         const lockedUser = await this.repository.lockUserById(principal.user.id, tx, 'share');
         if (!lockedUser || lockedUser.status !== 'active') {
           return 'unauthorized';
@@ -824,8 +824,8 @@ export class SessionService {
   }
 
   /**
-   * Đăng xuất đồng loạt tất cả thiết bị khác (mặc định `includeCurrent: false`) hoặc toàn bộ thiết bị.
-   * Bắt buộc kiểm tra qua `auth.policy.ts` và tái xác minh trạng thái tài khoản/phiên trong transaction.
+   * Signs out all other devices in bulk (defaults to `includeCurrent: false`) or all devices.
+   * Enforces authorization via `auth.policy.ts` and re-verifies account and session state inside the transaction.
    */
   async revokeAllSessions(
     principal: AuthenticatedPrincipal,
@@ -850,8 +850,8 @@ export class SessionService {
     const txOutcome = await this.repository
       .getDb()
       .transaction<RevokeAllSessionsTransactionOutcome>(async (tx) => {
-        // Khóa `users FOR UPDATE` và xác minh lại tài khoản + phiên hiện tại trước khi thu hồi hàng loạt
-        // nhằm chặn TOCTOU nếu phiên gọi vừa bị thu hồi hoặc tài khoản vừa bị khóa/đình chỉ song song.
+        // Lock `users FOR UPDATE` and re-verify the account and current session before bulk revocation
+        // to prevent TOCTOU if the caller session was just revoked or the account was concurrently locked/suspended.
         const lockedUser = await this.repository.lockUserById(principal.user.id, tx, 'update');
         if (!lockedUser || lockedUser.status !== 'active') {
           return { kind: 'unauthorized' };

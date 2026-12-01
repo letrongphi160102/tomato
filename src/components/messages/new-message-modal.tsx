@@ -7,6 +7,7 @@ import { UserAvatar } from '@/components/profile/user-avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { authFetch } from '@/lib/auth-client';
+import { useT } from '@/lib/i18n/locale-context';
 import type { UserSearchItemDto } from '@/modules/profile';
 
 export interface NewMessageModalProps {
@@ -16,6 +17,7 @@ export interface NewMessageModalProps {
 }
 
 export function NewMessageModal({ open, onClose, onSelectRecipient }: NewMessageModalProps) {
+  const t = useT();
   const [query, setQuery] = React.useState('');
   const [results, setResults] = React.useState<readonly UserSearchItemDto[]>([]);
   const [searching, setSearching] = React.useState(false);
@@ -92,7 +94,9 @@ export function NewMessageModal({ open, onClose, onSelectRecipient }: NewMessage
       onClose();
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : 'Không thể mở cuộc trò chuyện lúc này.',
+        error instanceof Error && error.message
+          ? error.message
+          : t('messages.newMessageModal.openError'),
       );
     } finally {
       setStartingId(null);
@@ -109,13 +113,13 @@ export function NewMessageModal({ open, onClose, onSelectRecipient }: NewMessage
       <div className="flex max-h-[80vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border bg-background shadow-xl">
         <div className="flex items-center justify-between border-b px-4 py-3.5">
           <h2 id="new-message-modal-title" className="text-sm font-semibold text-foreground">
-            Tin nhắn mới
+            {t('messages.newMessageModal.title')}
           </h2>
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="Đóng hộp thoại"
+            aria-label={t('common.actions.closeDialog')}
             onClick={onClose}
             className="size-8 rounded-full"
           >
@@ -134,8 +138,8 @@ export function NewMessageModal({ open, onClose, onSelectRecipient }: NewMessage
               name="newMessageRecipientSearch"
               type="search"
               autoComplete="off"
-              aria-label="Tìm người nhận tin nhắn"
-              placeholder="Tìm theo @tên_người_dùng hoặc tên hiển thị..."
+              aria-label={t('messages.newMessageModal.searchAria')}
+              placeholder={t('messages.newMessageModal.searchPlaceholder')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="pl-9"
@@ -157,13 +161,13 @@ export function NewMessageModal({ open, onClose, onSelectRecipient }: NewMessage
           {searching ? (
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
-              <span>Đang tìm kiếm...</span>
+              <span>{t('messages.newMessageModal.searching')}</span>
             </div>
           ) : displayedResults.length === 0 ? (
             <div className="py-10 text-center text-xs text-muted-foreground">
               {cleanQuery.length < 2
-                ? 'Nhập ít nhất 2 ký tự để tìm người nhận.'
-                : 'Không tìm thấy tài khoản phù hợp.'}
+                ? t('messages.newMessageModal.minCharsHint')
+                : t('messages.newMessageModal.empty')}
             </div>
           ) : (
             <ul className="space-y-1">

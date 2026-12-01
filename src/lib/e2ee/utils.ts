@@ -1,6 +1,6 @@
 import { E2eeCryptoError, type E2eePublicJwk } from '@/lib/e2ee/types';
 
-// Các ký tự điều khiển hướng văn bản nguy hiểm (Bidi / RTL Override U+202A..U+202E, U+2066..U+2069) và Null byte.
+// Dangerous bidirectional text control characters (Bidi / RTL Override U+202A..U+202E, U+2066..U+2069) and null bytes.
 const DANGEROUS_TEXT_CONTROL_CHARS_REGEX = /[\u0000\u202A-\u202E\u2066-\u2069]/g;
 
 export function getWebCrypto(): Crypto {
@@ -103,8 +103,8 @@ export function normalizePublicP256Jwk(raw: JsonWebKey | E2eePublicJwk): E2eePub
 }
 
 /**
- * Tính SHA-256 fingerprint 64 ký tự hex ràng buộc chặt chẽ cả khóa định danh ECDH P-256
- * và khóa chữ ký ECDSA P-256 của thiết bị. Công thức này được dùng thống nhất ở cả Client và Server.
+ * Compute a 64-character hex SHA-256 fingerprint cryptographically binding both the device's
+ * ECDH P-256 identity key and ECDSA P-256 signing key. Shared identically across client and server.
  */
 export async function computeDeviceKeyFingerprint(
   identityPublicKeyJwk: E2eePublicJwk,

@@ -5,7 +5,7 @@ import { fileTypeFromBuffer } from 'file-type';
 import sharp, { type Metadata } from 'sharp';
 
 export const AVATAR_MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
-export const AVATAR_MAX_INPUT_PIXELS = 25_000_000; // Chống decompression bomb (25 megapixel)
+export const AVATAR_MAX_INPUT_PIXELS = 25_000_000; // Guard against decompression bombs (25 megapixels max)
 export const AVATAR_MIN_DIMENSION_PX = 16;
 export const AVATAR_MAX_DIMENSION_PX = 10_000;
 export const AVATAR_OUTPUT_SIZE_PX = 512;
@@ -48,12 +48,12 @@ export interface ProcessedAvatarResult {
 const INVALID_AVATAR_MESSAGE = 'Ảnh không hợp lệ hoặc vượt quá kích thước cho phép.';
 
 /**
- * Pipeline xử lý ảnh đại diện an toàn bằng `file-type` + `sharp` (Node.js Runtime):
- * 1. Giới hạn kích thước đầu vào <= 10 MB.
- * 2. Đọc magic bytes: chỉ chấp nhận JPEG, PNG, WebP (cấm tuyệt đối SVG, script, file giả đuôi).
- * 3. Chống decompression bomb: giới hạn tổng pixel <= 25.000.000 và cạnh <= 10.000 px.
- * 4. Tự động xoay hướng EXIF, cắt vuông 512x512, nén WebP và xóa sạch toàn bộ EXIF/GPS/metadata.
- * 5. Sinh tên lưu trữ ngẫu nhiên 128-bit CSPRNG (`avatars/<32-hex>.webp`).
+ * Hardened avatar processing pipeline using `file-type` + `sharp` (Node.js runtime):
+ * 1. Enforces input size <= 10 MB.
+ * 2. Inspects magic bytes: accepts JPEG, PNG, and WebP only (strictly rejects SVG, scripts, and spoofed extensions).
+ * 3. Mitigates decompression bombs: caps total pixels <= 25,000,000 and max dimension <= 10,000 px.
+ * 4. Auto-orients via EXIF, center-crops to 512x512, encodes to WebP, and strips all EXIF/GPS/metadata.
+ * 5. Generates a 128-bit CSPRNG storage key (`avatars/<32-hex>.webp`).
  */
 export async function processAvatarImage(inputBuffer: Buffer): Promise<ProcessedAvatarResult> {
   if (!Buffer.isBuffer(inputBuffer) || inputBuffer.byteLength === 0) {
@@ -64,7 +64,7 @@ export async function processAvatarImage(inputBuffer: Buffer): Promise<Processed
     throw new AvatarValidationError('FILE_TOO_LARGE', INVALID_AVATAR_MESSAGE);
   }
 
-  // Kiểm tra magic bytes thực tế (không tin Content-Type hay đuôi tên file từ client).
+  // Inspect actual magic bytes (never trust client-supplied Content-Type or file extensions).
   const detected = await fileTypeFromBuffer(inputBuffer);
   if (!detected || !ALLOWED_AVATAR_MIME_TYPES.has(detected.mime)) {
     throw new AvatarValidationError('UNSUPPORTED_TYPE', INVALID_AVATAR_MESSAGE);
@@ -98,7 +98,7 @@ export async function processAvatarImage(inputBuffer: Buffer): Promise<Processed
   }
 
   try {
-    // Không gọi `.keepMetadata()` / `.withMetadata()` để xóa sạch 100% EXIF, GPS, XMP, IPTC.
+    // Do not call `.keepMetadata()` / `.withMetadata()` so 100% of EXIF, GPS, XMP, and IPTC metadata is stripped.
     const { data, info } = await sharp(inputBuffer, {
       limitInputPixels: AVATAR_MAX_INPUT_PIXELS,
       failOn: 'error',

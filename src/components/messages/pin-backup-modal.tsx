@@ -25,6 +25,10 @@ import {
   restorePinProtectedKeyBackup,
   type EncryptedKeyBackupBundleDto,
 } from '@/lib/e2ee/pin-backup';
+import { E2eeCryptoError } from '@/lib/e2ee/types';
+import { translateApiError, translateE2eeError } from '@/lib/i18n/error-translator';
+import { useI18n } from '@/lib/i18n/locale-context';
+import type { I18nMessages } from '@/lib/i18n/types';
 import type { E2eeKeyBackupDto } from '@/modules/chat';
 
 export type PinBackupModalMode = 'create_mandatory' | 'restore' | 'change' | 'forgot';
@@ -66,11 +70,22 @@ function toBundleDto(backup: E2eeKeyBackupDto): EncryptedKeyBackupBundleDto {
   };
 }
 
-async function fetchLatestBackupFromServer(): Promise<E2eeKeyBackupDto | null> {
+async function fetchLatestBackupFromServer(
+  messages: I18nMessages,
+): Promise<E2eeKeyBackupDto | null> {
   const response = await authFetch('/api/v1/e2ee/backup', { method: 'GET' });
   if (!response.ok) {
     const errBody = (await response.json().catch(() => null)) as ApiErrorBody | null;
-    throw new Error(errBody?.error?.message ?? 'Không thể tải thông tin mã PIN lúc này.');
+    throw new Error(
+      translateApiError(
+        {
+          code: errBody?.error?.code,
+          message: errBody?.error?.message,
+          fallbackKey: 'messages.pinModal.errorFetchBackup',
+        },
+        messages,
+      ),
+    );
   }
   const data = (await response.json()) as { readonly backup?: E2eeKeyBackupDto | null };
   return data.backup ?? null;
@@ -83,14 +98,15 @@ export interface MandatoryPinSetupPanelProps {
 }
 
 /**
- * Biểu mẫu tạo Mã PIN 6 số bắt buộc lần đầu (dùng trực tiếp bên trong `FloatingMessagesWidget`
- * khi tài khoản chưa từng tạo mã PIN — không có nút bỏ qua để vào nhắn tin).
+ * Mandatory first-time 6-digit PIN setup form (embedded directly inside `FloatingMessagesWidget`
+ * when the account has never configured a backup PIN - cannot be skipped before messaging).
  */
 export function MandatoryPinSetupPanel({
   currentUserPublicId,
   compact = false,
   onCompleted,
 }: MandatoryPinSetupPanelProps) {
+  const { messages, t } = useI18n();
   const [pin, setPin] = React.useState('');
   const [confirmPin, setConfirmPin] = React.useState('');
   const [submitting, setSubmitting] = React.useState(false);
@@ -103,11 +119,11 @@ export function MandatoryPinSetupPanel({
     }
 
     if (!/^\d{6}$/.test(pin)) {
-      setErrorMessage('Vui lòng nhập mã PIN gồm đúng 6 chữ số.');
+      setErrorMessage(t('messages.pinModal.errorPinLength'));
       return;
     }
     if (pin !== confirmPin) {
-      setErrorMessage('Mã PIN xác nhận chưa trùng khớp.');
+      setErrorMessage(t('messages.pinModal.errorConfirmMismatch'));
       return;
     }
 
@@ -138,7 +154,16 @@ export function MandatoryPinSetupPanel({
 
       if (!response.ok) {
         const errBody = (await response.json().catch(() => null)) as ApiErrorBody | null;
-        throw new Error(errBody?.error?.message ?? 'Không thể lưu mã PIN lúc này.');
+        throw new Error(
+          translateApiError(
+            {
+              code: errBody?.error?.code,
+              message: errBody?.error?.message,
+              fallbackKey: 'messages.pinModal.errorSavePin',
+            },
+            messages,
+          ),
+        );
       }
 
       const data = (await response.json().catch(() => null)) as {
@@ -148,9 +173,15 @@ export function MandatoryPinSetupPanel({
       await saveDeviceKeyMaterial(created.localMaterial, 'backup');
       await onCompleted({ mode: 'created', updatedBackup: data?.backup ?? null });
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : 'Không thể tạo mã PIN. Vui lòng thử lại.',
-      );
+      if (error instanceof E2eeCryptoError) {
+        setErrorMessage(translateE2eeError(error, messages, 'messages.pinModal.errorCreatePin'));
+      } else {
+        setErrorMessage(
+          error instanceof Error && error.message
+            ? error.message
+            : t('messages.pinModal.errorCreatePin'),
+        );
+      }
     } finally {
       setSubmitting(false);
     }
@@ -162,17 +193,16 @@ export function MandatoryPinSetupPanel({
         <KeyRound className="size-5" aria-hidden="true" />
       </div>
       <h3 className="mt-3 text-center text-sm font-semibold text-foreground">
-        Tạo mã PIN tin nhắn
+        {t('messages.pinModal.titleCreate')}
       </h3>
       <p className="mt-1 text-center text-xs leading-relaxed text-muted-foreground">
-        Tạo mã PIN gồm 6 chữ số để bảo vệ và đồng bộ lịch sử trò chuyện khi bạn đăng nhập trên thiết
-        bị mới.
+        {t('messages.pinModal.mandatoryDescription')}
       </p>
 
       <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
         <div className="space-y-1">
           <Label htmlFor="mandatory-pin-input" className="text-xs">
-            Mã PIN (6 chữ số)
+            {t('messages.pinModal.pinLabel')}
           </Label>
           <Input
             id="mandatory-pin-input"
@@ -195,7 +225,7 @@ export function MandatoryPinSetupPanel({
 
         <div className="space-y-1">
           <Label htmlFor="mandatory-pin-confirm" className="text-xs">
-            Nhập lại mã PIN
+            {t('messages.pinModal.confirmPinLabel')}
           </Label>
           <Input
             id="mandatory-pin-confirm"
@@ -231,10 +261,10 @@ export function MandatoryPinSetupPanel({
           {submitting ? (
             <>
               <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-              <span>Đang thiết lập...</span>
+              <span>{t('messages.pinModal.submitCreating')}</span>
             </>
           ) : (
-            <span>Tạo mã PIN</span>
+            <span>{t('messages.pinModal.submitCreate')}</span>
           )}
         </Button>
       </form>
@@ -251,18 +281,19 @@ export function PinBackupModal({
   onClose,
   onCompleted,
 }: PinBackupModalProps) {
+  const { messages, t } = useI18n();
   const titleId = React.useId();
   const [mode, setMode] = React.useState<PinBackupModalMode>(initialMode);
   const [previousModeBeforeForgot, setPreviousModeBeforeForgot] = React.useState<
     'restore' | 'change'
   >(initialMode === 'change' ? 'change' : 'restore');
 
-  // Trạng thái dùng cho Tạo mới / Nhập PIN / Đổi PIN
+  // State for Create PIN / Enter PIN / Change PIN flows
   const [currentPin, setCurrentPin] = React.useState('');
   const [pin, setPin] = React.useState('');
   const [confirmPin, setConfirmPin] = React.useState('');
 
-  // Trạng thái dùng cho Quên mã PIN (2 bước xác thực Email)
+  // State for Forgot PIN flow (2-step email verification)
   const [forgotStep, setForgotStep] = React.useState<'warning' | 'confirm'>('warning');
   const [maskedEmail, setMaskedEmail] = React.useState<string | null>(null);
   const [otpCode, setOtpCode] = React.useState('');
@@ -345,7 +376,14 @@ export function PinBackupModal({
           }
         }
         throw new Error(
-          errBody?.error?.message ?? 'Không thể gửi mã xác nhận lúc này. Vui lòng thử lại.',
+          translateApiError(
+            {
+              code: errBody?.error?.code,
+              message: errBody?.error?.message,
+              fallbackKey: 'messages.pinModal.errorSendOtp',
+            },
+            messages,
+          ),
         );
       }
 
@@ -358,7 +396,9 @@ export function PinBackupModal({
       setForgotStep('confirm');
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : 'Không thể gửi mã xác nhận qua email.',
+        error instanceof Error && error.message
+          ? error.message
+          : t('messages.pinModal.errorSendOtpFallback'),
       );
     } finally {
       setRequestingOtp(false);
@@ -377,11 +417,11 @@ export function PinBackupModal({
     try {
       if (mode === 'create_mandatory') {
         if (!/^\d{6}$/.test(pin)) {
-          setErrorMessage('Vui lòng nhập mã PIN gồm đúng 6 chữ số.');
+          setErrorMessage(t('messages.pinModal.errorPinLength'));
           return;
         }
         if (pin !== confirmPin) {
-          setErrorMessage('Mã PIN xác nhận không trùng khớp.');
+          setErrorMessage(t('messages.pinModal.errorConfirmMismatch'));
           return;
         }
 
@@ -409,7 +449,16 @@ export function PinBackupModal({
 
         if (!response.ok) {
           const errBody = (await response.json().catch(() => null)) as ApiErrorBody | null;
-          throw new Error(errBody?.error?.message ?? 'Không thể lưu mã PIN lúc này.');
+          throw new Error(
+            translateApiError(
+              {
+                code: errBody?.error?.code,
+                message: errBody?.error?.message,
+                fallbackKey: 'messages.pinModal.errorSavePin',
+              },
+              messages,
+            ),
+          );
         }
 
         const data = (await response.json().catch(() => null)) as {
@@ -417,7 +466,7 @@ export function PinBackupModal({
         } | null;
 
         await saveDeviceKeyMaterial(created.localMaterial, 'backup');
-        setSuccessMessage('Đã tạo mã PIN tin nhắn thành công.');
+        setSuccessMessage(t('messages.pinModal.successCreated'));
         onClose();
         void Promise.resolve(onCompleted({ mode: 'created', updatedBackup: data?.backup ?? null }));
         return;
@@ -425,14 +474,14 @@ export function PinBackupModal({
 
       if (mode === 'restore') {
         if (!/^\d{6}$/.test(pin)) {
-          setErrorMessage('Vui lòng nhập mã PIN gồm đúng 6 chữ số.');
+          setErrorMessage(t('messages.pinModal.errorPinLength'));
           return;
         }
 
         setSubmitting(true);
-        const targetBackup = existingBackup ?? (await fetchLatestBackupFromServer());
+        const targetBackup = existingBackup ?? (await fetchLatestBackupFromServer(messages));
         if (!targetBackup) {
-          throw new Error('Không tìm thấy dữ liệu đồng bộ mã PIN cho tài khoản này.');
+          throw new Error(t('messages.pinModal.errorBackupNotFound'));
         }
 
         await restorePinProtectedKeyBackup({
@@ -441,7 +490,7 @@ export function PinBackupModal({
           backup: toBundleDto(targetBackup),
         });
 
-        setSuccessMessage('Đã đồng bộ tin nhắn thành công.');
+        setSuccessMessage(t('messages.pinModal.successRestored'));
         onClose();
         void Promise.resolve(onCompleted({ mode: 'restored', updatedBackup: targetBackup }));
         return;
@@ -449,26 +498,26 @@ export function PinBackupModal({
 
       if (mode === 'change') {
         if (!/^\d{6}$/.test(currentPin)) {
-          setErrorMessage('Vui lòng nhập mã PIN hiện tại gồm đúng 6 chữ số.');
+          setErrorMessage(t('messages.pinModal.errorCurrentPinLength'));
           return;
         }
         if (!/^\d{6}$/.test(pin)) {
-          setErrorMessage('Vui lòng nhập mã PIN mới gồm đúng 6 chữ số.');
+          setErrorMessage(t('messages.pinModal.errorNewPinLength'));
           return;
         }
         if (pin === currentPin) {
-          setErrorMessage('Mã PIN mới phải khác mã PIN hiện tại.');
+          setErrorMessage(t('messages.pinModal.errorSamePin'));
           return;
         }
         if (pin !== confirmPin) {
-          setErrorMessage('Mã PIN xác nhận không trùng khớp.');
+          setErrorMessage(t('messages.pinModal.errorConfirmMismatch'));
           return;
         }
 
         setSubmitting(true);
-        const latestBackup = await fetchLatestBackupFromServer();
+        const latestBackup = await fetchLatestBackupFromServer(messages);
         if (!latestBackup) {
-          throw new Error('Tài khoản chưa thiết lập mã PIN tin nhắn.');
+          throw new Error(t('messages.pinModal.errorNoBackupSet'));
         }
 
         const reEncrypted = await reEncryptPinProtectedKeyBackup({
@@ -496,7 +545,16 @@ export function PinBackupModal({
 
         if (!response.ok) {
           const errBody = (await response.json().catch(() => null)) as ApiErrorBody | null;
-          throw new Error(errBody?.error?.message ?? 'Không thể đổi mã PIN lúc này.');
+          throw new Error(
+            translateApiError(
+              {
+                code: errBody?.error?.code,
+                message: errBody?.error?.message,
+                fallbackKey: 'messages.pinModal.errorChangePin',
+              },
+              messages,
+            ),
+          );
         }
 
         const data = (await response.json().catch(() => null)) as {
@@ -504,7 +562,7 @@ export function PinBackupModal({
         } | null;
 
         await saveDeviceKeyMaterial(reEncrypted.localMaterial, 'backup');
-        setSuccessMessage('Đã đổi mã PIN thành công.');
+        setSuccessMessage(t('messages.pinModal.successChanged'));
         onClose();
         void Promise.resolve(onCompleted({ mode: 'changed', updatedBackup: data?.backup ?? null }));
         return;
@@ -512,15 +570,15 @@ export function PinBackupModal({
 
       if (mode === 'forgot' && forgotStep === 'confirm') {
         if (!/^\d{6}$/.test(otpCode)) {
-          setErrorMessage('Vui lòng nhập mã xác nhận gồm đúng 6 chữ số từ email.');
+          setErrorMessage(t('messages.pinModal.errorOtpLength'));
           return;
         }
         if (!/^\d{6}$/.test(pin)) {
-          setErrorMessage('Vui lòng nhập mã PIN mới gồm đúng 6 chữ số.');
+          setErrorMessage(t('messages.pinModal.errorNewPinLength'));
           return;
         }
         if (pin !== confirmPin) {
-          setErrorMessage('Mã PIN xác nhận không trùng khớp.');
+          setErrorMessage(t('messages.pinModal.errorConfirmMismatch'));
           return;
         }
 
@@ -550,7 +608,14 @@ export function PinBackupModal({
         if (!response.ok) {
           const errBody = (await response.json().catch(() => null)) as ApiErrorBody | null;
           throw new Error(
-            errBody?.error?.message ?? 'Không thể đặt lại mã PIN lúc này. Vui lòng thử lại.',
+            translateApiError(
+              {
+                code: errBody?.error?.code,
+                message: errBody?.error?.message,
+                fallbackKey: 'messages.pinModal.errorResetPin',
+              },
+              messages,
+            ),
           );
         }
 
@@ -559,14 +624,20 @@ export function PinBackupModal({
         } | null;
 
         await saveDeviceKeyMaterial(created.localMaterial, 'backup');
-        setSuccessMessage('Đã đặt lại mã PIN thành công.');
+        setSuccessMessage(t('messages.pinModal.successReset'));
         onClose();
         void Promise.resolve(onCompleted({ mode: 'reset', updatedBackup: data?.backup ?? null }));
       }
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : 'Không thể thực hiện thao tác. Vui lòng thử lại.',
-      );
+      if (error instanceof E2eeCryptoError) {
+        setErrorMessage(translateE2eeError(error, messages, 'messages.pinModal.errorGeneric'));
+      } else {
+        setErrorMessage(
+          error instanceof Error && error.message
+            ? error.message
+            : t('messages.pinModal.errorGeneric'),
+        );
+      }
     } finally {
       setSubmitting(false);
     }
@@ -574,21 +645,21 @@ export function PinBackupModal({
 
   const modalTitle =
     mode === 'create_mandatory'
-      ? 'Tạo mã PIN tin nhắn'
+      ? t('messages.pinModal.titleCreate')
       : mode === 'restore'
-        ? 'Đồng bộ tin nhắn cũ'
+        ? t('messages.pinModal.titleRestore')
         : mode === 'change'
-          ? 'Đổi mã PIN tin nhắn'
-          : 'Đặt lại mã PIN';
+          ? t('messages.pinModal.titleChange')
+          : t('messages.pinModal.titleForgot');
 
   const modalSubtitle =
     mode === 'create_mandatory'
-      ? 'Tạo mã PIN 6 chữ số để bảo vệ và đồng bộ lịch sử trò chuyện khi đăng nhập trên thiết bị mới.'
+      ? t('messages.pinModal.subtitleCreate')
       : mode === 'restore'
-        ? 'Nhập mã PIN 6 chữ số để mở khóa và đồng bộ các tin nhắn từ thiết bị trước.'
+        ? t('messages.pinModal.subtitleRestore')
         : mode === 'change'
-          ? 'Toàn bộ lịch sử tin nhắn cũ và mới của bạn sẽ được giữ nguyên sau khi đổi mã PIN.'
-          : 'Xác nhận qua email tài khoản để thiết lập mã PIN đồng bộ mới.';
+          ? t('messages.pinModal.subtitleChange')
+          : t('messages.pinModal.subtitleForgot');
 
   return createPortal(
     <div
@@ -610,7 +681,7 @@ export function PinBackupModal({
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label="Quay lại"
+                aria-label={t('common.actions.back')}
                 disabled={submitting || requestingOtp}
                 onClick={switchBackFromForgot}
                 className="mt-0.5 size-8 shrink-0 rounded-full"
@@ -637,7 +708,7 @@ export function PinBackupModal({
               type="button"
               variant="ghost"
               size="icon"
-              aria-label="Đóng hộp thoại"
+              aria-label={t('common.actions.closeDialog')}
               disabled={!canCloseNow}
               onClick={onClose}
               className="size-8 shrink-0 rounded-full"
@@ -654,10 +725,7 @@ export function PinBackupModal({
                 className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400"
                 aria-hidden="true"
               />
-              <p>
-                Khi đặt lại mã PIN, mã mới sẽ dùng để đồng bộ các tin nhắn từ bây giờ. Những tin
-                nhắn trước thời điểm đặt lại sẽ không thể khôi phục trên thiết bị mới.
-              </p>
+              <p>{t('messages.pinModal.forgotWarning')}</p>
             </div>
 
             {errorMessage ? (
@@ -675,7 +743,7 @@ export function PinBackupModal({
                   disabled={requestingOtp}
                   onClick={onClose}
                 >
-                  Hủy
+                  {t('common.actions.cancel')}
                 </Button>
               ) : null}
               <Button
@@ -687,17 +755,19 @@ export function PinBackupModal({
                 {requestingOtp ? (
                   <>
                     <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                    <span>Đang gửi mã...</span>
+                    <span>{t('messages.pinModal.sendingOtp')}</span>
                   </>
                 ) : resendCooldownSeconds > 0 ? (
                   <>
                     <Clock className="size-3.5" aria-hidden="true" />
-                    <span>Thử lại sau {resendCooldownSeconds}s</span>
+                    <span>
+                      {t('messages.pinModal.retryAfter', { seconds: resendCooldownSeconds })}
+                    </span>
                   </>
                 ) : (
                   <>
                     <Mail className="size-3.5" aria-hidden="true" />
-                    <span>Gửi mã xác nhận</span>
+                    <span>{t('messages.pinModal.sendResetOtp')}</span>
                   </>
                 )}
               </Button>
@@ -709,8 +779,11 @@ export function PinBackupModal({
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2 rounded-xl border bg-muted/40 px-3.5 py-2.5 text-xs">
                   <span className="text-muted-foreground">
-                    Mã xác nhận 6 chữ số đã được gửi tới{' '}
-                    <strong className="text-foreground">{maskedEmail ?? 'email của bạn'}</strong>.
+                    {t('messages.pinModal.otpSentPrefix')}{' '}
+                    <strong className="text-foreground">
+                      {maskedEmail ?? t('messages.pinModal.yourEmailFallback')}
+                    </strong>
+                    .
                   </span>
                   <Button
                     type="button"
@@ -720,12 +793,14 @@ export function PinBackupModal({
                     onClick={() => void handleRequestResetOtp()}
                     className="h-7 shrink-0 px-2 text-xs"
                   >
-                    {resendCooldownSeconds > 0 ? `Gửi lại (${resendCooldownSeconds}s)` : 'Gửi lại'}
+                    {resendCooldownSeconds > 0
+                      ? t('messages.pinModal.resendCooldown', { seconds: resendCooldownSeconds })
+                      : t('messages.pinModal.resend')}
                   </Button>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="pin-reset-otp">Mã xác nhận qua email (6 chữ số)</Label>
+                  <Label htmlFor="pin-reset-otp">{t('messages.pinModal.otpInputLabel')}</Label>
                   <Input
                     id="pin-reset-otp"
                     name="pinResetOtp"
@@ -748,7 +823,9 @@ export function PinBackupModal({
 
             {mode === 'change' ? (
               <div className="space-y-1.5">
-                <Label htmlFor="chat-current-pin-input">Mã PIN hiện tại (6 chữ số)</Label>
+                <Label htmlFor="chat-current-pin-input">
+                  {t('messages.pinModal.currentPinLabel')}
+                </Label>
                 <Input
                   id="chat-current-pin-input"
                   name="currentPin"
@@ -772,8 +849,8 @@ export function PinBackupModal({
             <div className="space-y-1.5">
               <Label htmlFor="chat-pin-input">
                 {mode === 'change' || mode === 'forgot'
-                  ? 'Mã PIN mới (6 chữ số)'
-                  : 'Mã PIN (6 chữ số)'}
+                  ? t('messages.pinModal.newPinLabel')
+                  : t('messages.pinModal.pinLabel')}
               </Label>
               <Input
                 id="chat-pin-input"
@@ -798,8 +875,8 @@ export function PinBackupModal({
               <div className="space-y-1.5">
                 <Label htmlFor="chat-pin-confirm">
                   {mode === 'change' || mode === 'forgot'
-                    ? 'Xác nhận mã PIN mới'
-                    : 'Nhập lại mã PIN'}
+                    ? t('messages.pinModal.confirmNewPinLabel')
+                    : t('messages.pinModal.confirmPinLabel')}
                 </Label>
                 <Input
                   id="chat-pin-confirm"
@@ -824,10 +901,7 @@ export function PinBackupModal({
             {mode === 'create_mandatory' ? (
               <div className="flex items-start gap-2 rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground">
                 <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                <span>
-                  Chỉ mình bạn biết mã PIN này. Hãy ghi nhớ mã PIN để đồng bộ tin nhắn khi đăng nhập
-                  trên thiết bị mới.
-                </span>
+                <span>{t('messages.pinModal.mandatoryHint')}</span>
               </div>
             ) : null}
 
@@ -852,7 +926,7 @@ export function PinBackupModal({
                   onClick={switchToForgotMode}
                   className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
                 >
-                  Quên mã PIN?
+                  {t('messages.pinModal.forgotLink')}
                 </button>
               ) : (
                 <span />
@@ -867,7 +941,7 @@ export function PinBackupModal({
                     disabled={submitting}
                     onClick={onClose}
                   >
-                    Đóng
+                    {t('common.actions.close')}
                   </Button>
                 ) : null}
                 <Button
@@ -884,16 +958,16 @@ export function PinBackupModal({
                   {submitting ? (
                     <>
                       <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                      <span>Đang xử lý...</span>
+                      <span>{t('common.actions.processing')}</span>
                     </>
                   ) : mode === 'restore' ? (
-                    <span>Đồng bộ ngay</span>
+                    <span>{t('messages.pinModal.submitRestore')}</span>
                   ) : mode === 'change' ? (
-                    <span>Đổi mã PIN</span>
+                    <span>{t('messages.pinModal.submitChange')}</span>
                   ) : mode === 'forgot' ? (
-                    <span>Đặt lại mã PIN</span>
+                    <span>{t('messages.pinModal.submitReset')}</span>
                   ) : (
-                    <span>Tạo mã PIN</span>
+                    <span>{t('messages.pinModal.submitCreate')}</span>
                   )}
                 </Button>
               </div>

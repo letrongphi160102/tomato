@@ -28,10 +28,10 @@ export function resetConversationScrollTracker<TElement = unknown>(
 export type ScrollSyncDecision = 'none' | 'scroll_to_bottom';
 
 /**
- * Quyết định tự động cuộn xuống tin nhắn mới nhất ở đáy khung chat:
- * - Khi mở mới một đoạn chat, chuyển sang đoạn chat khác, HOẶC bấm Quay lại (`<-`) / đóng cửa sổ rồi mở lại
- *   chính đoạn chat đó (tracker đã reset hoặc thẻ DOM `container` được mount mới) -> luôn trả về `'scroll_to_bottom'`.
- * - Khi có tin nhắn mới thêm vào cuối danh sách -> cuộn xuống đáy nếu là tin của chính mình hoặc người dùng đang ở gần đáy.
+ * Decides whether to auto-scroll to the latest message at the bottom of the chat pane:
+ * - Opening a thread, switching threads, OR navigating back (`<-`) / closing and reopening
+ *   the same thread (tracker reset or a freshly mounted `container` DOM node) -> always returns `'scroll_to_bottom'`.
+ * - New message appended at the bottom -> scrolls to bottom if sent by the current user or the user is already near the bottom.
  */
 export function evaluateConversationAutoScroll<TElement>(
   tracker: ConversationScrollTracker<TElement>,

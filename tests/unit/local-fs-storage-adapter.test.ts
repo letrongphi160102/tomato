@@ -48,7 +48,7 @@ describe('Unit M6: LocalFsStorageAdapter (an toàn đường dẫn & ghi nguyên
     await adapter.deleteObject(key);
     expect(await adapter.readObject(key)).toBeNull();
 
-    // Xóa lặp lại không được ném lỗi.
+    // Repeated deletes must not throw.
     await expect(adapter.deleteObject(key)).resolves.toBeUndefined();
   });
 
@@ -96,7 +96,7 @@ describe('Unit M6: LocalFsStorageAdapter (an toàn đường dẫn & ghi nguyên
     expect(grant.pathname).toBe(key);
     expect(grant.uploadUrl).toBe(`/api/v1/media/local/chat/${attachmentPublicId}`);
 
-    // Trước khi upload: verify trả null.
+    // Before upload, verify returns null.
     expect(
       await adapter.verifyUploadedObject(key, { expectedSizeBytes: ciphertext.byteLength }),
     ).toBeNull();
@@ -108,7 +108,7 @@ describe('Unit M6: LocalFsStorageAdapter (an toàn đường dẫn & ghi nguyên
     });
     expect(stored.byteLength).toBe(ciphertext.byteLength);
 
-    // Đúng kích thước -> verify trả về tồn tại; lệch kích thước -> null.
+    // Matching size -> verify confirms existence; mismatched size -> null.
     const verified = await adapter.verifyUploadedObject(key, {
       expectedSizeBytes: ciphertext.byteLength,
     });
@@ -119,7 +119,7 @@ describe('Unit M6: LocalFsStorageAdapter (an toàn đường dẫn & ghi nguyên
       await adapter.verifyUploadedObject(key, { expectedSizeBytes: ciphertext.byteLength + 1 }),
     ).toBeNull();
 
-    // Xóa idempotent & chặn path traversal chat-media.
+    // Idempotent delete and chat-media path traversal rejection.
     await adapter.deleteObject(key);
     expect(await adapter.readObject(key)).toBeNull();
     await expect(adapter.deleteObject(key)).resolves.toBeUndefined();

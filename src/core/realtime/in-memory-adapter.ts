@@ -38,16 +38,16 @@ function getSharedLocalBus(): SharedLocalRealtimeBus {
 }
 
 export interface InMemoryRealtimeAdapterOptions {
-  /** Tách bus riêng (hữu ích cho unit test song song). Mặc định dùng chung bus toàn tiến trình cho SSE local dev. */
+  /** Dedicated event bus instance (useful for parallel unit tests). Defaults to the process-wide shared bus for local dev SSE. */
   readonly isolated?: boolean;
   readonly ttlMs?: number;
   readonly now?: () => number;
 }
 
 /**
- * Adapter Local Dev & CI (0đ, không cần tài khoản hay kết nối mạng ngoài):
- * - Kết hợp với endpoint SSE `/api/v1/realtime/stream` để đẩy thông báo tức thì trên máy local.
- * - Cô lập chặt chẽ theo từng kênh `user:{publicId}`.
+ * Zero-cost Local Dev & CI adapter (requires no external account or network access):
+ * - Pairs with the `/api/v1/realtime/stream` SSE endpoint to push instant realtime events locally.
+ * - Strictly isolated per `user:{publicId}` channel.
  */
 export class InMemoryRealtimeAdapter implements RealtimeProvider {
   public readonly provider = 'local' as const;
@@ -108,7 +108,7 @@ export class InMemoryRealtimeAdapter implements RealtimeProvider {
       try {
         listener(message);
       } catch {
-        // Cô lập lỗi của từng kết nối SSE bị đóng đột ngột.
+        // Isolate errors from individual abruptly closed SSE connections.
       }
     }
   }

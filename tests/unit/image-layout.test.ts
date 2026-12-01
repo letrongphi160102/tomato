@@ -8,7 +8,7 @@ import {
   FULL_IMAGE_MAX_WIDTH_PX,
 } from '@/components/messages/image-layout';
 
-// Hàng tin nhắn gọn: ảnh đại diện 24 + khe 6 + ảnh + khe 6 + cụm 3 nút 76 phải vừa với ~304px.
+// Compact message row: 24px avatar + 6px gap + image + 6px gap + 76px 3-button cluster must fit within ~304px.
 const COMPACT_ROW_BUDGET_PX = 304;
 const COMPACT_ROW_FIXED_PX = 24 + 6 + 6 + 76;
 

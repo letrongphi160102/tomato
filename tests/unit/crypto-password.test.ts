@@ -40,15 +40,15 @@ describe('Password crypto: Argon2id + Pepper + Rehash + Dummy Verification', () 
     expect(parsed.outputLen).toBe(PASSWORD_HASH_POLICY.outputLen);
     expect(parsed.saltLen).toBeGreaterThanOrEqual(16);
 
-    // Mật khẩu đúng (giữ nguyên khoảng trắng đầu/cuối) phải xác minh thành công và không cần rehash.
+    // Correct password (preserving leading/trailing whitespace) must verify without requiring a rehash.
     const okResult = await verifyPassword(rawPassword, hash, pepperVersion, provider);
     expect(okResult).toEqual({ valid: true, needsRehash: false });
 
-    // Nếu cắt khoảng trắng đầu/cuối phải thất bại (chứng minh không trim mật khẩu).
+    // Trimming leading/trailing whitespace must fail verification (proving passwords are not trimmed).
     const trimmedResult = await verifyPassword(rawPassword.trim(), hash, pepperVersion, provider);
     expect(trimmedResult).toEqual({ valid: false, needsRehash: false });
 
-    // Chuỗi tương đương NFKC phải xác minh khớp.
+    // NFKC-equivalent strings must verify as a match.
     const fullWidthResult = await verifyPassword(
       '  Mật Khẩu Rất Dài Và An Toàn ２０２６!  ',
       hash,
@@ -57,7 +57,7 @@ describe('Password crypto: Argon2id + Pepper + Rehash + Dummy Verification', () 
     );
     expect(fullWidthResult).toEqual({ valid: true, needsRehash: false });
 
-    // Mật khẩu sai phải trả valid=false.
+    // Incorrect password must return valid=false.
     const wrongResult = await verifyPassword('wrong-password-value', hash, pepperVersion, provider);
     expect(wrongResult).toEqual({ valid: false, needsRehash: false });
   });
@@ -69,7 +69,7 @@ describe('Password crypto: Argon2id + Pepper + Rehash + Dummy Verification', () 
 
     const hashedWithV1 = await hashPassword(password, v1Provider);
 
-    // Đăng nhập sau khi hệ thống nâng CURRENT_PEPPER_VERSION=2 nhưng vẫn giữ pepper v1 để verify hash cũ.
+    // Sign-in after bumping CURRENT_PEPPER_VERSION=2 while retaining pepper v1 to verify legacy hashes.
     const verifiedAfterRotation = await verifyPassword(
       password,
       hashedWithV1.hash,
@@ -78,11 +78,11 @@ describe('Password crypto: Argon2id + Pepper + Rehash + Dummy Verification', () 
     );
     expect(verifiedAfterRotation).toEqual({ valid: true, needsRehash: true });
 
-    // Nếu dùng sai pepperVersion để verify phải thất bại (chứng minh pepper thật sự tham gia HMAC).
+    // Verifying with the wrong pepperVersion must fail (proving the pepper is actually included in the HMAC).
     const wrongVersion = await verifyPassword(password, hashedWithV1.hash, 2, v2Provider);
     expect(wrongVersion).toEqual({ valid: false, needsRehash: false });
 
-    // Sau khi rehash bằng v2, needsRehash phải quay về false.
+    // After rehashing with v2, needsRehash must return to false.
     const rehashedWithV2 = await hashPassword(password, v2Provider);
     expect(rehashedWithV2.pepperVersion).toBe(2);
     const verifiedV2 = await verifyPassword(
@@ -120,7 +120,7 @@ describe('Password crypto: Argon2id + Pepper + Rehash + Dummy Verification', () 
     });
     expect(needsPasswordRehash(argon2iHash, 1, 1)).toBe(true);
 
-    // PHC hỏng cũng phải yêu cầu rehash.
+    // Malformed PHC strings must also flag needsRehash.
     expect(needsPasswordRehash('not-a-valid-phc-hash', 1, 1)).toBe(true);
   });
 

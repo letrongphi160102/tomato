@@ -98,8 +98,8 @@ function detectOperatingSystem(ua: string): string | null {
 }
 
 /**
- * Phân tích chuỗi `User-Agent` sang tên thiết bị dễ đọc cho bảng `sessions` (Mục 4.3).
- * Cắt giới hạn đầu vào 512 ký tự và chỉ dùng biểu thức chính quy tuyến tính để triệt tiêu ReDoS.
+ * Parse a `User-Agent` string into a human-readable device label for the `sessions` table (Section 4.3).
+ * Truncates input to 512 characters and uses strictly linear-time regular expressions to eliminate ReDoS.
  */
 export function parseDeviceInfo(rawUserAgent?: string | null): string {
   if (!rawUserAgent) {

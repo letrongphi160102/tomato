@@ -106,8 +106,8 @@ export class CallRepository {
   }
 
   /**
-   * Khóa danh sách `users` theo thứ tự chuẩn `id ASC FOR UPDATE`
-   * để đồng bộ thứ tự khóa toàn cục với `SocialService` và chống deadlock.
+   * Locks `users` rows in canonical `id ASC FOR UPDATE` order
+   * to align with `SocialService` global lock ordering and prevent deadlocks.
    */
   async lockUsersInCanonicalOrder(
     userIds: readonly string[],
@@ -282,9 +282,9 @@ export class CallRepository {
   }
 
   /**
-   * Tự động quét (auto-sweep) các phiên cuộc gọi quá hạn mà `actorUserId` là thành viên (tuân thủ RLS):
-   * - `ringing` quá 45 giây -> chuyển thành `'missed'`
-   * - `connected` mất heartbeat quá 2 phút (120 giây) -> chuyển thành `'ended'`
+   * Auto-sweeps expired call sessions where `actorUserId` is a participant (RLS-compliant):
+   * - `ringing` for over 45 seconds -> transitions to `'missed'`
+   * - `connected` without heartbeat for over 2 minutes (120 seconds) -> transitions to `'ended'`
    */
   async sweepStaleCallsVisibleToActor(
     actorUserId: string,
@@ -359,8 +359,8 @@ export class CallRepository {
   }
 
   /**
-   * Gọi hàm DB `SECURITY DEFINER` chỉ dọn các phiên `ringing > 45s` / `connected > 120s` đã hết hạn
-   * cho người dùng đích (không trả dữ liệu hay số lượng để đảm bảo 0% rò rỉ thông tin qua RLS).
+   * Invokes the `SECURITY DEFINER` DB function to sweep only expired `ringing > 45s` / `connected > 120s`
+   * sessions for the target user (returns neither rows nor counts to guarantee zero cross-RLS leakage).
    */
   async sweepStaleCallsForTargetViaDbFunction(
     targetUserId: string,
@@ -370,8 +370,8 @@ export class CallRepository {
   }
 
   /**
-   * Gọi hàm DB `SECURITY DEFINER` kiểm tra xem `targetUserId` có cuộc gọi đang thực sự hoạt động không
-   * (tự động loại trừ phiên `ringing > 45s` và `connected` mất heartbeat `> 120s`).
+   * Invokes the `SECURITY DEFINER` DB function to check whether `targetUserId` has a genuinely active call
+   * (automatically excluding `ringing > 45s` and `connected` sessions missing heartbeats `> 120s`).
    */
   async hasActiveCallViaDbFunction(
     targetUserId: string,
@@ -432,8 +432,8 @@ export class CallRepository {
   }
 
   /**
-   * Kết thúc tức thì mọi phiên cuộc gọi đang `ringing` hoặc `connected` giữa 2 người dùng khi xảy ra Block.
-   * Caller phải đã thiết lập `applyRlsSessionContext(tx, blockerId)` trước khi gọi hàm này.
+   * Immediately terminates any `ringing` or `connected` call sessions between two users when a block occurs.
+   * Caller must have established `applyRlsSessionContext(tx, blockerId)` before invoking this method.
    */
   async terminateActiveCallsBetweenUsersInTx(
     userAId: string,
@@ -484,9 +484,9 @@ export class CallRepository {
   }
 
   /**
-   * Ghi thẻ lịch sử cuộc gọi (`message_type = 'call_event'`, `ciphertext = NULL`, `crypto_header = NULL`)
-   * vào bảng `messages` một cách nguyên tử & idempotent theo `client_msg_id = 'call_event:' + callPublicId`.
-   * Giữ nguyên bất biến RLS: `sender_id = actorUserId` (khớp `app_current_user_id()`).
+   * Atomically and idempotently inserts a call history entry (`message_type = 'call_event'`, `ciphertext = NULL`, `crypto_header = NULL`)
+   * into `messages` keyed by `client_msg_id = 'call_event:' + callPublicId`.
+   * Preserves the RLS invariant: `sender_id = actorUserId` (matching `app_current_user_id()`).
    */
   async insertCallEventMessageInTx(
     params: {
@@ -548,7 +548,7 @@ export class CallRepository {
 
     const insertedMsg = insertedRows[0]!;
 
-    // Gỡ ẩn (`hidden_at = NULL`) nếu người dùng trong hội thoại `primary` từng xóa cuộc trò chuyện trước đó.
+    // Unhide (`hidden_at = NULL`) if a participant in a `primary` conversation previously cleared the chat.
     const participants = await this.lockConversationParticipants(lockedConv.id, tx);
     for (const part of participants) {
       const shouldAdvanceRead =

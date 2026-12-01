@@ -9,9 +9,9 @@ const UUID_V4_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[
 describe('normalizeEmail & normalizePassword', () => {
   it('chuẩn hóa email: trim khoảng trắng, NFKC cho ký tự full-width và chuyển chữ thường', () => {
     expect(normalizeEmail('  User.Name+Tag@Example.COM \t\n ')).toBe('user.name+tag@example.com');
-    // Ký tự Unicode full-width (ＵＳＥＲ＠ＥＸＡＭＰＬＥ．ＣＯＭ) phải quy về ASCII tương đương.
+    // Full-width Unicode characters (full-width USER@EXAMPLE.COM) must normalize to their ASCII equivalents.
     expect(normalizeEmail('  ＵＳＥＲ＠ＥＸＡＭＰＬＥ．ＣＯＭ  ')).toBe('user@example.com');
-    // Tổ hợp dấu tách rời (NFD) phải hợp nhất tương đương với bản dựng sẵn sau NFKC.
+    // Decomposed combining marks (NFD) must canonicalize identically to precomposed forms after NFKC.
     const nfdEmail = 'nguye\u0302\u0303n@example.com';
     const nfcEmail = 'nguyễn@example.com';
     expect(normalizeEmail(nfdEmail)).toBe(normalizeEmail(nfcEmail));
@@ -19,7 +19,7 @@ describe('normalizeEmail & normalizePassword', () => {
 
   it('chuẩn hóa mật khẩu theo NFKC và tuyệt đối KHÔNG trim khoảng trắng đầu/cuối', () => {
     expect(normalizePassword('  pass phrase with spaces  ')).toBe('  pass phrase with spaces  ');
-    // Ký tự tương thích NFKC (ví dụ chữ số full-width hoặc ligature ﬁ) phải được chuẩn hóa đồng nhất.
+    // NFKC compatibility characters (e.g., full-width digits or the "fi" ligature) must normalize consistently.
     expect(normalizePassword(' Ｐａｓｓ１２３ﬁ ')).toBe(' Pass123fi ');
     expect(normalizePassword('  secret  ')).not.toBe(normalizePassword('secret'));
   });

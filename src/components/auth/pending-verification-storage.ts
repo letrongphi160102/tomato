@@ -1,11 +1,11 @@
 const STORAGE_KEY = 'tomato:pending-email-verification';
-const PENDING_HINT_TTL_MS = 30 * 60 * 1000; // 30 phút
+const PENDING_HINT_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 export interface PendingVerificationHint {
   readonly email: string;
-  /** Mốc lưu trạng thái tạm (ms) dùng để tính TTL 30 phút của phiên xác minh phía client. */
+  /** Timestamp (ms) when temporary state was saved, used to enforce the 30-minute client verification TTL. */
   readonly savedAt: number;
-  /** Mốc gửi OTP gần nhất (ms) dùng cho cooldown 60s; đặt `0` nếu chuyển từ `/login` chưa vừa gửi. */
+  /** Timestamp (ms) of the most recent OTP send for the 60s cooldown; set to `0` when redirected from `/login` without a fresh send. */
   readonly sentAt: number;
   readonly notice?: string;
 }
@@ -21,8 +21,8 @@ function notifyListeners(): void {
 }
 
 /**
- * Lưu tạm email và mốc gửi OTP vào `sessionStorage` phía client để tránh lộ email trên URL/Referer
- * khi điều hướng `/register` -> `/verify-email`. Tuyệt đối không lưu mật khẩu, OTP hay token.
+ * Temporarily store the email and OTP send timestamp in client `sessionStorage` to avoid exposing the email in the URL/Referer
+ * when navigating `/register` -> `/verify-email`. Never store passwords, OTPs, or tokens.
  */
 export function savePendingVerificationHint(hint: PendingVerificationHint): void {
   if (typeof window === 'undefined') {
@@ -35,7 +35,7 @@ export function savePendingVerificationHint(hint: PendingVerificationHint): void
     cachedHint = hint;
     notifyListeners();
   } catch {
-    // Bỏ qua nếu trình duyệt chặn storage trong chế độ riêng tư nghiêm ngặt.
+    // Ignore if the browser blocks storage in strict private browsing mode.
   }
 }
 
@@ -96,6 +96,6 @@ export function clearPendingVerificationHint(): void {
     cachedHint = null;
     notifyListeners();
   } catch {
-    // Bỏ qua lỗi storage.
+    // Ignore storage errors.
   }
 }

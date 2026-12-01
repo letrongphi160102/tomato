@@ -5,12 +5,13 @@ import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 
 import { refreshAuthSession, sanitizeRedirectPath } from '@/lib/auth-client';
+import { useT } from '@/lib/i18n/locale-context';
 
 export interface SilentSessionGateProps {
   /**
-   * - `home`: đang ở `/` với Access Token hết hạn nhưng còn Refresh Token -> silent refresh rồi làm mới cây Server Component.
-   * - `auth-redirect`: đang ở `/login` hoặc `/register` với Refresh Token còn hạn -> silent refresh rồi chuyển thẳng vào `nextPath`.
-   * - `protected`: đang ở trang bảo vệ (`/settings/*`) với Refresh Token còn hạn -> silent refresh rồi tải lại, thất bại thì về `/login`.
+   * - `home`: on `/` with an expired Access Token and a valid Refresh Token -> silent refresh, then refresh the Server Component tree.
+   * - `auth-redirect`: on `/login` or `/register` with a valid Refresh Token -> silent refresh, then redirect to `nextPath`.
+   * - `protected`: on a protected route (`/settings/*`) with a valid Refresh Token -> silent refresh and reload, or fall back to `/login`.
    */
   readonly mode: 'home' | 'auth-redirect' | 'protected';
   readonly nextPath?: string;
@@ -19,6 +20,7 @@ export interface SilentSessionGateProps {
 
 export function SilentSessionGate({ mode, nextPath = '/', fallback }: SilentSessionGateProps) {
   const router = useRouter();
+  const t = useT();
   const safeNextPath = sanitizeRedirectPath(nextPath, '/');
   const [phase, setPhase] = React.useState<'checking' | 'redirecting' | 'fallback'>('checking');
 
@@ -68,8 +70,8 @@ export function SilentSessionGate({ mode, nextPath = '/', fallback }: SilentSess
         <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
         <p className="text-sm text-muted-foreground">
           {phase === 'redirecting'
-            ? 'Đang đưa bạn vào Tomato...'
-            : 'Đang khôi phục phiên của bạn...'}
+            ? t('auth.sessionGate.redirecting')
+            : t('auth.sessionGate.restoring')}
         </p>
       </div>
     </div>

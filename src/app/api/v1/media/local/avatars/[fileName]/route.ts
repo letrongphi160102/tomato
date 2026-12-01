@@ -10,8 +10,8 @@ interface LocalAvatarRouteContext {
 }
 
 /**
- * Phục vụ tệp ảnh đại diện cục bộ đã qua `sharp` re-encode thành WebP (chỉ hoạt động khi dùng LocalFsStorageAdapter).
- * Gắn header cứng chặn MIME sniffing và sandbox CSP; tên file chỉ cho phép đúng 32 ký tự hex + `.webp`.
+ * Serve local avatar files re-encoded to WebP via `sharp` (active only when using LocalFsStorageAdapter).
+ * Enforces strict anti-MIME-sniffing and sandbox CSP headers; filenames must match exactly 32 hex chars + `.webp`.
  */
 export async function GET(_request: Request, context: LocalAvatarRouteContext) {
   const storage = getMediaStorageProvider();

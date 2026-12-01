@@ -585,7 +585,7 @@ describe('Security M11: Ảnh HD & Tin nhắn thoại E2EE — BOLA/Pending/CSRF
       }),
     );
 
-    // verifyUploadedObject phải gọi head() bằng URL uy tín dựng từ storeId, không tin URL do client gửi.
+    // verifyUploadedObject must call head() using a trusted URL built from storeId, never trusting a client-supplied URL.
     const verified = await adapter.verifyUploadedObject(storageKey, { expectedSizeBytes: 4096 });
     expect(blobSdkMocks.head).toHaveBeenCalledWith(expectedUrl, { token: syntheticRwToken });
     expect(verified).toEqual({
@@ -595,7 +595,7 @@ describe('Security M11: Ảnh HD & Tin nhắn thoại E2EE — BOLA/Pending/CSRF
       contentType: 'application/octet-stream',
     });
 
-    // Nếu kích thước lệch -> từ chối trả null.
+    // On size mismatch -> reject and return null.
     const mismatch = await adapter.verifyUploadedObject(storageKey, { expectedSizeBytes: 9999 });
     expect(mismatch).toBeNull();
   });
@@ -604,7 +604,7 @@ describe('Security M11: Ảnh HD & Tin nhắn thoại E2EE — BOLA/Pending/CSRF
     const origin = getTestOrigin();
     const { storage } = createInMemoryM11Env({ bobFollowsAlice: true });
 
-    // 1. Tạo hội thoại A-B (primary).
+    // 1. Create A-B conversation (primary).
     const convRes = await directConversationPost(
       new Request(`${origin}/api/v1/conversations/direct`, {
         method: 'POST',
@@ -616,7 +616,7 @@ describe('Security M11: Ảnh HD & Tin nhắn thoại E2EE — BOLA/Pending/CSRF
     const convId = ((await convRes.json()) as { conversation: { public_id: string } }).conversation
       .public_id;
 
-    // 2. CSRF thiếu -> 403 trên upload-token.
+    // 2. Missing CSRF -> 403 on upload-token.
     const noCsrfRes = await uploadTokenPost(
       new Request(`${origin}/api/v1/conversations/${convId}/attachments/upload-token`, {
         method: 'POST',
@@ -631,7 +631,7 @@ describe('Security M11: Ảnh HD & Tin nhắn thoại E2EE — BOLA/Pending/CSRF
     );
     expect(noCsrfRes.status).toBe(403);
 
-    // 3. Outsider D và Blocked C xin upload-token -> 404 chống BOLA.
+    // 3. Outsider D and blocked C requesting upload-token -> 404 (BOLA defense).
     for (const token of ['tokenD', 'tokenC'] as const) {
       const res = await uploadTokenPost(
         new Request(`${origin}/api/v1/conversations/${convId}/attachments/upload-token`, {
@@ -648,7 +648,7 @@ describe('Security M11: Ảnh HD & Tin nhắn thoại E2EE — BOLA/Pending/CSRF
       expect(res.status).toBe(404);
     }
 
-    // 4. Vượt dung lượng ảnh (>10MB) / thoại (>5MB) -> 413 PAYLOAD_TOO_LARGE; field thừa (.strict) -> 400.
+    // 4. Exceeding image (>10MB) / voice (>5MB) size limit -> 413 PAYLOAD_TOO_LARGE; extra field (.strict) -> 400.
     const tooLargeImg = await uploadTokenPost(
       new Request(`${origin}/api/v1/conversations/${convId}/attachments/upload-token`, {
         method: 'POST',
@@ -692,7 +692,7 @@ describe('Security M11: Ảnh HD & Tin nhắn thoại E2EE — BOLA/Pending/CSRF
     );
     expect(extraFieldRes.status).toBe(400);
 
-    // 5. Alice upload ảnh hợp lệ & gửi tin nhắn ảnh E2EE.
+    // 5. Alice uploads a valid image & sends an E2EE image message.
     const aliceMat = await getOrCreatePrimaryDeviceKeyMaterial(userA.publicId);
     const bobMat = await getOrCreatePrimaryDeviceKeyMaterial(userB.publicId);
     const clientMsgId = 'sec_img_001';
@@ -722,7 +722,7 @@ describe('Security M11: Ảnh HD & Tin nhắn thoại E2EE — BOLA/Pending/CSRF
       uploadUrl: string;
     };
 
-    // Outsider D không thể PUT vào attachment của Alice -> 404.
+    // Outsider D cannot PUT to Alice's attachment -> 404.
     const dPutRes = await localChatMediaPut(
       new Request(`${origin}${grant.uploadUrl}`, {
         method: 'PUT',
@@ -733,7 +733,7 @@ describe('Security M11: Ảnh HD & Tin nhắn thoại E2EE — BOLA/Pending/CSRF
     );
     expect(dPutRes.status).toBe(404);
 
-    // Alice PUT hợp lệ.
+    // Valid PUT by Alice.
     const aPutRes = await localChatMediaPut(
       new Request(`${origin}${grant.uploadUrl}`, {
         method: 'PUT',
@@ -771,7 +771,7 @@ describe('Security M11: Ảnh HD & Tin nhắn thoại E2EE — BOLA/Pending/CSRF
       ],
     });
 
-    // Không cho gắn attachmentPublicId vào tin nhắn loại `text` -> 400.
+    // Reject attaching attachmentPublicId to a `text` message -> 400.
     const badTextWithAttachment = await messagesPost(
       new Request(`${origin}/api/v1/conversations/${convId}/messages`, {
         method: 'POST',
@@ -788,7 +788,7 @@ describe('Security M11: Ảnh HD & Tin nhắn thoại E2EE — BOLA/Pending/CSRF
     );
     expect(badTextWithAttachment.status).toBe(400);
 
-    // Không cho gửi tin nhắn `image` ở hội thoại `primary` mà thiếu `attachmentPublicId` -> 400.
+    // Reject sending an `image` message in a `primary` conversation without `attachmentPublicId` -> 400.
     const missingAttachImg = await messagesPost(
       new Request(`${origin}/api/v1/conversations/${convId}/messages`, {
         method: 'POST',
@@ -821,7 +821,7 @@ describe('Security M11: Ảnh HD & Tin nhắn thoại E2EE — BOLA/Pending/CSRF
     expect(sendRes.status).toBe(201);
     const msgId = ((await sendRes.json()) as { message: { public_id: string } }).message.public_id;
 
-    // 6. Outsider D tải đính kèm -> 404; Bob tải `?download=1` -> 200 với header bảo mật sandbox + nosniff + no-store.
+    // 6. Outsider D downloads attachment -> 404; Bob downloads `?download=1` -> 200 with sandbox + nosniff + no-store security headers.
     const dDownloadRes = await messageAttachmentGet(
       new Request(`${origin}/api/v1/messages/${msgId}/attachment?download=1`, {
         headers: createAuthHeaders(origin, 'tokenD', { includeCsrf: false, contentType: '' }),
@@ -844,7 +844,7 @@ describe('Security M11: Ảnh HD & Tin nhắn thoại E2EE — BOLA/Pending/CSRF
     const downloadedBuf = new Uint8Array(await bDownloadRes.arrayBuffer());
     expect(sha256Hex(downloadedBuf)).toBe(encBin.ciphertextSha256);
 
-    // 7. Cấm chỉnh sửa (`PATCH`) trên tin nhắn ảnh -> 409 CHAT_MESSAGE_EDIT_UNSUPPORTED_TYPE.
+    // 7. Disallow editing (`PATCH`) an image message -> 409 CHAT_MESSAGE_EDIT_UNSUPPORTED_TYPE.
     const editImgRes = await messageEditPatch(
       new Request(`${origin}/api/v1/messages/${msgId}`, {
         method: 'PATCH',
@@ -858,7 +858,7 @@ describe('Security M11: Ảnh HD & Tin nhắn thoại E2EE — BOLA/Pending/CSRF
     );
     expect(editImgRes.status).toBe(409);
 
-    // 8. Resilient Recall: ngay cả khi Storage ném lỗi mạng tạm thời, thu hồi vẫn trả 200 OK & xóa sạch DB!
+    // 8. Resilient Recall: even when Storage throws a transient network error, recall still returns 200 OK & scrubs the DB.
     storage.failDeleteOnceWithError = new Error('Simulated transient Vercel Blob network outage');
     const recallRes = await messageRecallPost(
       new Request(`${origin}/api/v1/messages/${msgId}/recall`, {
@@ -870,7 +870,7 @@ describe('Security M11: Ảnh HD & Tin nhắn thoại E2EE — BOLA/Pending/CSRF
     );
     expect(recallRes.status).toBe(200);
 
-    // Sau thu hồi: Bob không thể tải ảnh nữa -> 404.
+    // After recall: Bob can no longer download the image -> 404.
     const afterRecallGet = await messageAttachmentGet(
       new Request(`${origin}/api/v1/messages/${msgId}/attachment`, {
         headers: createAuthHeaders(origin, 'tokenB', { includeCsrf: false, contentType: '' }),
@@ -895,7 +895,7 @@ describe('Security M11: Ảnh HD & Tin nhắn thoại E2EE — BOLA/Pending/CSRF
     const convId = ((await convRes.json()) as { conversation: { public_id: string } }).conversation
       .public_id;
 
-    // Đang chờ Bob chấp nhận (`pending`) -> cấm xin upload-token với mã 403 CHAT_PENDING_TEXT_ONLY.
+    // While awaiting Bob's acceptance (`pending`) -> block upload-token requests with 403 CHAT_PENDING_TEXT_ONLY.
     const pendingUploadRes = await uploadTokenPost(
       new Request(`${origin}/api/v1/conversations/${convId}/attachments/upload-token`, {
         method: 'POST',
@@ -912,7 +912,7 @@ describe('Security M11: Ảnh HD & Tin nhắn thoại E2EE — BOLA/Pending/CSRF
     const pendingBody = (await pendingUploadRes.json()) as { error: { code: string } };
     expect(pendingBody.error.code).toBe('CHAT_PENDING_TEXT_ONLY');
 
-    // Rate limit vượt ngưỡng -> 429 + Retry-After.
+    // Exceeding rate limit -> 429 + Retry-After.
     createInMemoryM11Env({ bobFollowsAlice: true, rateLimitBlocked: true });
     const rlConvRes = await directConversationPost(
       new Request(`${origin}/api/v1/conversations/direct`, {

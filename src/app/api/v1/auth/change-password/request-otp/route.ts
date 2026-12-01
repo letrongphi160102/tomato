@@ -11,7 +11,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  // Endpoint đã đăng nhập: bắt buộc kiểm tra đủ 3 lớp CSRF (Sec-Fetch-Site + Origin + Double-Submit).
+  // Authenticated endpoint: enforce all 3 CSRF layers (Sec-Fetch-Site + Origin + Double-Submit).
   const csrfBlocked = enforceCsrfAndOrigin(request);
   if (csrfBlocked) {
     return csrfBlocked;

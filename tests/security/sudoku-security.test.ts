@@ -377,7 +377,7 @@ describe('Sudoku Security — CSRF 3 lớp, BOLA 404 đồng nhất, Chống gia
     setupHarness();
     const origin = getTestOrigin();
 
-    // Thiếu CSRF header -> 403.
+    // Missing CSRF header -> 403.
     const noCsrfStart = await startSudokuPost(
       new Request(`${origin}/api/v1/games/sudoku/games`, {
         method: 'POST',
@@ -408,7 +408,7 @@ describe('Sudoku Security — CSRF 3 lớp, BOLA 404 đồng nhất, Chống gia
     );
     expect(evilOriginComplete.status).toBe(403);
 
-    // Chưa đăng nhập (Anon) -> 401 trên cả POST và GET.
+    // Unauthenticated (Anon) -> 401 on both POST and GET.
     const anonStart = await startSudokuPost(
       new Request(`${origin}/api/v1/games/sudoku/games`, {
         method: 'POST',
@@ -463,7 +463,7 @@ describe('Sudoku Security — CSRF 3 lớp, BOLA 404 đồng nhất, Chống gia
     const gamePublicId = String(startJson.gamePublicId);
     repo.currentNow = new Date(repo.currentNow.getTime() + 60_000);
 
-    // User B cố nộp kết quả vào `gamePublicId` của Alice -> BOLA trả 404 NOT_FOUND đồng nhất.
+    // User B attempting to submit a result for Alice's `gamePublicId` -> BOLA returns a uniform 404 NOT_FOUND.
     const bolaRes = await completeSudokuPost(
       new Request(`${origin}/api/v1/games/sudoku/games/${gamePublicId}/complete`, {
         method: 'POST',
@@ -498,7 +498,7 @@ describe('Sudoku Security — CSRF 3 lớp, BOLA 404 đồng nhất, Chống gia
     );
     const { gamePublicId } = (await startRes.json()) as { gamePublicId: string };
 
-    // 1. Nộp ngay sau 2 giây ở mức Cực khó (sàn vật lý 30s) -> bị chặn 400.
+    // 1. Submitting after 2s on Expert difficulty (30s physical floor) -> rejected with 400.
     repo.currentNow = new Date(repo.currentNow.getTime() + 2_000);
     const tooFastRes = await completeSudokuPost(
       new Request(`${origin}/api/v1/games/sudoku/games/${gamePublicId}/complete`, {
@@ -517,7 +517,7 @@ describe('Sudoku Security — CSRF 3 lớp, BOLA 404 đồng nhất, Chống gia
     );
     expect(tooFastRes.status).toBe(400);
 
-    // 2. Đủ thời gian thực (45s) nhưng đã mắc đủ 3 lỗi -> bị từ chối 409 CONFLICT.
+    // 2. Valid elapsed time (45s) but already reached 3 mistakes -> rejected with 409 CONFLICT.
     repo.currentNow = new Date(repo.currentNow.getTime() + 45_000);
     const threeMistakesRes = await completeSudokuPost(
       new Request(`${origin}/api/v1/games/sudoku/games/${gamePublicId}/complete`, {
@@ -536,7 +536,7 @@ describe('Sudoku Security — CSRF 3 lớp, BOLA 404 đồng nhất, Chống gia
     );
     expect(threeMistakesRes.status).toBe(409);
 
-    // 3. Gửi finalBoard sai lệch 2 ô -> 400 VALIDATION_ERROR.
+    // 3. Submitting a finalBoard with 2 mismatched cells -> 400 VALIDATION_ERROR.
     const wrongBoard = `91${SAMPLE_VALID_SOLUTION.slice(2)}`;
     const wrongBoardRes = await completeSudokuPost(
       new Request(`${origin}/api/v1/games/sudoku/games/${gamePublicId}/complete`, {
@@ -555,7 +555,7 @@ describe('Sudoku Security — CSRF 3 lớp, BOLA 404 đồng nhất, Chống gia
     );
     expect(wrongBoardRes.status).toBe(400);
 
-    // 4. Nộp đúng hợp lệ -> 200 OK; nộp lại lần 2 -> 409 CONFLICT.
+    // 4. Valid submission -> 200 OK; duplicate submission -> 409 CONFLICT.
     const okRes = await completeSudokuPost(
       new Request(`${origin}/api/v1/games/sudoku/games/${gamePublicId}/complete`, {
         method: 'POST',
@@ -595,7 +595,7 @@ describe('Sudoku Security — CSRF 3 lớp, BOLA 404 đồng nhất, Chống gia
     const { alice, charlieBlocked, repo } = setupHarness();
     const origin = getTestOrigin();
 
-    // Charlie (bị Alice chặn) giải xong mức Hard trong 40s; Alice giải xong mức Hard trong 55s.
+    // Charlie (blocked by Alice) finishes Hard in 40s; Alice finishes Hard in 55s.
     const charlieStart = await startSudokuPost(
       new Request(`${origin}/api/v1/games/sudoku/games`, {
         method: 'POST',
@@ -652,7 +652,7 @@ describe('Sudoku Security — CSRF 3 lớp, BOLA 404 đồng nhất, Chống gia
       { params: Promise.resolve({ gamePublicId: aliceGameId }) },
     );
 
-    // Alice xem bảng xếp hạng Hard: Charlie bị ẩn hoàn toàn, Alice đứng #1!
+    // Alice views the Hard leaderboard: Charlie is completely hidden, Alice ranks #1!
     const aliceBoardRes = await leaderboardSudokuGet(
       new Request(`${origin}/api/v1/games/sudoku/leaderboard?difficulty=hard`, {
         headers: createAuthHeaders(origin, 'tok-alice', { includeCsrf: false }),
@@ -666,7 +666,7 @@ describe('Sudoku Security — CSRF 3 lớp, BOLA 404 đồng nhất, Chống gia
     expect(aliceBoard.items.map((i) => i.user.public_id)).toEqual([alice.publicId]);
     expect(aliceBoard.myRank).toBe(1);
 
-    // Charlie xem bảng xếp hạng Hard: Alice cũng bị ẩn 2 chiều đối với Charlie!
+    // Charlie views the Hard leaderboard: Alice is also bidirectionally hidden from Charlie!
     const charlieBoardRes = await leaderboardSudokuGet(
       new Request(`${origin}/api/v1/games/sudoku/leaderboard?difficulty=hard`, {
         headers: createAuthHeaders(origin, 'tok-charlie', { includeCsrf: false }),
@@ -677,7 +677,7 @@ describe('Sudoku Security — CSRF 3 lớp, BOLA 404 đồng nhất, Chống gia
     };
     expect(charlieBoard.items.map((i) => i.user.public_id)).toEqual([charlieBlocked.publicId]);
 
-    // Bob (không chặn ai) thấy đủ cả Charlie (#1 - 40s) và Alice (#2 - 55s).
+    // Bob (blocking no one) sees both Charlie (#1 - 40s) and Alice (#2 - 55s).
     const bobBoardRes = await leaderboardSudokuGet(
       new Request(`${origin}/api/v1/games/sudoku/leaderboard?difficulty=hard`, {
         headers: createAuthHeaders(origin, 'tok-bob', { includeCsrf: false }),

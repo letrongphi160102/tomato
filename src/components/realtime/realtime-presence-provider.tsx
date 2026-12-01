@@ -17,6 +17,8 @@ import {
   clearE2eeClientBootstrapState,
   ensureE2eeDeviceRegisteredSingleton,
 } from '@/lib/e2ee/client-bootstrap';
+import { translateApiError } from '@/lib/i18n';
+import { useLocale } from '@/lib/i18n/locale-context';
 import {
   connectUserRealtime,
   disconnectAllRealtimeConnections,
@@ -25,9 +27,9 @@ import {
 } from '@/lib/realtime-client';
 import type { NotificationItemDto } from '@/modules/notifications/notification.service';
 
-/** Chu kỳ gửi tín hiệu duy trì trạng thái hoạt động từ trình duyệt: 60 giây. */
+/** Browser presence heartbeat interval: 60 seconds. */
 export const PRESENCE_CLIENT_HEARTBEAT_INTERVAL_MS = 60_000;
-/** Khoảng cách tối thiểu giữa 2 lần gửi heartbeat khi điều hướng qua lại giữa `/` và Dashboard. */
+/** Minimum interval between heartbeats when navigating back and forth between `/` and Dashboard. */
 const PRESENCE_CLIENT_HEARTBEAT_MIN_GAP_MS = 30_000;
 
 export interface RealtimePresenceProviderProps {
@@ -62,6 +64,12 @@ export function RealtimePresenceProvider({
   initialAccessTokenRemainingMs,
   children,
 }: RealtimePresenceProviderProps) {
+  const { messages: i18nMessages } = useLocale();
+  const i18nMessagesRef = React.useRef(i18nMessages);
+  React.useEffect(() => {
+    i18nMessagesRef.current = i18nMessages;
+  }, [i18nMessages]);
+
   const [notifications, setNotificationsState] = React.useState<readonly NotificationItemDto[]>(
     () => getOrInitUserRealtimeNotificationRamCache(currentUserPublicId).notifications,
   );
@@ -185,7 +193,7 @@ export function RealtimePresenceProvider({
         body: '{}',
       });
     } catch {
-      // Bỏ qua lỗi mạng tạm thời; chu kỳ tiếp theo sẽ tự gửi lại.
+      // Ignore transient network errors; the next heartbeat cycle will retry.
     }
   }, [currentUserPublicId]);
 
@@ -203,7 +211,7 @@ export function RealtimePresenceProvider({
         return;
       }
       if (!response.ok) {
-        setErrorMessage('Không thể tải thông báo lúc này.');
+        setErrorMessage(i18nMessagesRef.current.navigation.notifications.errorLoad);
         return;
       }
       const data = (await response.json()) as {
@@ -219,7 +227,7 @@ export function RealtimePresenceProvider({
       markInitialNotificationsLoaded();
     } catch {
       if (!loggedOutRef.current) {
-        setErrorMessage('Không thể kết nối. Vui lòng thử lại.');
+        setErrorMessage(i18nMessagesRef.current.navigation.notifications.errorNetwork);
       }
     } finally {
       if (!loggedOutRef.current) {
@@ -240,7 +248,7 @@ export function RealtimePresenceProvider({
         method: 'GET',
       });
       if (!response.ok) {
-        setErrorMessage('Không thể tải thêm thông báo.');
+        setErrorMessage(i18nMessagesRef.current.navigation.notifications.errorLoadMore);
         return;
       }
       const data = (await response.json()) as {
@@ -265,7 +273,7 @@ export function RealtimePresenceProvider({
       }
       setNextCursor(typeof data.nextCursor === 'string' ? data.nextCursor : null);
     } catch {
-      setErrorMessage('Không thể kết nối. Vui lòng thử lại.');
+      setErrorMessage(i18nMessagesRef.current.navigation.notifications.errorNetwork);
     } finally {
       setLoadingMore(false);
     }
@@ -307,7 +315,7 @@ export function RealtimePresenceProvider({
           }
         }
       } catch {
-        // Giữ trạng thái cục bộ và sẽ tự đồng bộ ở lần tải tiếp theo.
+        // Keep local state intact and resync on the next fetch.
       }
     },
     [setNotifications, setUnreadCount],
@@ -336,7 +344,7 @@ export function RealtimePresenceProvider({
         }
       }
     } catch {
-      // Đồng bộ lại khi tab active hoặc mở lại bảng thông báo.
+      // Resync when the tab becomes active again or the notifications panel reopens.
     }
   }, [setNotifications, setUnreadCount]);
 
@@ -352,9 +360,9 @@ export function RealtimePresenceProvider({
   );
 
   /**
-   * Xóa 1 thông báo với Optimistic UI an toàn khi xóa nhanh nhiều dòng song song:
-   * - Chặn gửi trùng trên cùng `public_id` bằng `deletingIdsRef`.
-   * - Chỉ rollback đúng dòng bị lỗi (không ghi đè snapshot toàn mảng làm hỏng các dòng khác đang xóa).
+   * Deletes a single notification with concurrency-safe optimistic UI for rapid parallel deletes:
+   * - Deduplicates in-flight requests for the same `public_id` via `deletingIdsRef`.
+   * - Rolls back only the failed item instead of restoring a full-array snapshot that would clobber concurrent deletes.
    */
   const deleteNotification = React.useCallback(
     async (notificationPublicId: string): Promise<DeleteNotificationOutcome> => {
@@ -445,7 +453,7 @@ export function RealtimePresenceProvider({
         }
 
         if (response.status === 404) {
-          // Thông báo đã bị xóa ở tab/thiết bị khác -> giữ trạng thái đã gỡ sạch sẽ.
+          // Already deleted in another tab/device -> keep it removed cleanly.
           inFlightUnreadDeleteIdsRef.current.delete(notificationPublicId);
           deletingIdsRef.current.delete(notificationPublicId);
           setDeletingIds(new Set(deletingIdsRef.current));
@@ -455,10 +463,17 @@ export function RealtimePresenceProvider({
 
         if (!response.ok) {
           const body = (await response.json().catch(() => null)) as {
-            readonly error?: { readonly message?: string };
+            readonly error?: { readonly code?: string; readonly message?: string };
           } | null;
           return rollbackItemOnly(
-            body?.error?.message ?? 'Không thể xóa thông báo lúc này. Vui lòng thử lại.',
+            translateApiError(
+              {
+                code: body?.error?.code,
+                message: body?.error?.message,
+                fallbackKey: 'navigation.notifications.errorDelete',
+              },
+              i18nMessagesRef.current,
+            ),
           );
         }
 
@@ -481,7 +496,7 @@ export function RealtimePresenceProvider({
           clearExitTimer();
           return { ok: true };
         }
-        return rollbackItemOnly('Không thể kết nối. Vui lòng thử lại.');
+        return rollbackItemOnly(i18nMessagesRef.current.navigation.notifications.errorNetwork);
       }
     },
     [setNotifications, setUnreadCount],
@@ -595,7 +610,7 @@ export function RealtimePresenceProvider({
           try {
             listener(incoming);
           } catch {
-            // Không để lỗi ở 1 subscriber ảnh hưởng tới subscriber khác.
+            // Isolate errors so one failing subscriber cannot break others.
           }
         }
         return;
@@ -612,7 +627,7 @@ export function RealtimePresenceProvider({
           try {
             listener(incoming);
           } catch {
-            // Cô lập lỗi của từng subscriber sự kiện cuộc gọi.
+            // Isolate errors per call-event subscriber.
           }
         }
       }
@@ -662,14 +677,14 @@ export function RealtimePresenceProvider({
     disconnectAllRealtimeConnections();
   }, [stopHeartbeatTimer]);
 
-  // Khởi tạo mốc hết hạn Access Token từ SSR TRƯỚC các effect gọi API để làm mới chủ động không phát sinh 401.
+  // Seed the Access Token expiry from SSR BEFORE API-calling effects run so proactive refresh avoids 401s.
   React.useEffect(() => {
     if (typeof initialAccessTokenRemainingMs === 'number') {
       seedAccessTokenFreshness(initialAccessTokenRemainingMs);
     }
   }, [initialAccessTokenRemainingMs]);
 
-  // Tự động khởi tạo & đăng ký khóa thiết bị ngay khi người dùng đăng nhập vào Dashboard.
+  // Automatically initialize and register device keys as soon as the user enters the Dashboard.
   React.useEffect(() => {
     if (!currentUserPublicId || loggedOutRef.current) {
       return;
@@ -677,7 +692,7 @@ export function RealtimePresenceProvider({
     void ensureE2eeDeviceRegistered();
   }, [currentUserPublicId, ensureE2eeDeviceRegistered]);
 
-  // Nạp danh sách thông báo ban đầu và thiết lập kênh nhận thông báo trực tiếp.
+  // Fetch initial notifications and subscribe to the live notification channel.
   React.useEffect(() => {
     loggedOutRef.current = false;
     const controller = new AbortController();
@@ -691,7 +706,7 @@ export function RealtimePresenceProvider({
           return;
         }
         if (!response.ok) {
-          setErrorMessage('Không thể tải thông báo lúc này.');
+          setErrorMessage(i18nMessagesRef.current.navigation.notifications.errorLoad);
           return;
         }
         const data = (await response.json()) as {
@@ -707,7 +722,7 @@ export function RealtimePresenceProvider({
       })
       .catch(() => {
         if (!controller.signal.aborted && !loggedOutRef.current) {
-          setErrorMessage('Không thể kết nối. Vui lòng thử lại.');
+          setErrorMessage(i18nMessagesRef.current.navigation.notifications.errorNetwork);
         }
       })
       .finally(() => {
@@ -738,7 +753,7 @@ export function RealtimePresenceProvider({
     setUnreadCount,
   ]);
 
-  // Duy trì nhịp cập nhật trạng thái hoạt động mỗi 60 giây khi tab đang mở và người dùng đang bật tính năng.
+  // Send a presence heartbeat every 60 seconds while the tab is visible and activity status is enabled.
   React.useEffect(() => {
     stopHeartbeatTimer();
     if (!activeStatusEnabled || loggedOutRef.current) {
@@ -765,7 +780,7 @@ export function RealtimePresenceProvider({
     };
   }, [activeStatusEnabled, sendPresenceHeartbeat, stopHeartbeatTimer]);
 
-  // Tự đồng bộ lại thông báo khi người dùng quay lại tab sau ít nhất 60 giây ẩn (tiết kiệm quota Serverless khi Alt-Tab liên tục).
+  // Resync notifications on tab focus only after >= 60s hidden (conserves serverless quota during rapid Alt-Tabbing).
   React.useEffect(() => {
     const VISIBILITY_NOTIFICATION_SYNC_COOLDOWN_MS = 60_000;
     const handleVisibilityRefresh = () => {

@@ -81,7 +81,7 @@ describe('JWT Access Token (jose HS256)', () => {
       }),
     ).rejects.toBeInstanceOf(AccessTokenVerificationError);
 
-    // Chỉnh sửa payload giữ nguyên chữ ký
+    // Tamper with the payload while keeping the original signature
     const parts = token.split('.');
     const tamperedPayload = Buffer.from(
       JSON.stringify({
@@ -99,7 +99,7 @@ describe('JWT Access Token (jose HS256)', () => {
       }),
     ).rejects.toMatchObject({ reason: 'invalid' });
 
-    // Token ký bằng thuật toán HS384 phải bị chặn bởi algorithm pinning (chỉ chấp nhận HS256).
+    // Tokens signed with HS384 must be rejected by algorithm pinning (only HS256 is accepted).
     const hs384Token = await new SignJWT({ sid: 'd8d5e453-5a15-43f7-9cb6-46ce45582e7e' })
       .setProtectedHeader({ alg: 'HS384', typ: 'JWT' })
       .setSubject('4a2e62d7-92db-442e-85e4-c9377211641a')
@@ -114,7 +114,7 @@ describe('JWT Access Token (jose HS256)', () => {
       }),
     ).rejects.toMatchObject({ reason: 'invalid' });
 
-    // Token alg: none giả mạo không chữ ký phải bị chặn.
+    // Forged unsigned tokens with alg: none must be rejected.
     const algNoneHeader = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString(
       'base64url',
     );

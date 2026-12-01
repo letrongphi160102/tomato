@@ -5,12 +5,12 @@ import { messages } from './messages';
 import { users } from './users';
 
 /**
- * Bảng tin nhắn đã ghim trong từng hội thoại (M13):
- * - Tách riêng khỏi bảng `messages` để giữ nguyên chính sách RLS chặt `rls_messages_update`
- *   (chỉ `sender_id` được sửa/thu hồi tin nhắn), đồng thời cho phép cả 2 thành viên ghim/gỡ ghim.
- * - Khóa ngoại kép `(conversation_id, message_id) REFERENCES messages(conversation_id, id) ON DELETE CASCADE`
- *   chặn tuyệt đối tráo `conversation_id` ở tầng PostgreSQL.
- * - Giới hạn tối đa 5 tin ghim mỗi hội thoại được cưỡng chế nguyên tử dưới `FOR UPDATE` trên `conversations`.
+ * Pinned messages per conversation (M13):
+ * - Kept separate from `messages` to preserve the strict `rls_messages_update` RLS policy
+ *   (only `sender_id` may edit or recall a message) while allowing both participants to pin/unpin.
+ * - Composite foreign key `(conversation_id, message_id) REFERENCES messages(conversation_id, id) ON DELETE CASCADE`
+ *   prevents cross-conversation `conversation_id` spoofing at the PostgreSQL layer.
+ * - Maximum of 5 pinned messages per conversation is enforced atomically under `FOR UPDATE` on `conversations`.
  */
 export const messagePins = pgTable(
   'message_pins',

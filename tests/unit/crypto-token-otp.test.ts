@@ -70,14 +70,14 @@ describe('OTP crypto (crypto.randomInt + HMAC-SHA256 + domain separation + timin
     expect(hash).toMatch(/^[0-9a-f]{64}$/);
     expect(verifyOtpCode(otp, hash, context, TEST_OTP_SECRET)).toBe(true);
 
-    // Sai mã OTP
+    // Wrong OTP code
     expect(verifyOtpCode('004218', hash, context, TEST_OTP_SECRET)).toBe(false);
     // Sai format OTP
     expect(verifyOtpCode('4219', hash, context, TEST_OTP_SECRET)).toBe(false);
     expect(verifyOtpCode('abcdef', hash, context, TEST_OTP_SECRET)).toBe(false);
     // Sai OTP_SECRET
     expect(verifyOtpCode(otp, hash, context, OTHER_OTP_SECRET)).toBe(false);
-    // Khác userId không được phép khớp dù cùng 6 chữ số (domain separation)
+    // Different userId must not match even with the same 6-digit code (domain separation)
     expect(
       verifyOtpCode(
         otp,
@@ -86,7 +86,7 @@ describe('OTP crypto (crypto.randomInt + HMAC-SHA256 + domain separation + timin
         TEST_OTP_SECRET,
       ),
     ).toBe(false);
-    // Khác purpose không được phép khớp chéo (email_verify vs password_change)
+    // Different purpose must not cross-match (email_verify vs password_change)
     expect(
       verifyOtpCode(
         otp,

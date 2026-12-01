@@ -2,7 +2,9 @@ import type { Metadata } from 'next';
 import { cookies, headers } from 'next/headers';
 import type { ReactNode } from 'react';
 
+import { LocaleProvider } from '@/components/i18n/locale-provider';
 import { DisplayPreferencesProvider } from '@/components/settings/display-preferences-provider';
+import { LOCALE_COOKIE_NAME, loadLocaleMessages, parseLocaleCookie } from '@/lib/i18n';
 import { UI_PREFS_COOKIE_NAME, parseUiPreferencesCookie } from '@/lib/ui-preferences';
 
 import './globals.css';
@@ -13,11 +15,13 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
-  // Đọc đồng thời `x-nonce` (gắn CSP nonce cho script framework) và cookie tùy chọn hiển thị `tomato_ui_prefs`
-  // để render thẳng trạng thái Sáng / Tối / Tự động ngay từ SSR mà không cần chèn inline <script>.
+  // Read `x-nonce` (attaches CSP nonces to framework scripts) alongside `tomato_ui_prefs` and `tomato_locale`
+  // so Light / Dark / System theme and Vietnamese / English copy render directly during SSR with zero flash.
   const [requestHeaders, cookieStore] = await Promise.all([headers(), cookies()]);
   const nonce = requestHeaders.get('x-nonce') ?? undefined;
   const initialPreferences = parseUiPreferencesCookie(cookieStore.get(UI_PREFS_COOKIE_NAME)?.value);
+  const initialLocale = parseLocaleCookie(cookieStore.get(LOCALE_COOKIE_NAME)?.value);
+  const initialMessages = initialLocale === 'en' ? await loadLocaleMessages('en') : undefined;
 
   const initialHtmlClassName =
     initialPreferences.theme === 'dark'
@@ -28,16 +32,18 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
 
   return (
     <html
-      lang="vi"
+      lang={initialLocale}
       suppressHydrationWarning
       className={initialHtmlClassName}
       data-theme={initialPreferences.theme}
       data-csp-nonce={nonce ? 'enabled' : undefined}
     >
       <body className="min-h-screen font-sans">
-        <DisplayPreferencesProvider initialPreferences={initialPreferences}>
-          {children}
-        </DisplayPreferencesProvider>
+        <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages}>
+          <DisplayPreferencesProvider initialPreferences={initialPreferences}>
+            {children}
+          </DisplayPreferencesProvider>
+        </LocaleProvider>
       </body>
     </html>
   );

@@ -36,10 +36,10 @@ function toSafeTokenRequestDto(tokenRequest: TokenRequest): AblyTokenRequestDto 
 }
 
 /**
- * Adapter Production 0đ dùng Ably v3 Server HTTP SDK (`@ably/pubsub-server` — tương thích tài khoản MAU):
- * - Stateless HTTP phù hợp hoàn hảo với Vercel Serverless và được miễn tính MAU phía Server.
- * - Ký `TokenRequest` ngắn hạn (15 phút) bằng HMAC trên Server; `ABLY_API_KEY` tuyệt đối không rời Server.
- * - Khóa cứng `capability` chỉ có `["subscribe"]` trên đúng 1 kênh `user:{actor.publicId}` kèm `clientId`.
+ * Zero-cost production adapter using the Ably v3 Server HTTP SDK (`@ably/pubsub-server` -- compatible with MAU accounts):
+ * - Stateless HTTP fits Vercel Serverless cleanly and does not count toward server-side MAU.
+ * - Signs short-lived (15-minute) `TokenRequest` payloads via HMAC on the server; `ABLY_API_KEY` never leaves the server.
+ * - Locks `capability` strictly to `["subscribe"]` on the single channel `user:{actor.publicId}` bound to `clientId`.
  */
 export class AblyRealtimeAdapter implements RealtimeProvider {
   public readonly provider = 'ably' as const;

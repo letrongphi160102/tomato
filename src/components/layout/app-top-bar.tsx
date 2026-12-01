@@ -10,6 +10,7 @@ import { NotificationBell } from '@/components/layout/notification-bell';
 import { UserSearchBar } from '@/components/layout/user-search-bar';
 import { UserAvatar } from '@/components/profile/user-avatar';
 import { Button } from '@/components/ui/button';
+import { useT } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 import type { PublicUserProfile } from '@/modules/auth/session.service';
 
@@ -21,6 +22,7 @@ export interface AppTopBarProps {
 
 export function AppTopBar({ user, avatarUrl = null, handle }: AppTopBarProps) {
   const pathname = usePathname();
+  const t = useT();
   const [mobileSearchOpen, setMobileSearchOpen] = React.useState(false);
 
   const effectiveHandle = handle ?? user.username;
@@ -28,12 +30,12 @@ export function AppTopBar({ user, avatarUrl = null, handle }: AppTopBarProps) {
   const isOwnProfileActive = pathname === profilePath;
 
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/92 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
       <div className="flex h-14 w-full items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex shrink-0 items-center">
           <Link
             href="/"
-            aria-label="Trang chủ Tomato"
+            aria-label={t('common.brandHomeAria')}
             className="inline-flex shrink-0 items-center rounded-md px-1 py-1 transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <TomatoLogo size="sm" priority />
@@ -49,7 +51,11 @@ export function AppTopBar({ user, avatarUrl = null, handle }: AppTopBarProps) {
             type="button"
             variant="ghost"
             size="icon"
-            aria-label={mobileSearchOpen ? 'Đóng tìm kiếm' : 'Mở tìm kiếm người dùng'}
+            aria-label={
+              mobileSearchOpen
+                ? t('navigation.topBar.closeSearchAria')
+                : t('navigation.topBar.openSearchAria')
+            }
             aria-expanded={mobileSearchOpen}
             onClick={() => setMobileSearchOpen((prev) => !prev)}
             className="size-9 rounded-full sm:hidden"
@@ -65,7 +71,7 @@ export function AppTopBar({ user, avatarUrl = null, handle }: AppTopBarProps) {
 
           <Link
             href={profilePath}
-            aria-label={`Trang cá nhân của ${user.fullName}`}
+            aria-label={t('navigation.topBar.profileAria', { name: user.fullName })}
             aria-current={isOwnProfileActive ? 'page' : undefined}
             className={cn(
               'inline-flex items-center gap-2.5 rounded-full border py-1 pl-1.5 pr-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -79,7 +85,9 @@ export function AppTopBar({ user, avatarUrl = null, handle }: AppTopBarProps) {
               <p className="max-w-[136px] truncate text-xs font-semibold leading-tight text-foreground">
                 {user.fullName}
               </p>
-              <p className="text-[11px] leading-tight text-muted-foreground">Trang cá nhân</p>
+              <p className="text-[11px] leading-tight text-muted-foreground">
+                {t('navigation.topBar.profileLabel')}
+              </p>
             </div>
             <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           </Link>

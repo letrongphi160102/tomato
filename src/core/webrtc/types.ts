@@ -5,9 +5,9 @@ export interface IceServerConfigDto {
 }
 
 /**
- * DTO allowlist trả về từ `POST /api/v1/calls/ice-servers`.
- * Tuyệt đối chỉ chứa `iceServers` đã làm sạch (`urls`, `username`, `credential`) và `ttlSeconds`;
- * không bao giờ lộ `apiKey`, `secretKey` hay chi tiết cấu hình nội bộ.
+ * Allowlisted DTO returned by `POST /api/v1/calls/ice-servers`.
+ * Strictly contains only sanitized `iceServers` (`urls`, `username`, `credential`) and `ttlSeconds`;
+ * never exposes `apiKey`, `secretKey`, or internal configuration details.
  */
 export interface IceServersResponseDto {
   readonly iceServers: readonly IceServerConfigDto[];
@@ -27,13 +27,13 @@ export interface TurnCredentialProvider {
   getIceServers(): Promise<TurnCredentialFetchResult>;
 }
 
-/** Thời hạn tối đa của ephemeral TURN credential cấp cho trình duyệt: 900 giây (15 phút). */
+/** Maximum TTL for ephemeral TURN credentials issued to browsers: 900 seconds (15 minutes). */
 export const EPHEMERAL_TURN_TTL_SECONDS = 900;
 
 /**
- * Thời gian lưu đệm ngắn phía Server (tối đa 5 phút trong tổng hạn 15 phút)
- * để tái sử dụng credential đã lan truyền trên mạng biên Metered cho cả người gọi và người nhận,
- * đồng thời luôn đảm bảo khóa trả về trình duyệt tự hết hạn sau <= 15 phút.
+ * Short server-side cache window (up to 5 minutes out of the 15-minute total TTL)
+ * to reuse credentials already propagated across Metered edge nodes for both caller and callee,
+ * while guaranteeing credentials returned to browsers always expire in <= 15 minutes.
  */
 export const EPHEMERAL_TURN_SERVER_CACHE_SECONDS = 300;
 

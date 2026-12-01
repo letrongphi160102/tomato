@@ -4,16 +4,16 @@ import { randomUUID } from 'node:crypto';
 import { uuidv7 } from 'uuidv7';
 
 /**
- * Sinh UUIDv7 tăng dần theo thời gian cho khóa chính nội bộ (`id`) nhằm giữ B-Tree index tối ưu.
- * Tuyệt đối KHÔNG trả giá trị này ra API hoặc URL công khai.
+ * Generates a time-ordered UUIDv7 for internal primary keys (`id`) to keep B-Tree index inserts sequential.
+ * NEVER expose this value in public APIs or URLs.
  */
 export function generateUuidV7(): string {
   return uuidv7();
 }
 
 /**
- * Sinh UUIDv4 ngẫu nhiên mật mã học (CSPRNG, 36 ký tự khớp VARCHAR(36)) cho `public_id`
- * để trả ra API/URL mà không lộ thứ tự tạo hay quy mô hệ thống.
+ * Generates a cryptographically random UUIDv4 (CSPRNG, 36 chars matching VARCHAR(36)) for `public_id`
+ * so public APIs/URLs never leak creation order or system scale.
  */
 export function generatePublicId(): string {
   return randomUUID();

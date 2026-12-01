@@ -8,7 +8,7 @@ import { users } from './users';
 export const callSessions = pgTable(
   'call_sessions',
   {
-    // Khóa chính nội bộ UUIDv7; tuyệt đối không lộ ra API/URL/Realtime.
+    // Internal UUIDv7 primary key; never expose in APIs, URLs, or Realtime payloads.
     id: uuid('id').primaryKey(),
     publicId: varchar('public_id', { length: 36 }).notNull().unique(),
     conversationId: uuid('conversation_id')

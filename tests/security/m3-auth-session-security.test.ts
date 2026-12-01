@@ -270,7 +270,7 @@ describe('Security M3: Anti-Enumeration Login, CSRF 3 lớp, IDOR 404, Reuse Det
     ];
 
     for (const endpoint of mutatingEndpoints) {
-      // 1. Origin lạ
+      // 1. Untrusted Origin
       const evilOriginRes = await endpoint.call(
         new Request(endpoint.url, {
           method: endpoint.method,
@@ -287,7 +287,7 @@ describe('Security M3: Anti-Enumeration Login, CSRF 3 lớp, IDOR 404, Reuse Det
       const evilJson = (await evilOriginRes.json()) as { error: { code: string } };
       expect(evilJson.error.code).toBe('CSRF_VALIDATION_FAILED');
 
-      // 2. Thiếu X-CSRF-Token
+      // 2. Missing X-CSRF-Token
       const missingCsrfRes = await endpoint.call(
         new Request(endpoint.url, {
           method: endpoint.method,
@@ -302,7 +302,7 @@ describe('Security M3: Anti-Enumeration Login, CSRF 3 lớp, IDOR 404, Reuse Det
       const missingJson = (await missingCsrfRes.json()) as { error: { code: string } };
       expect(missingJson.error.code).toBe('CSRF_VALIDATION_FAILED');
 
-      // 3. Sai X-CSRF-Token (không khớp cookie)
+      // 3. Invalid X-CSRF-Token (cookie mismatch)
       const mismatchCsrfRes = await endpoint.call(
         new Request(endpoint.url, {
           method: endpoint.method,
@@ -757,7 +757,7 @@ describe('Security M3: Anti-Enumeration Login, CSRF 3 lớp, IDOR 404, Reuse Det
           updatedAt: new Date(),
         },
       }),
-      // Trong transaction, đọc lại dòng user thấy đã chuyển sang `suspended`.
+      // Inside the transaction, re-reading the user row shows it has transitioned to `suspended`.
       lockUserById: vi.fn().mockResolvedValue({ ...activeUserSnapshot, status: 'suspended' }),
       createSession: createSessionSpy,
     } as unknown as AuthRepository;
@@ -844,7 +844,7 @@ describe('Security M3: Anti-Enumeration Login, CSRF 3 lớp, IDOR 404, Reuse Det
     const revokeFamilySpy = vi.fn();
     const revokeAllSpy = vi.fn();
 
-    // Giả lập phiên gọi `currentSession` vừa bị thu hồi song song ngay trước khi bước vào transaction.
+    // Simulate `currentSession` being concurrently revoked right before entering the transaction.
     const toctouRepo = {
       getDb: () => ({
         transaction: async <T>(fn: (tx: unknown) => Promise<T>) => fn({}),
@@ -893,7 +893,7 @@ describe('Security M3: Anti-Enumeration Login, CSRF 3 lớp, IDOR 404, Reuse Det
     ).rejects.toMatchObject({ status: 401, code: 'UNAUTHORIZED' });
     expect(revokeAllSpy).not.toHaveBeenCalled();
 
-    // Trường hợp `/logout` mang AT/RT cũ vừa bị Silent Refresh xoay vòng (`token_rotated`) -> vẫn phải thu hồi family_id!
+    // When `/logout` carries an older AT/RT just rotated by Silent Refresh (`token_rotated`), it must still revoke family_id.
     const rotatedRow: SessionRow = {
       ...currentSession,
       revokedAt: new Date(Date.now() - 500),

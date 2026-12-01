@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Reply, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { useT } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 
 export interface MessageReplyBannerProps {
@@ -14,7 +15,7 @@ export interface MessageReplyBannerProps {
 }
 
 /**
- * Thanh xem trước tin nhắn đang trả lời đặt ngay phía trên ô soạn tin (phong cách Instagram).
+ * Instagram-style reply preview banner displayed directly above the message composer.
  */
 export function MessageReplyBanner({
   recipientLabel,
@@ -22,6 +23,8 @@ export function MessageReplyBanner({
   compact = false,
   onCancel,
 }: MessageReplyBannerProps) {
+  const t = useT();
+
   return (
     <div
       role="status"
@@ -43,7 +46,7 @@ export function MessageReplyBanner({
               compact ? 'text-[11px]' : 'text-xs',
             )}
           >
-            Đang trả lời {recipientLabel}
+            {t('messages.composer.replyingTo', { name: recipientLabel })}
           </p>
           <p className={cn('truncate text-muted-foreground', compact ? 'text-[11px]' : 'text-xs')}>
             {previewText}
@@ -55,8 +58,8 @@ export function MessageReplyBanner({
         type="button"
         variant="ghost"
         size="icon"
-        aria-label="Hủy trả lời tin nhắn"
-        title="Hủy"
+        aria-label={t('messages.composer.cancelReplyAria')}
+        title={t('common.actions.cancel')}
         onClick={onCancel}
         className={cn(
           'shrink-0 rounded-full text-muted-foreground hover:text-foreground',

@@ -106,7 +106,7 @@ import {
 } from '@/modules/social/social.policy';
 
 // ============================================================================
-// DTO Allowlists (Tuyệt đối không lộ khóa chính UUIDv7 `id`)
+// DTO Allowlists (Never expose internal UUIDv7 primary key `id`)
 // ============================================================================
 
 export interface E2eeDeviceKeyDto {
@@ -223,17 +223,17 @@ export interface ConversationSummaryDto {
   readonly peer: ChatPeerUserDto;
   readonly myState: ConversationParticipantStateDto;
   /**
-   * Cho phép người gửi biết cuộc trò chuyện vẫn đang chờ chấp nhận để UI khóa nút gửi ảnh/voice
-   * và hiển thị số tin nhắn chờ còn lại; nhưng TUYỆT ĐỐI KHÔNG tiết lộ trạng thái `'declined'`
-   * (nếu đối phương đã từ chối thì luôn hiển thị như `'pending'` đối với người gửi).
+   * Lets the sender know the conversation is still awaiting acceptance so the UI can disable
+   * image/voice attachments and display remaining message-request quota, while NEVER revealing
+   * the `'declined'` state (if the peer declined, always expose it as `'pending'` to the sender).
    */
   readonly isAwaitingPeerAcceptance: boolean;
   readonly canSendMedia: boolean;
   readonly canSendMoreMessages: boolean;
   /**
-   * Cưỡng chế đối xứng tại Server: chỉ trả số `seq` đối phương đã đọc khi CẢ HAI người dùng
-   * đều bật `show_read_receipts = true` và hội thoại ở trạng thái `primary` ở cả 2 phía.
-   * Ngược lại luôn trả `null`.
+   * Server-enforced symmetry: only return the peer's read `seq` when BOTH participants have
+   * `show_read_receipts = true` and the conversation is in `primary` state on both sides;
+   * otherwise always return `null`.
    */
   readonly peerLastReadSeq: number | null;
   readonly lastMessage: ChatMessageDto | null;
@@ -468,8 +468,8 @@ function toConversationSummaryDto(
       )
     : null;
 
-  // Nếu tin nhắn cuối cùng trong hội thoại là do chính mình gửi (kể cả dữ liệu cũ từ M9 có last_read_seq = 0),
-  // mốc đã đọc hiệu lực của bản thân luôn đạt ít nhất bằng seq của tin nhắn đó để tránh chấm đỏ chưa đọc ảo.
+  // If the latest message in the conversation was sent by the actor (including legacy M9 rows with last_read_seq = 0),
+  // clamp the actor's effective read watermark to at least that message's seq to prevent phantom unread badges.
   const rawMyLastReadSeq = Number(record.actorParticipant.lastReadSeq);
   const effectiveMyLastReadSeq =
     lastMessageDto && lastMessageDto.isOwnMessage
@@ -544,7 +544,7 @@ export interface ChatServiceDependencies {
   readonly auditLogService?: AuditLogService | null;
   readonly mediaStorageProvider?: MediaStorageProvider;
   readonly now?: () => Date;
-  /** Móc nối dọn tệp đính kèm trên Storage khi thu hồi tin nhắn (ưu tiên nếu được truyền trong test). */
+  /** Hook for purging attachment blobs from storage on message recall (overrides default when injected in tests). */
   readonly onAttachmentRecalled?: (storageKey: string) => Promise<void>;
 }
 
@@ -696,7 +696,7 @@ export class ChatService {
   }
 
   // =========================================================================
-  // 1. Quản lý Khóa Thiết bị E2EE & Sao lưu Mã PIN 6 số
+  // 1. E2EE Device Key Management & 6-Digit PIN Key Backup
   // =========================================================================
 
   async registerDeviceKeys(
@@ -724,7 +724,7 @@ export class ChatService {
       });
     }
 
-    // Server tự tính lại SHA-256 fingerprint từ JWK để chống client gửi fingerprint giả mạo.
+    // Recompute the SHA-256 fingerprint from the JWK server-side to prevent spoofed client fingerprints.
     const computedFingerprint = await computeDeviceKeyFingerprint(
       parsed.data.identityPublicKeyJwk,
       parsed.data.signingPublicKeyJwk,
@@ -800,8 +800,8 @@ export class ChatService {
 
       let devices = await this.repository.listActiveDevicesForUser(targetUser!.id, tx);
 
-      // Nếu tài khoản đích chưa kịp đăng nhập sau khi hệ thống cập nhật (0 thiết bị),
-      // tự động khởi tạo khóa công khai P-256 mặc định để người gửi vẫn nhắn tin được ngay lập tức.
+      // If the recipient has not logged in since the messaging upgrade (0 devices),
+      // auto-bootstrap a default P-256 key pair so senders can message them immediately.
       if (devices.length === 0) {
         const bootstrap = await deriveUserBootstrapKeyPairBundle(targetUser!.id);
         const provisioned = await this.repository.upsertUserE2eeDevice(
@@ -829,7 +829,7 @@ export class ChatService {
           : Promise.resolve([]),
       ]);
 
-      // Bảo đảm Khóa Đồng bộ (nếu có) luôn đứng vị trí đầu tiên và không bao giờ bị cắt mất ở giới hạn 10 thiết bị.
+      // Ensure the sync key (if present) always comes first and is never truncated by the 10-device cap.
       const ownBackupFp = ownBackup?.keyFingerprint?.toLowerCase() ?? null;
       const prioritizedDevices = [...devices].sort((a, b) => {
         const aIsSync =
@@ -919,8 +919,8 @@ export class ChatService {
           ? await this.repository.findKeyBackupByUserId(actor.user.id, tx)
           : null;
 
-      // Bất biến bảo mật: Đổi mã PIN chỉ được phép giữ nguyên `keyFingerprint` gốc.
-      // Mọi thay đổi sang cặp khóa đồng bộ mới BẮT BUỘC phải xác thực email qua luồng Quên mã PIN.
+      // Security invariant: Changing the PIN must preserve the original `keyFingerprint`.
+      // Rotating to a new sync key pair MUST go through email verification via the Forgot PIN flow.
       if (
         existing &&
         existing.keyFingerprint.toLowerCase() !== parsed.data.keyFingerprint.toLowerCase()
@@ -1014,10 +1014,10 @@ export class ChatService {
   }
 
   /**
-   * Bước 1 Quên mã PIN tin nhắn:
-   * - Chỉ cho phép khi tài khoản đã thiết lập mã PIN (`existing !== null`).
-   * - Tự truy vấn email đã xác minh của chính `actor.user.id` từ DB (tuyệt đối không nhận từ body).
-   * - Sinh OTP 6 chữ số, chỉ lưu bản băm HMAC-SHA256 vào Redis (TTL 10 phút), gửi email và trả email đã che.
+   * Forgot chat PIN - Step 1:
+   * - Allowed only when the account already has a PIN backup configured (`existing !== null`).
+   * - Resolves `actor.user.id`'s verified email directly from the DB (never accepted from request body).
+   * - Generates a 6-digit OTP, stores only its HMAC-SHA256 digest in Redis (10-minute TTL), sends the email, and returns the masked address.
    */
   async requestPinResetOtp(
     actor: AuthenticatedPrincipal,
@@ -1067,7 +1067,7 @@ export class ChatService {
       return { verifiedEmail: email };
     });
 
-    // Áp dụng cooldown 60s giữa các lần gửi lại SAU khi xác nhận tài khoản đủ điều kiện đặt lại.
+    // Enforce a 60s resend cooldown AFTER verifying the account is eligible for PIN reset.
     await this.consumeRateLimitOrThrow(
       `chat:e2ee:pin-reset:request:cooldown:user:${actor.user.id}`,
       CHAT_RATE_LIMITS.pinResetRequestCooldown,
@@ -1130,11 +1130,11 @@ export class ChatService {
   }
 
   /**
-   * Bước 2 Quên mã PIN tin nhắn:
-   * - Xác minh OTP 6 chữ số qua `timingSafeEqual` (sai 5 lần tự hủy OTP trong Redis).
-   * - Xóa OTP nguyên tử bằng CAS + DEL (chống dùng lại OTP lần 2 / race condition).
-   * - Trong 1 DB transaction nguyên tử: cập nhật `user_e2ee_key_backups` với khóa đồng bộ mới (tăng `version`),
-   *   thu hồi cờ sync cũ & đăng ký khóa công khai đồng bộ mới vào `user_e2ee_devices`, ghi `audit_logs`.
+   * Forgot chat PIN - Step 2:
+   * - Verifies the 6-digit OTP via `timingSafeEqual` (invalidates the OTP in Redis after 5 failed attempts).
+   * - Consumes the OTP atomically via CAS + DEL (prevents OTP replay / race conditions).
+   * - In a single atomic DB transaction: updates `user_e2ee_key_backups` with the new sync key (incrementing `version`),
+   *   clears the old sync flag and registers the new sync public key in `user_e2ee_devices`, and appends to `audit_logs`.
    */
   async confirmPinReset(
     actor: AuthenticatedPrincipal,
@@ -1162,7 +1162,7 @@ export class ChatService {
       });
     }
 
-    // Server tự tính lại SHA-256 fingerprint từ cặp khóa công khai P-256 mới để chống giả mạo.
+    // Recompute the SHA-256 fingerprint from the new P-256 public key server-side to prevent spoofing.
     const computedFingerprint = await computeDeviceKeyFingerprint(
       parsed.data.identityPublicKeyJwk,
       parsed.data.signingPublicKeyJwk,
@@ -1235,7 +1235,7 @@ export class ChatService {
       });
     }
 
-    // Xóa OTP nguyên tử bằng CAS + DEL trước khi ghi DB để chống dùng lại OTP song song (replay race).
+    // Atomically consume the OTP via CAS + DEL before writing to the DB to prevent concurrent OTP replay races.
     const consumed = await otpStore.consumeOtpIfMatches(actor.user.id, otpRecord.otpHashHex);
     if (!consumed) {
       throw new ChatDomainError({
@@ -1318,7 +1318,7 @@ export class ChatService {
   }
 
   // =========================================================================
-  // 2. Danh sách & Khởi tạo Hội thoại 1-1 (`primary` vs `pending`)
+  // 2. Listing & Initializing 1:1 Conversations (`primary` vs `pending`)
   // =========================================================================
 
   async listConversations(
@@ -1475,7 +1475,7 @@ export class ChatService {
         relationship,
       });
 
-      // Cưỡng chế cứng điều kiện Chuyển tiếp (M13): chỉ cho phép Mutual Follow ∪ Đã từng trò chuyện (primary 2 phía & last_seq > 0).
+      // Strictly enforce M13 forwarding eligibility: allow only Mutual Follow OR prior active conversation (both sides `primary` and `last_seq > 0`).
       if (parsed.data.purpose === 'forward') {
         const isMutualFollow =
           relationship.actorFollowStatus === 'following' &&
@@ -1497,8 +1497,8 @@ export class ChatService {
         }
       }
 
-      // Luật quyết định `inbox_state` của người nhận B:
-      // Vào thẳng 'primary' nếu B đang theo dõi A (`targetFollowStatus === 'following'`).
+      // Rule for recipient B's initial `inbox_state`:
+      // Route straight to `'primary'` if B follows A (`targetFollowStatus === 'following'`).
       const targetFollowsActor = relationship.targetFollowStatus === 'following';
       const initialRecipientInboxState: ConversationInboxState = targetFollowsActor
         ? 'primary'
@@ -1519,7 +1519,7 @@ export class ChatService {
       let peerParticipant = existingParticipants.find((p) => p.userId === lockedTarget.id) ?? null;
 
       if (!actorParticipant || !peerParticipant) {
-        // Nếu tạo mới một hội thoại ở trạng thái `pending` với người lạ: kiểm tra quota tối đa 5 người lạ mới/ngày.
+        // When opening a new `pending` conversation with a non-follower, enforce the daily cap of 5 new strangers/day.
         if (initialRecipientInboxState === 'pending') {
           await this.consumeRateLimitOrThrow(
             `chat:pending_new_daily:user:${lockedActor.id}`,
@@ -1550,7 +1550,7 @@ export class ChatService {
         actorParticipant = inserted.find((p) => p.userId === lockedActor.id)!;
         peerParticipant = inserted.find((p) => p.userId === lockedTarget.id)!;
       } else {
-        // Nếu chính `actor` chủ động mở cuộc trò chuyện từ trang cá nhân / tìm kiếm thì hiển thị ở `primary` của `actor`.
+        // When `actor` proactively opens the conversation from profile or search, place it in `actor`'s `primary` inbox.
         if (actorParticipant.inboxState !== 'primary' || actorParticipant.hiddenAt !== null) {
           actorParticipant =
             (await this.repository.updateParticipantState(
@@ -1562,7 +1562,7 @@ export class ChatService {
               },
               tx,
             )) ?? actorParticipant;
-          // Nếu actor trước đó là người nhận tin nhắn chờ và chủ động mở chat -> coi như đã kết nối 2 chiều.
+          // If `actor` previously had an incoming message request and proactively opens the chat -> treat as mutually connected.
           if (peerParticipant.pendingMessagesSent > 0) {
             peerParticipant =
               (await this.repository.updateParticipantState(
@@ -1574,7 +1574,7 @@ export class ChatService {
           }
         }
 
-        // Nếu B đã follow A sau khi hội thoại `pending` được tạo (và B chưa từng `declined`), tự nâng cấp B lên `primary`.
+        // If B followed A after the `pending` conversation was created (and B never `declined`), auto-promote B to `primary`.
         if (targetFollowsActor && peerParticipant.inboxState === 'pending') {
           peerParticipant =
             (await this.repository.updateParticipantState(
@@ -1595,8 +1595,8 @@ export class ChatService {
         }
       }
 
-      // Chỉ nạp `lastMessage` khi có tin nhắn mới hơn mốc `cleared_before_seq` của `actor`.
-      // Khi mở lại hội thoại từng bị xóa (`last_seq === cleared_before_seq`), trả về `lastMessage: null` sạch sẽ, không lộ preview tin cũ.
+      // Populate `lastMessage` only when there are messages newer than `actor`'s `cleared_before_seq`.
+      // Reopening a previously cleared conversation (`last_seq === cleared_before_seq`) cleanly returns `lastMessage: null` without leaking old previews.
       const visibleLastMessage =
         Number(conversation.lastSeq) > Number(actorParticipant.clearedBeforeSeq) &&
         typeof this.repository.findLatestVisibleMessageForConversation === 'function'
@@ -1831,8 +1831,8 @@ export class ChatService {
       }),
     ];
 
-    // Cưỡng chế đối xứng tại Server: chỉ bắn sự kiện đã xem cho đối phương khi CẢ HAI người đều bật
-    // `show_read_receipts = true`, hội thoại ở trạng thái `primary` ở cả 2 phía và `lastReadSeq` thực sự tăng.
+    // Server-enforced symmetry: emit read-receipt events to the peer only when BOTH participants have
+    // `show_read_receipts = true`, both sides are in `primary` state, and `lastReadSeq` actually advanced.
     if (outcome.canExposeReadReceipt && outcome.lastReadSeq > outcome.previousLastReadSeq) {
       publishTasks.push(
         this.publishChatEventBestEffort(outcome.peerPublicId, 'chat.conversation.read', {
@@ -1855,7 +1855,7 @@ export class ChatService {
   }
 
   // =========================================================================
-  // 3. Chấp nhận (`accept`) & Từ chối (`decline`) Tin nhắn đang chờ
+  // 3. Accepting (`accept`) & Declining (`decline`) Message Requests
   // =========================================================================
 
   async acceptMessageRequest(
@@ -1931,7 +1931,7 @@ export class ChatService {
       await this.notificationService.dispatchRealtimeEvents(pendingDispatches);
     }
 
-    // Thông báo cập nhật trạng thái hội thoại cho cả 2 phía để mở khóa gửi ảnh/voice/presence ngay lập tức.
+    // Broadcast conversation state updates to both participants to immediately unlock image/voice attachments and presence.
     await Promise.all([
       this.publishChatEventBestEffort(actor.user.publicId, 'chat.conversation.updated', {
         conversationPublicId: outcome.conversationPublicId,
@@ -2023,7 +2023,7 @@ export class ChatService {
       await this.notificationService.dispatchRealtimeEvents(pendingDispatches);
     }
 
-    // Chỉ đồng bộ ẩn hội thoại trên các tab của chính người từ chối; IM LẶNG TUYỆT ĐỐI với người gửi.
+    // Sync conversation hiding only across the decliner's own tabs; stay COMPLETELY SILENT toward the sender.
     await this.publishChatEventBestEffort(actor.user.publicId, 'chat.conversation.updated', {
       conversationPublicId: outcome.conversationPublicId,
       inboxState: 'declined',
@@ -2037,7 +2037,7 @@ export class ChatService {
   }
 
   // =========================================================================
-  // 4. Đọc & Gửi Tin nhắn E2EE (Monotonic `seq`, Idempotent `client_msg_id`, Delta-Sync `afterSeq`)
+  // 4. Reading & Sending E2EE Messages (Monotonic `seq`, Idempotent `client_msg_id`, Delta-Sync `afterSeq`)
   // =========================================================================
 
   async listMessages(
@@ -2163,8 +2163,8 @@ export class ChatService {
     const currentTime = this.now();
     const pendingDispatches: (PendingRealtimeDispatch | null)[] = [];
 
-    // Nếu là tin nhắn Ảnh HD hoặc Voice: xác minh sơ bộ attachment & kiểm tra tồn tại trên Storage
-    // NGOÀI transaction DB để không bao giờ giữ row lock PostgreSQL xuyên qua HTTP I/O.
+    // For HD image or voice messages: pre-validate the attachment and verify object existence in storage
+    // OUTSIDE the DB transaction so PostgreSQL row locks are never held across HTTP I/O.
     let preVerifiedAttachment: {
       readonly id: string;
       readonly storageKey: string;
@@ -2208,7 +2208,7 @@ export class ChatService {
           relationship,
         });
 
-        // Kiểm tra idempotency trước để tránh từ chối lặp khi retry mạng.
+        // Check idempotency first to avoid rejecting duplicate requests on network retries.
         const existingMsg = await this.repository.findMessageByClientMsgId(
           conversation.id,
           actor.user.id,
@@ -2328,7 +2328,7 @@ export class ChatService {
         relationship,
       });
 
-      // 1. Kiểm tra Idempotency theo (conversation_id, sender_id, client_msg_id).
+      // 1. Check idempotency by (conversation_id, sender_id, client_msg_id).
       const existingMsg = await this.repository.findMessageByClientMsgId(
         conversation.id,
         actor.user.id,
@@ -2368,7 +2368,7 @@ export class ChatService {
         };
       }
 
-      // 2. Nếu chính người nhận tin nhắn chờ trả lời -> tự động chấp nhận hội thoại sang `primary`.
+      // 2. If the recipient of a message request replies -> auto-accept the conversation into `primary`.
       if (actorParticipant!.inboxState !== 'primary') {
         actorParticipant =
           (await this.repository.updateParticipantState(
@@ -2401,7 +2401,7 @@ export class ChatService {
         }
       }
 
-      // 3. Nếu đối phương B đã follow A mà trước đó B đang ở `'pending'` (chưa từng `'declined'`), nâng B lên `'primary'`.
+      // 3. If peer B now follows A while B was still `'pending'` (and never `'declined'`), promote B to `'primary'`.
       if (
         peerParticipant!.inboxState === 'pending' &&
         relationship!.targetFollowStatus === 'following'
@@ -2427,11 +2427,11 @@ export class ChatService {
         }
       }
 
-      // 4. Cưỡng chế luật Tin nhắn đang chờ khi đối phương chưa ở trạng thái `primary` (`'pending'` hoặc `'declined'`).
+      // 4. Enforce message-request restrictions when the peer is not yet in `primary` state (`'pending'` or `'declined'`).
       const isPeerInPendingOrDeclined = peerParticipant!.inboxState !== 'primary';
       const isPeerDeclined = peerParticipant!.inboxState === 'declined';
 
-      // 4a. Cưỡng chế điều kiện Chuyển tiếp (M13): cấm chuyển tiếp cho người lạ / pending / declined / 1-way follow chưa từng nhắn.
+      // 4a. Enforce M13 forwarding eligibility: forbid forwarding to strangers, pending/declined chats, or unmessaged one-way follows.
       if (parsed.data.isForwarded === true) {
         const isMutualFollow =
           relationship!.actorFollowStatus === 'following' &&
@@ -2478,7 +2478,7 @@ export class ChatService {
           )) ?? actorParticipant!;
       }
 
-      // 4a-bis. Xác minh tin nhắn gốc khi Trả lời (M13): BẮT BUỘC thuộc đúng `conversation.id` hiện tại (chống cross-conv IDOR).
+      // 4a-bis. Validate reply target message (M13): MUST belong to the current `conversation.id` (prevents cross-conversation IDOR).
       let verifiedReplyTarget: {
         readonly id: string;
         readonly meta: MessageReplyMetaDto;
@@ -2543,7 +2543,7 @@ export class ChatService {
         };
       }
 
-      // 4b. Đối với tin nhắn ảnh/thoại ở hội thoại `primary`, bắt buộc phải có `attachmentPublicId` đã xác minh.
+      // 4b. Image/voice messages in a `primary` conversation require a verified `attachmentPublicId`.
       if (
         (parsed.data.messageType === 'image' || parsed.data.messageType === 'voice') &&
         !parsed.data.attachmentPublicId
@@ -2635,8 +2635,8 @@ export class ChatService {
         }
       }
 
-      // Người gửi tin nhắn mới hiển nhiên đã đọc hội thoại tới `nextSeq`,
-      // đồng thời luôn gỡ `hidden_at = NULL` nếu chính `actor` từng xóa/ẩn đoạn chat trước đó.
+      // Sending a new message implicitly marks the conversation read up to `nextSeq`,
+      // and clears `hidden_at = NULL` if `actor` had previously deleted/hidden the chat.
       if (Number(actorParticipant!.lastReadSeq) < nextSeq || actorParticipant!.hiddenAt !== null) {
         const nextActorReadSeq = Math.max(Number(actorParticipant!.lastReadSeq), nextSeq);
         actorParticipant = (await this.repository.updateParticipantState(
@@ -2654,9 +2654,9 @@ export class ChatService {
         };
       }
 
-      // Nếu đối phương đang ở trạng thái `primary` nhưng từng xóa đoạn chat (`hidden_at IS NOT NULL`),
-      // tự động gỡ ẩn (`hidden_at = NULL`) để hội thoại hiện lại sạch sẽ và chỉ hiện tin `seq > cleared_before_seq`.
-      // Lưu ý: nếu đối phương đang ở `declined`, giữ nguyên luật im lặng tuyệt đối từ M9 (không gỡ ẩn, không thông báo).
+      // If the peer is in `primary` state and previously cleared the chat (`hidden_at IS NOT NULL`),
+      // auto-unhide (`hidden_at = NULL`) so the thread resurfaces cleanly showing only messages with `seq > cleared_before_seq`.
+      // Note: if the peer is in `declined` state, preserve M9 silent-drop semantics (do not unhide or notify).
       if (peerParticipant!.inboxState === 'primary' && peerParticipant!.hiddenAt !== null) {
         peerParticipant = (await this.repository.updateParticipantState(
           conversation.id,
@@ -2671,8 +2671,8 @@ export class ChatService {
         };
       }
 
-      // 5. Luật im lặng tuyệt đối sau khi `declined`:
-      // Chỉ phát thông báo `message_request` khi đối phương đang ở trạng thái `'pending'` (KHÔNG phát khi đã `'declined'`).
+      // 5. Silent-drop rule after `declined`:
+      // Emit a `message_request` notification only while the peer is `'pending'` (NEVER when `'declined'`).
       if (peerParticipant!.inboxState === 'pending' && this.notificationService) {
         pendingDispatches.push(
           await this.notificationService.recordNotificationInTx(tx, {
@@ -2724,7 +2724,7 @@ export class ChatService {
         message: msgDto,
         conversation: convDto,
         deduplicated: false,
-        // Tuyệt đối không bắn sự kiện Realtime cho người nhận nếu họ đã `decline`.
+        // Never emit realtime events to the recipient if they chose `decline`.
         shouldNotifyPeerRealtime: !isPeerDeclined,
         peerPublicId: peerUser!.publicId,
         peerInboxState: (peerParticipant!.inboxState === 'pending' ? 'pending' : 'primary') as
@@ -2737,8 +2737,8 @@ export class ChatService {
     }
 
     if (!txOutcome.deduplicated) {
-      // Sự kiện Realtime `chat.message.created` CHỈ gửi metadata tối giản,
-      // TUYỆT ĐỐI KHÔNG đẩy `ciphertext` hay `cryptoHeader` qua bên thứ ba (Ably).
+      // Realtime `chat.message.created` carries minimal metadata ONLY;
+      // NEVER push `ciphertext` or `cryptoHeader` through third-party relays (Ably).
       const baseEventPayload = {
         conversationPublicId: txOutcome.conversation.public_id,
         messagePublicId: txOutcome.message.public_id,
@@ -2774,7 +2774,7 @@ export class ChatService {
   }
 
   // =========================================================================
-  // 5. Cột mốc M10 — Đọc đơn lẻ, Sửa/Thu hồi trong 5 phút, Xóa 1 phía & Xóa hội thoại
+  // 5. Milestone M10 - Single Fetch, 5-Minute Edit/Recall, Delete-for-Me & Clear Chat
   // =========================================================================
 
   async getMessageByPublicId(
@@ -2917,7 +2917,7 @@ export class ChatService {
         tx,
       );
 
-      // Lớp 1 BOLA: Không phải thành viên hoặc bị chặn 2 chiều -> 404 đồng nhất.
+      // Layer 1 BOLA: Non-member or bidirectional block -> uniform 404.
       assertChatAuthorized(actor, 'chat:message:edit', {
         conversation,
         actorParticipant,
@@ -2925,7 +2925,7 @@ export class ChatService {
         relationship,
       });
 
-      // Thành viên hội thoại nhưng không phải chủ sở hữu tin nhắn -> 403 FORBIDDEN.
+      // Conversation member but not the message sender -> 403 FORBIDDEN.
       if (lockedMessage.senderId !== actor.user.id) {
         throw new ChatDomainError({
           status: 403,
@@ -2934,7 +2934,7 @@ export class ChatService {
         });
       }
 
-      // Không cho sửa tin nhắn đã bị xóa ở phía chính mình hoặc đã bị xóa theo đoạn hội thoại.
+      // Disallow editing messages already deleted for the actor or cleared with the conversation.
       if (Number(lockedMessage.seq) <= Number(actorParticipant!.clearedBeforeSeq)) {
         throw new ChatDomainError({
           status: 404,
@@ -2971,7 +2971,7 @@ export class ChatService {
         });
       }
 
-      // Cưỡng chế thời hạn 5 phút (300 giây) theo đồng hồ PostgreSQL/Server.
+      // Enforce the 5-minute (300-second) window using the PostgreSQL/server clock.
       const serverNow = await this.resolveAuthoritativeServerNow(tx);
       const elapsedMs = serverNow.getTime() - lockedMessage.createdAt.getTime();
       if (elapsedMs > MESSAGE_EDIT_WINDOW_MS) {
@@ -2990,7 +2990,7 @@ export class ChatService {
         });
       }
 
-      // Phòng thủ chống tái sử dụng IV AES-GCM ngay tại tầng Server.
+      // Server-side defense against AES-GCM IV reuse.
       if (
         lockedMessage.cryptoHeader &&
         lockedMessage.cryptoHeader.iv === parsed.data.cryptoHeader.iv
@@ -3042,7 +3042,7 @@ export class ChatService {
       };
     });
 
-    // Chỉ đẩy metadata siêu nhẹ (0% ciphertext / cryptoHeader) và luôn `await` trước khi trả HTTP response.
+    // Push lightweight metadata only (0% ciphertext / cryptoHeader) and always `await` before returning the HTTP response.
     const eventPayload = {
       conversationPublicId: outcome.message.conversationPublicId,
       messagePublicId: outcome.message.public_id,
@@ -3209,7 +3209,7 @@ export class ChatService {
             )
           : [];
 
-      // Dọn sạch toàn bộ cảm xúc & gỡ ghim (nếu có) ngay khi tin nhắn bị thu hồi.
+      // Purge all reactions and remove any message pin immediately when a message is recalled.
       if (typeof this.repository.deleteAllReactionsForMessage === 'function') {
         await this.repository.deleteAllReactionsForMessage(lockedMessage.id, tx);
       }
@@ -3253,7 +3253,7 @@ export class ChatService {
       };
     });
 
-    // Dọn vĩnh viễn tệp bản mã trên Storage (best-effort sau khi DB đã tombstone nguyên tử; lỗi mạng chỉ log cảnh báo, tuyệt đối không trả 500).
+    // Permanently delete ciphertext blobs from storage (best-effort after atomic DB tombstone; log network errors as warnings, never return 500).
     if (outcome.attachmentStorageTargets.length > 0) {
       const storage = this.resolveMediaStorageProvider();
       for (const item of outcome.attachmentStorageTargets) {
@@ -3386,7 +3386,7 @@ export class ChatService {
         tx,
       );
 
-      // Tự động dọn các bản ghi ghim nếu CẢ HAI thành viên đều đã xóa / ẩn tin nhắn đó.
+      // Auto-purge pin records if BOTH participants have deleted or cleared past that message.
       await this.purgeBothHiddenPinsInTx(conversation.id, participants, tx);
 
       const nextVisibleLastMsg = await this.repository.findLatestVisibleMessageForConversation(
@@ -3420,7 +3420,7 @@ export class ChatService {
       };
     });
 
-    // CHỈ đồng bộ tới kênh cá nhân của chính `actor` (các tab khác của `actor`); TUYỆT ĐỐI KHÔNG gửi sang đối phương.
+    // Sync ONLY to `actor`'s own private channel (`actor`'s other tabs); NEVER broadcast to the peer.
     await this.publishChatEventBestEffort(actor.user.publicId, 'chat.message.deleted_for_me', {
       conversationPublicId: outcome.conversationPublicId,
       messagePublicId: outcome.messagePublicId,
@@ -3482,8 +3482,8 @@ export class ChatService {
       });
 
       const conversationLastSeq = Number(conversation.lastSeq);
-      // Chỉ cập nhật `cleared_before_seq` và `hidden_at`; TUYỆT ĐỐI KHÔNG tăng `last_read_seq`
-      // để tránh làm đối phương nhìn thấy trạng thái "Đã xem" giả cho các tin chưa đọc.
+      // Update only `cleared_before_seq` and `hidden_at`; NEVER advance `last_read_seq`
+      // so the peer never sees false "Seen" receipts for unread messages.
       const updatedActorParticipant = await this.repository.clearAndHideConversationForUser(
         {
           conversationId: conversation.id,
@@ -3534,7 +3534,7 @@ export class ChatService {
       await this.notificationService.dispatchRealtimeEvents(pendingDispatches);
     }
 
-    // CHỈ đồng bộ tới kênh cá nhân của chính `actor` (không bắn `deleted` hay `read` sang đối phương).
+    // Sync ONLY to `actor`'s own private channel (never emit `deleted` or `read` to the peer).
     await this.publishChatEventBestEffort(actor.user.publicId, 'chat.conversation.deleted', {
       conversationPublicId: outcome.conversationPublicId,
       clearedBeforeSeq: outcome.clearedBeforeSeq,
@@ -3553,7 +3553,7 @@ export class ChatService {
   }
 
   // =========================================================================
-  // 6. Cột mốc M11 — Đính kèm Ảnh HD & Tin nhắn thoại (Voice) E2EE Chống BOLA
+  // 6. Milestone M11 - BOLA-Resistant E2EE HD Image & Voice Attachments
   // =========================================================================
 
   async createAttachmentUploadToken(
@@ -3632,7 +3632,7 @@ export class ChatService {
         relationship,
       });
 
-      // Cưỡng chế cứng luật Tin nhắn đang chờ ở Server: cấm tuyệt đối cấp quyền upload media khi chưa primary cả 2 phía.
+      // Strictly enforce message-request rules server-side: never authorize media uploads unless both sides are `primary`.
       if (actorParticipant!.inboxState !== 'primary' || peerParticipant!.inboxState !== 'primary') {
         throw new ChatDomainError({
           status: 403,
@@ -3654,7 +3654,7 @@ export class ChatService {
         tx,
       );
 
-      // Lazy cleanup: đánh dấu tối đa 5 bản ghi pending quá 60 phút của chính người dùng này để dọn trên Storage.
+      // Lazy cleanup: mark up to 5 stale pending attachment rows (> 60 minutes old) owned by this user for storage purge.
       const expiredOrphans =
         typeof this.repository.claimExpiredPendingAttachmentsForUser === 'function'
           ? await this.repository.claimExpiredPendingAttachmentsForUser(
@@ -3672,7 +3672,7 @@ export class ChatService {
 
     const storage = this.resolveMediaStorageProvider();
 
-    // Best-effort dọn tệp rác quá hạn (await gọn với Promise.allSettled để tương thích Vercel Serverless, tuyệt đối không làm hỏng luồng chính).
+    // Best-effort purge of expired orphan blobs (awaited via Promise.allSettled for Vercel Serverless compatibility; never fails the main flow).
     if (txOutcome.expiredOrphans.length > 0) {
       await Promise.allSettled(
         txOutcome.expiredOrphans.map(async (orphan) => {
@@ -4003,7 +4003,7 @@ export class ChatService {
   }
 
   // =========================================================================
-  // 7. Cột mốc M13 — Thả cảm xúc, Trả lời, Chuyển tiếp, Ghim tin nhắn, Ghim/Tắt thông báo đoạn chat
+  // 7. Milestone M13 - Reactions, Replies, Forwarding, Message Pins, Chat Pin & Mute
   // =========================================================================
 
   private async enrichMessagesForViewer(
@@ -4091,8 +4091,8 @@ export class ChatService {
   }
 
   /**
-   * Tự động dọn các bản ghi `message_pins` khi tin nhắn đã bị thu hồi HOẶC cả hai thành viên
-   * đều đã xóa 1 phía / xóa đoạn chat qua tin nhắn đó (chống deadlock giới hạn 5 tin ghim).
+   * Automatically purges `message_pins` rows when a message is recalled OR both participants
+   * have deleted it for themselves / cleared the chat past it (prevents 5-pin cap deadlocks).
    */
   private async purgeBothHiddenPinsInTx(
     conversationId: string,
@@ -4178,7 +4178,7 @@ export class ChatService {
   }
 
   /**
-   * Thả / cập nhật biểu tượng cảm xúc (PUT idempotent thuần túy — KHÔNG tự toggle xóa).
+   * Sets or updates a message reaction (purely idempotent PUT - does NOT toggle removal).
    */
   async upsertMessageReaction(
     actor: AuthenticatedPrincipal,
@@ -4347,7 +4347,7 @@ export class ChatService {
   }
 
   /**
-   * Gỡ biểu tượng cảm xúc của chính mình trên 1 tin nhắn (DELETE RESTful rõ nghĩa).
+   * Removes the actor's own reaction from a message (explicit RESTful DELETE).
    */
   async removeMessageReaction(
     actor: AuthenticatedPrincipal,
@@ -4478,8 +4478,8 @@ export class ChatService {
   }
 
   /**
-   * Liệt kê danh sách Tin nhắn đã ghim trong hội thoại (tối đa 5 tin).
-   * Tự động dọn tin ghim đã bị cả 2 phía xóa/ẩn và trả kèm `totalPinnedCount` & `hiddenPinnedCount`.
+   * Lists pinned messages in a conversation (up to 5).
+   * Auto-purges pins deleted/hidden by both participants and returns `totalPinnedCount` & `hiddenPinnedCount`.
    */
   async listPinnedMessages(
     actor: AuthenticatedPrincipal,
@@ -4573,7 +4573,7 @@ export class ChatService {
   }
 
   /**
-   * Ghim 1 tin nhắn (tối đa 5 tin/hội thoại, chống deadlock khi có tin ghim cũ đã ẩn ở phía mình).
+   * Pins a message (up to 5 per conversation, avoiding cap deadlocks when older pins are hidden on the actor's side).
    */
   async pinMessage(
     actor: AuthenticatedPrincipal,
@@ -4609,7 +4609,7 @@ export class ChatService {
         });
       }
 
-      // Khóa dòng `conversations` FOR UPDATE để tuần tự hóa giới hạn nguyên tử tối đa 5 tin nhắn ghim.
+      // Lock the `conversations` row FOR UPDATE to serialize the atomic 5-pinned-message limit.
       const conversation =
         typeof this.repository.lockConversationById === 'function'
           ? await this.repository.lockConversationById(found.row.conversationId, tx)
@@ -4714,7 +4714,7 @@ export class ChatService {
         );
 
         if (parsedBody.data.unpinOldestHiddenIfFull === true && hiddenForActor.length > 0) {
-          // `activePins` đã sắp xếp `pinned_at DESC` -> phần tử cuối là tin ghim ẩn cũ nhất.
+          // `activePins` is ordered by `pinned_at DESC` -> the last element is the oldest hidden pin.
           const oldestHidden = hiddenForActor[hiddenForActor.length - 1]!;
           await this.repository.deleteMessagePinsByIds(
             conversation.id,
@@ -4819,7 +4819,7 @@ export class ChatService {
   }
 
   /**
-   * Gỡ ghim 1 tin nhắn trong hội thoại.
+   * Unpins a message in a conversation.
    */
   async unpinMessage(
     actor: AuthenticatedPrincipal,
@@ -4949,8 +4949,8 @@ export class ChatService {
   }
 
   /**
-   * Cập nhật tùy chọn cá nhân cho 1 đoạn chat (Ghim đoạn chat tối đa 3 & Tắt/Bật thông báo).
-   * Tùy chọn này 100% RIÊNG TƯ — sự kiện Realtime CHỈ phát tới kênh `user:{actor.publicId}`.
+   * Updates per-user conversation preferences (pin up to 3 chats & mute/unmute notifications).
+   * Strictly PRIVATE to the actor - realtime events are published ONLY to `user:{actor.publicId}`.
    */
   async updateConversationPreferences(
     actor: AuthenticatedPrincipal,
@@ -4977,7 +4977,7 @@ export class ChatService {
     const currentTime = this.now();
 
     const outcome = await this.repository.runInRlsTx(actor.user.id, async (tx) => {
-      // Khóa dòng `users` của chính actor khi bật ghim để tuần tự hóa hạn mức tối đa 3 đoạn chat ghim.
+      // Lock the actor's `users` row when pinning a conversation to serialize the 3-pinned-chat cap.
       if (
         parsed.data.pinned === true &&
         typeof this.repository.lockUsersInCanonicalOrder === 'function'
@@ -5081,7 +5081,7 @@ export class ChatService {
       };
     });
 
-    // CHỈ phát cho các tab của chính `actor`, tuyệt đối không lộ cho đối phương!
+    // Publish ONLY to `actor`'s own tabs; never expose personal chat preferences to the peer!
     await this.publishChatEventBestEffort(
       actor.user.publicId,
       'chat.conversation.preferences.updated',
@@ -5108,7 +5108,7 @@ export class ChatService {
   }
 
   /**
-   * Liệt kê danh sách người nhận đủ điều kiện Chuyển tiếp (Mutual Follow ∪ Đã từng trò chuyện).
+   * Lists recipients eligible for message forwarding (Mutual Follow OR prior active conversation).
    */
   async listForwardTargets(
     actor: AuthenticatedPrincipal,
@@ -5172,7 +5172,7 @@ export class ChatService {
     try {
       await this.realtimeProvider.publishToUser(recipientPublicId, eventName, payload);
     } catch (error) {
-      // Best-effort: dữ liệu đã được lưu bền vững trong PostgreSQL, chỉ ghi nhận cảnh báo kỹ thuật qua structured logger.
+      // Best-effort: state is already durably committed in PostgreSQL; log publish failures as structured warnings only.
       logger.warn(
         {
           component: 'chat-service',

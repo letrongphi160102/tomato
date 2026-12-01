@@ -18,19 +18,19 @@ import { userGenderEnum, userStatusEnum } from './enums';
 export const users = pgTable(
   'users',
   {
-    // Khóa chính nội bộ sinh bằng UUIDv7 ở tầng ứng dụng để giữ B-Tree index ghi tuần tự;
-    // tuyệt đối không để lộ cột `id` này ra URL hoặc HTTP response công khai.
+    // Internal primary key generated via application-layer UUIDv7 to keep B-Tree index writes sequential;
+    // never expose this `id` column in public URLs or HTTP responses.
     id: uuid('id').primaryKey(),
     publicId: varchar('public_id', { length: 36 }).notNull().unique(),
-    // Cột Giai đoạn 1 giữ nguyên đồng bộ 1-1 với `handle_normalized` để bảo toàn mọi luồng Auth M0–M5.
+    // Phase 1 column kept in 1-to-1 sync with `handle_normalized` to preserve all M0-M5 Auth flows.
     username: varchar('username', { length: 30 }).notNull().unique(),
-    // Định danh công khai `@user_id` Giai đoạn 2 (hiển thị chuẩn hóa thường + cột tra cứu duy nhất).
+    // Phase 2 public `@user_id` handle (lowercased display value + unique lookup column).
     handle: varchar('handle', { length: 30 }).notNull(),
     handleNormalized: varchar('handle_normalized', { length: 30 }).notNull(),
     fullName: varchar('full_name', { length: 50 }).notNull(),
     bio: varchar('bio', { length: 160 }).notNull().default(''),
     avatarUrl: text('avatar_url'),
-    // Khóa lưu trữ nội bộ dùng để xóa ảnh cũ khi đổi/gỡ ảnh đại diện; tuyệt đối không trả ra API/DTO.
+    // Internal storage key used to delete old blobs when changing/removing an avatar; never expose in APIs/DTOs.
     avatarStorageKey: text('avatar_storage_key'),
     isPrivate: boolean('is_private').notNull().default(false),
     showActiveStatus: boolean('show_active_status').notNull().default(true),

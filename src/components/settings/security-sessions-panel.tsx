@@ -25,6 +25,9 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { authFetch, clearAccessTokenFreshness } from '@/lib/auth-client';
+import { translateApiError } from '@/lib/i18n/error-translator';
+import { formatLocalizedDateTime } from '@/lib/i18n/formatters';
+import { useI18n } from '@/lib/i18n/locale-context';
 import { disconnectAllRealtimeConnections } from '@/lib/realtime-client';
 import {
   groupDevicesForDisplay,
@@ -32,6 +35,7 @@ import {
   type DeviceHistoryRecord,
   type DeviceSessionRecord,
 } from '@/lib/device-groups';
+import { UNKNOWN_DEVICE_LABEL } from '@/modules/auth/device-info';
 
 interface SessionsResponsePayload {
   readonly sessions: readonly DeviceSessionRecord[];
@@ -45,22 +49,15 @@ interface ApiErrorPayload {
   };
 }
 
-function formatVietnameseDateTime(isoString: string): string {
-  try {
-    return new Intl.DateTimeFormat('vi-VN', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    }).format(new Date(isoString));
-  } catch {
-    return isoString;
-  }
-}
-
-function formatDisplayIp(ipAddress: string): string {
+function formatDisplayIp(ipAddress: string, localNetworkLabel: string): string {
   if (!ipAddress || ipAddress === '0.0.0.0' || ipAddress === '::' || ipAddress === '::1') {
-    return 'Mạng cục bộ';
+    return localNetworkLabel;
   }
   return ipAddress;
+}
+
+function formatDisplayDeviceName(deviceInfo: string, unknownDeviceLabel: string): string {
+  return deviceInfo === UNKNOWN_DEVICE_LABEL ? unknownDeviceLabel : deviceInfo;
 }
 
 function renderDeviceIcon(deviceInfo: string, muted = false) {
@@ -81,6 +78,11 @@ function renderDeviceIcon(deviceInfo: string, muted = false) {
 }
 
 export function SecuritySessionsPanel() {
+  const { locale, messages, t, tCount } = useI18n();
+  const messagesRef = React.useRef(messages);
+  React.useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
   const router = useRouter();
   const call = useCall();
   const chatStore = useChatStore();
@@ -125,7 +127,14 @@ export function SecuritySessionsPanel() {
       const errJson = (await sessionsRes.json().catch(() => ({}))) as ApiErrorPayload;
       return {
         kind: 'error' as const,
-        message: errJson.error?.message ?? 'Đã có lỗi xảy ra khi tải danh sách thiết bị.',
+        message: translateApiError(
+          {
+            code: errJson.error?.code,
+            message: errJson.error?.message,
+            fallbackKey: 'settings.security.sessions.noticeLoadErrorFallback',
+          },
+          messagesRef.current,
+        ),
       };
     }
 
@@ -153,7 +162,7 @@ export function SecuritySessionsPanel() {
         if (result.kind === 'error') {
           setNotice({
             variant: 'destructive',
-            title: 'Không thể tải danh sách thiết bị',
+            title: messagesRef.current.settings.security.sessions.noticeLoadErrorTitle,
             message: result.message,
           });
           return;
@@ -164,8 +173,8 @@ export function SecuritySessionsPanel() {
         if (active) {
           setNotice({
             variant: 'destructive',
-            title: 'Lỗi kết nối máy chủ',
-            message: 'Không thể tải danh sách thiết bị. Vui lòng thử lại.',
+            title: messagesRef.current.settings.security.sessions.noticeNetworkErrorTitle,
+            message: messagesRef.current.settings.security.sessions.noticeNetworkLoadError,
           });
         }
       } finally {
@@ -195,7 +204,7 @@ export function SecuritySessionsPanel() {
       if (result.kind === 'error') {
         setNotice({
           variant: 'destructive',
-          title: 'Không thể tải danh sách thiết bị',
+          title: t('settings.security.sessions.noticeLoadErrorTitle'),
           message: result.message,
         });
         return;
@@ -205,8 +214,8 @@ export function SecuritySessionsPanel() {
     } catch {
       setNotice({
         variant: 'destructive',
-        title: 'Lỗi kết nối máy chủ',
-        message: 'Không thể tải danh sách thiết bị. Vui lòng thử lại.',
+        title: t('settings.security.sessions.noticeNetworkErrorTitle'),
+        message: t('settings.security.sessions.noticeNetworkLoadError'),
       });
     } finally {
       setRefreshing(false);
@@ -244,12 +253,16 @@ export function SecuritySessionsPanel() {
           return;
         }
 
-        const data = (await response.json()) as { message?: string };
+        const deviceName = formatDisplayDeviceName(
+          sessionItem.deviceInfo,
+          t('settings.security.sessions.unknownDevice'),
+        );
         setNotice({
           variant: 'success',
-          title: 'Đã đăng xuất thiết bị',
-          message:
-            data.message ?? `Đã đăng xuất "${sessionItem.deviceInfo}" khỏi tài khoản của bạn.`,
+          title: t('settings.security.sessions.noticeRevokeSuccessTitle'),
+          message: t('settings.security.sessions.noticeRevokeSingleSuccess', {
+            device: deviceName,
+          }),
         });
         const refreshed = await fetchSessions();
         if (refreshed.kind === 'ok') {
@@ -262,15 +275,21 @@ export function SecuritySessionsPanel() {
       const errJson = (await response.json().catch(() => ({}))) as ApiErrorPayload;
       setNotice({
         variant: 'destructive',
-        title: 'Không thể đăng xuất thiết bị',
-        message:
-          errJson.error?.message ?? 'Thiết bị không còn hoạt động hoặc đã đăng xuất trước đó.',
+        title: t('settings.security.sessions.noticeRevokeErrorTitle'),
+        message: translateApiError(
+          {
+            code: errJson.error?.code,
+            message: errJson.error?.message,
+            fallbackKey: 'settings.security.sessions.noticeRevokeSingleFallback',
+          },
+          messages,
+        ),
       });
     } catch {
       setNotice({
         variant: 'destructive',
-        title: 'Lỗi kết nối máy chủ',
-        message: 'Không thể đăng xuất thiết bị lúc này. Vui lòng thử lại.',
+        title: t('settings.security.sessions.noticeNetworkErrorTitle'),
+        message: t('settings.security.sessions.noticeRevokeNetworkError'),
       });
     } finally {
       setRevokingKey(null);
@@ -282,19 +301,19 @@ export function SecuritySessionsPanel() {
       return;
     }
 
-    // Nếu nhóm chứa thiết bị hiện tại -> chỉ đăng xuất phiên hiện tại (giống nút Đăng xuất trực tiếp).
+    // If the group includes the current device -> sign out only the current session (same as direct Sign Out).
     if (group.hasCurrent) {
       await handleRevokeSingleSession(group.primary);
       return;
     }
 
-    // Nếu thiết bị khác có 1 phiên -> gọi đăng xuất phiên đơn.
+    // Single session on another device -> revoke that single session.
     if (group.sessions.length === 1) {
       await handleRevokeSingleSession(group.primary);
       return;
     }
 
-    // Nếu cùng một thiết bị khác mở nhiều phiên song song -> đăng xuất sạch tất cả các phiên trong nhóm.
+    // Multiple parallel sessions on another device -> revoke all sessions in the group.
     setRevokingKey(group.groupKey);
     setNotice(null);
 
@@ -314,16 +333,23 @@ export function SecuritySessionsPanel() {
       }
 
       if (revokedCount > 0) {
+        const deviceName = formatDisplayDeviceName(
+          group.deviceInfo,
+          t('settings.security.sessions.unknownDevice'),
+        );
         setNotice({
           variant: 'success',
-          title: 'Đã đăng xuất thiết bị',
-          message: `Đã đăng xuất toàn bộ ${revokedCount} phiên trên "${group.deviceInfo}".`,
+          title: t('settings.security.sessions.noticeRevokeSuccessTitle'),
+          message: t('settings.security.sessions.noticeRevokeGroupSuccess', {
+            count: revokedCount,
+            device: deviceName,
+          }),
         });
       } else {
         setNotice({
           variant: 'destructive',
-          title: 'Không thể đăng xuất thiết bị',
-          message: 'Các phiên trên thiết bị này đã kết thúc trước đó.',
+          title: t('settings.security.sessions.noticeRevokeErrorTitle'),
+          message: t('settings.security.sessions.noticeRevokeGroupEmpty'),
         });
       }
 
@@ -335,8 +361,8 @@ export function SecuritySessionsPanel() {
     } catch {
       setNotice({
         variant: 'destructive',
-        title: 'Lỗi kết nối máy chủ',
-        message: 'Không thể đăng xuất thiết bị lúc này. Vui lòng thử lại.',
+        title: t('settings.security.sessions.noticeNetworkErrorTitle'),
+        message: t('settings.security.sessions.noticeRevokeNetworkError'),
       });
     } finally {
       setRevokingKey(null);
@@ -366,15 +392,19 @@ export function SecuritySessionsPanel() {
       }
 
       if (response.ok) {
-        const data = (await response.json()) as { revokedCount: number; message: string };
+        const data = (await response.json()) as { revokedCount: number };
         setConfirmRevokeAll(false);
         setNotice({
           variant: 'success',
-          title: 'Đã đăng xuất tất cả thiết bị khác',
+          title: t('settings.security.sessions.noticeRevokeAllSuccessTitle'),
           message:
             data.revokedCount > 0
-              ? `${data.message} (${data.revokedCount} thiết bị đã được đăng xuất).`
-              : 'Không có thiết bị nào khác đang đăng nhập ngoài thiết bị hiện tại.',
+              ? tCount(
+                  'settings.security.sessions.noticeRevokeAllSuccessOne',
+                  'settings.security.sessions.noticeRevokeAllSuccessOther',
+                  data.revokedCount,
+                )
+              : t('settings.security.sessions.noticeRevokeAllNone'),
         });
         const refreshed = await fetchSessions();
         if (refreshed.kind === 'ok') {
@@ -387,14 +417,21 @@ export function SecuritySessionsPanel() {
       const errJson = (await response.json().catch(() => ({}))) as ApiErrorPayload;
       setNotice({
         variant: 'destructive',
-        title: 'Không thể đăng xuất tất cả thiết bị khác',
-        message: errJson.error?.message ?? 'Đã có lỗi xảy ra. Vui lòng thử lại.',
+        title: t('settings.security.sessions.noticeRevokeAllErrorTitle'),
+        message: translateApiError(
+          {
+            code: errJson.error?.code,
+            message: errJson.error?.message,
+            fallbackKey: 'settings.security.sessions.noticeRevokeAllFallback',
+          },
+          messages,
+        ),
       });
     } catch {
       setNotice({
         variant: 'destructive',
-        title: 'Lỗi kết nối máy chủ',
-        message: 'Không thể kết nối đến máy chủ. Vui lòng thử lại.',
+        title: t('settings.security.sessions.noticeNetworkErrorTitle'),
+        message: t('settings.security.sessions.noticeRevokeAllNetworkError'),
       });
     } finally {
       setRevokingAll(false);
@@ -411,13 +448,15 @@ export function SecuritySessionsPanel() {
       <Card className="shadow-sm">
         <CardContent className="flex flex-col items-center justify-center gap-3 py-16 text-center">
           <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
-          <p className="text-sm text-muted-foreground">Đang tải danh sách thiết bị...</p>
+          <p className="text-sm text-muted-foreground">{t('settings.security.sessions.loading')}</p>
         </CardContent>
       </Card>
     );
   }
 
   const otherSessionsCount = sessions.filter((item) => !item.isCurrent).length;
+  const unknownDeviceLabel = t('settings.security.sessions.unknownDevice');
+  const localNetworkLabel = t('settings.security.sessions.localNetwork');
 
   return (
     <div className="space-y-6">
@@ -443,12 +482,11 @@ export function SecuritySessionsPanel() {
             <div className="flex items-center gap-2">
               <MonitorSmartphone className="size-5 text-primary" aria-hidden="true" />
               <CardTitle className="text-lg">
-                Thiết bị đang đăng nhập ({activeGroups.length})
+                {t('settings.security.sessions.activeTitle', { count: activeGroups.length })}
               </CardTitle>
             </div>
             <CardDescription className="mt-1">
-              Nếu bạn thấy thiết bị không quen thuộc, hãy đăng xuất thiết bị đó ngay để bảo vệ tài
-              khoản.
+              {t('settings.security.sessions.activeDescription')}
             </CardDescription>
           </div>
 
@@ -464,7 +502,7 @@ export function SecuritySessionsPanel() {
                 className={refreshing ? 'size-4 animate-spin' : 'size-4'}
                 aria-hidden="true"
               />
-              Làm mới
+              {t('common.actions.refresh')}
             </Button>
 
             {!confirmRevokeAll ? (
@@ -476,7 +514,7 @@ export function SecuritySessionsPanel() {
                 onClick={() => setConfirmRevokeAll(true)}
               >
                 <ShieldAlert className="size-4" aria-hidden="true" />
-                Đăng xuất tất cả thiết bị khác
+                {t('settings.security.sessions.revokeAllButton')}
               </Button>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
@@ -490,10 +528,14 @@ export function SecuritySessionsPanel() {
                   {revokingAll ? (
                     <>
                       <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                      Đang đăng xuất...
+                      {t('settings.security.sessions.revoking')}
                     </>
                   ) : (
-                    `Xác nhận (${otherSessionsCount} phiên)`
+                    tCount(
+                      'settings.security.sessions.confirmRevokeAllOne',
+                      'settings.security.sessions.confirmRevokeAllOther',
+                      otherSessionsCount,
+                    )
                   )}
                 </Button>
                 <Button
@@ -503,7 +545,7 @@ export function SecuritySessionsPanel() {
                   disabled={revokingAll}
                   onClick={() => setConfirmRevokeAll(false)}
                 >
-                  Hủy
+                  {t('common.actions.cancel')}
                 </Button>
               </div>
             )}
@@ -513,7 +555,7 @@ export function SecuritySessionsPanel() {
         <CardContent className="divide-y pt-2">
           {activeGroups.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted-foreground">
-              Hiện chưa có thiết bị nào đang đăng nhập.
+              {t('settings.security.sessions.emptyActive')}
             </p>
           ) : (
             activeGroups.map((group) => {
@@ -523,6 +565,7 @@ export function SecuritySessionsPanel() {
               const isGroupRevoking =
                 revokingKey === group.groupKey || revokingKey === group.primary.public_id;
               const isOnline = group.activityStatus === 'online';
+              const displayDevice = formatDisplayDeviceName(group.deviceInfo, unknownDeviceLabel);
 
               return (
                 <div key={group.groupKey} className="py-4">
@@ -533,15 +576,17 @@ export function SecuritySessionsPanel() {
                       </div>
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-medium text-foreground">{group.deviceInfo}</p>
+                          <p className="font-medium text-foreground">{displayDevice}</p>
                           {group.hasCurrent ? (
                             <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                              Thiết bị hiện tại
+                              {t('settings.security.sessions.currentDeviceBadge')}
                             </span>
                           ) : null}
                           {group.sessions.length > 1 ? (
                             <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                              {group.sessions.length} phiên đang mở
+                              {t('settings.security.sessions.openSessionsBadge', {
+                                count: group.sessions.length,
+                              })}
                             </span>
                           ) : null}
                           {isOnline ? (
@@ -550,7 +595,7 @@ export function SecuritySessionsPanel() {
                                 aria-hidden="true"
                                 className="size-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400"
                               />
-                              Đang hoạt động
+                              {t('settings.security.sessions.statusOnline')}
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
@@ -558,20 +603,30 @@ export function SecuritySessionsPanel() {
                                 aria-hidden="true"
                                 className="size-1.5 rounded-full bg-muted-foreground/60"
                               />
-                              Ngoại tuyến
+                              {t('settings.security.sessions.statusOffline')}
                             </span>
                           )}
                         </div>
 
                         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                          <span>IP: {formatDisplayIp(group.ipAddress)}</span>
                           <span>
-                            Đăng nhập: {formatVietnameseDateTime(group.primary.createdAt)}
+                            {t('settings.security.sessions.ipLabel', {
+                              ip: formatDisplayIp(group.ipAddress, localNetworkLabel),
+                            })}
+                          </span>
+                          <span>
+                            {t('settings.security.sessions.loggedInAt', {
+                              time: formatLocalizedDateTime(group.primary.createdAt, locale),
+                            })}
                           </span>
                           <span>
                             {isOnline
-                              ? `Hoạt động gần nhất: ${formatVietnameseDateTime(group.primary.lastUsedAt)}`
-                              : `Hoạt động lần cuối: ${formatVietnameseDateTime(group.primary.lastUsedAt)}`}
+                              ? t('settings.security.sessions.lastActiveOnline', {
+                                  time: formatLocalizedDateTime(group.primary.lastUsedAt, locale),
+                                })
+                              : t('settings.security.sessions.lastActiveOffline', {
+                                  time: formatLocalizedDateTime(group.primary.lastUsedAt, locale),
+                                })}
                           </span>
                         </div>
 
@@ -589,8 +644,14 @@ export function SecuritySessionsPanel() {
                             )}
                             <span>
                               {group.sessions.length > 1
-                                ? `Xem chi tiết ${group.sessions.length} phiên`
-                                : `Xem ${group.pastLogins.length} lần đăng nhập trước trên thiết bị này`}
+                                ? t('settings.security.sessions.expandSessions', {
+                                    count: group.sessions.length,
+                                  })
+                                : tCount(
+                                    'settings.security.sessions.expandPastLoginsOne',
+                                    'settings.security.sessions.expandPastLoginsOther',
+                                    group.pastLogins.length,
+                                  )}
                             </span>
                           </button>
                         ) : null}
@@ -608,12 +669,12 @@ export function SecuritySessionsPanel() {
                         {isGroupRevoking ? (
                           <>
                             <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                            Đang đăng xuất...
+                            {t('settings.security.sessions.revoking')}
                           </>
                         ) : (
                           <>
                             <LogOut className="size-3.5" aria-hidden="true" />
-                            Đăng xuất
+                            {t('settings.security.sessions.logoutButton')}
                           </>
                         )}
                       </Button>
@@ -625,7 +686,7 @@ export function SecuritySessionsPanel() {
                       {group.sessions.length > 1 ? (
                         <div className="space-y-1.5">
                           <p className="text-xs font-medium text-foreground">
-                            Các phiên đang hoạt động trên thiết bị này
+                            {t('settings.security.sessions.activeSessionsHeading')}
                           </p>
                           {group.sessions.map((sessionItem) => {
                             const isRowRevoking = revokingKey === sessionItem.public_id;
@@ -636,13 +697,19 @@ export function SecuritySessionsPanel() {
                               >
                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
                                   <span className="font-medium text-foreground">
-                                    {sessionItem.isCurrent ? 'Phiên hiện tại' : 'Phiên khác'}
+                                    {sessionItem.isCurrent
+                                      ? t('settings.security.sessions.currentSessionLabel')
+                                      : t('settings.security.sessions.otherSessionLabel')}
                                   </span>
                                   <span>
-                                    Đăng nhập: {formatVietnameseDateTime(sessionItem.createdAt)}
+                                    {t('settings.security.sessions.loggedInAt', {
+                                      time: formatLocalizedDateTime(sessionItem.createdAt, locale),
+                                    })}
                                   </span>
                                   <span>
-                                    Gần nhất: {formatVietnameseDateTime(sessionItem.lastUsedAt)}
+                                    {t('settings.security.sessions.recentLabel', {
+                                      time: formatLocalizedDateTime(sessionItem.lastUsedAt, locale),
+                                    })}
                                   </span>
                                 </div>
                                 {!sessionItem.isCurrent ? (
@@ -659,7 +726,7 @@ export function SecuritySessionsPanel() {
                                     ) : (
                                       <LogOut className="size-3" aria-hidden="true" />
                                     )}
-                                    Đăng xuất
+                                    {t('settings.security.sessions.logoutButton')}
                                   </Button>
                                 ) : null}
                               </div>
@@ -671,7 +738,9 @@ export function SecuritySessionsPanel() {
                       {group.pastLogins.length > 0 ? (
                         <div className="space-y-1.5">
                           <p className="text-xs font-medium text-foreground">
-                            Lần đăng nhập trước đây trên thiết bị này ({group.pastLogins.length})
+                            {t('settings.security.sessions.pastLoginsHeading', {
+                              count: group.pastLogins.length,
+                            })}
                           </p>
                           <ul className="space-y-1">
                             {group.pastLogins.map((entry) => (
@@ -679,12 +748,16 @@ export function SecuritySessionsPanel() {
                                 key={entry.public_id}
                                 className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md bg-background/70 px-2.5 py-1.5 text-xs text-muted-foreground"
                               >
-                                <span>Đăng nhập: {formatVietnameseDateTime(entry.createdAt)}</span>
+                                <span>
+                                  {t('settings.security.sessions.loggedInAt', {
+                                    time: formatLocalizedDateTime(entry.createdAt, locale),
+                                  })}
+                                </span>
                                 <span>
                                   {entry.historyStatus === 'logged_out'
-                                    ? 'Đã đăng xuất:'
-                                    : 'Hết hạn:'}{' '}
-                                  {formatVietnameseDateTime(entry.endedAt)}
+                                    ? t('settings.security.sessions.loggedOutPrefix')
+                                    : t('settings.security.sessions.expiredPrefix')}{' '}
+                                  {formatLocalizedDateTime(entry.endedAt, locale)}
                                 </span>
                               </li>
                             ))}
@@ -705,18 +778,16 @@ export function SecuritySessionsPanel() {
           <div className="flex items-center gap-2">
             <History className="size-5 text-muted-foreground" aria-hidden="true" />
             <CardTitle className="text-lg">
-              Lịch sử đăng nhập trên thiết bị khác ({historyGroups.length})
+              {t('settings.security.sessions.historyTitle', { count: historyGroups.length })}
             </CardTitle>
           </div>
-          <CardDescription>
-            Các thiết bị khác đã đăng xuất hoặc hết thời hạn truy cập gần đây.
-          </CardDescription>
+          <CardDescription>{t('settings.security.sessions.historyDescription')}</CardDescription>
         </CardHeader>
 
         <CardContent className="divide-y pt-2">
           {historyGroups.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted-foreground">
-              Chưa có lịch sử đăng nhập trên thiết bị nào khác.
+              {t('settings.security.sessions.emptyHistory')}
             </p>
           ) : (
             historyGroups.map((group) => {
@@ -724,6 +795,7 @@ export function SecuritySessionsPanel() {
               const isExpanded = expandedKeys.has(expandId);
               const hasMultiple = group.entries.length > 1;
               const latest = group.latest;
+              const displayDevice = formatDisplayDeviceName(group.deviceInfo, unknownDeviceLabel);
 
               return (
                 <div key={group.groupKey} className="py-4">
@@ -734,24 +806,38 @@ export function SecuritySessionsPanel() {
                       </div>
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-medium text-foreground">{group.deviceInfo}</p>
+                          <p className="font-medium text-foreground">{displayDevice}</p>
                           <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                            {latest.historyStatus === 'logged_out' ? 'Đã đăng xuất' : 'Đã hết hạn'}
+                            {latest.historyStatus === 'logged_out'
+                              ? t('settings.security.sessions.historyLoggedOutBadge')
+                              : t('settings.security.sessions.historyExpiredBadge')}
                           </span>
                           {hasMultiple ? (
                             <span className="inline-flex items-center rounded-full bg-muted/80 px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                              {group.entries.length} lần
+                              {tCount(
+                                'settings.security.sessions.historyTimesBadgeOne',
+                                'settings.security.sessions.historyTimesBadgeOther',
+                                group.entries.length,
+                              )}
                             </span>
                           ) : null}
                         </div>
                         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                          <span>IP: {formatDisplayIp(group.ipAddress)}</span>
-                          <span>Đăng nhập: {formatVietnameseDateTime(latest.createdAt)}</span>
+                          <span>
+                            {t('settings.security.sessions.ipLabel', {
+                              ip: formatDisplayIp(group.ipAddress, localNetworkLabel),
+                            })}
+                          </span>
+                          <span>
+                            {t('settings.security.sessions.loggedInAt', {
+                              time: formatLocalizedDateTime(latest.createdAt, locale),
+                            })}
+                          </span>
                           <span>
                             {latest.historyStatus === 'logged_out'
-                              ? 'Đăng xuất lúc:'
-                              : 'Hết hạn lúc:'}{' '}
-                            {formatVietnameseDateTime(latest.endedAt)}
+                              ? t('settings.security.sessions.loggedOutAtPrefix')
+                              : t('settings.security.sessions.expiredAtPrefix')}{' '}
+                            {formatLocalizedDateTime(latest.endedAt, locale)}
                           </span>
                         </div>
                       </div>
@@ -762,7 +848,10 @@ export function SecuritySessionsPanel() {
                         type="button"
                         onClick={() => toggleExpanded(expandId)}
                         aria-expanded={isExpanded}
-                        aria-label={`Xem ${group.entries.length} lần đăng nhập trên ${group.deviceInfo}`}
+                        aria-label={t('settings.security.sessions.expandHistoryAria', {
+                          count: group.entries.length,
+                          device: displayDevice,
+                        })}
                         className="mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                       >
                         {isExpanded ? (
@@ -781,12 +870,16 @@ export function SecuritySessionsPanel() {
                           key={entry.public_id}
                           className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md bg-background/80 px-2.5 py-1.5 text-xs text-muted-foreground"
                         >
-                          <span>Đăng nhập: {formatVietnameseDateTime(entry.createdAt)}</span>
+                          <span>
+                            {t('settings.security.sessions.loggedInAt', {
+                              time: formatLocalizedDateTime(entry.createdAt, locale),
+                            })}
+                          </span>
                           <span>
                             {entry.historyStatus === 'logged_out'
-                              ? 'Đăng xuất lúc:'
-                              : 'Hết hạn lúc:'}{' '}
-                            {formatVietnameseDateTime(entry.endedAt)}
+                              ? t('settings.security.sessions.loggedOutAtPrefix')
+                              : t('settings.security.sessions.expiredAtPrefix')}{' '}
+                            {formatLocalizedDateTime(entry.endedAt, locale)}
                           </span>
                         </li>
                       ))}

@@ -18,7 +18,7 @@ import type {
 } from '@/core/storage/types';
 
 const VERCEL_BLOB_HOST_SUFFIX = '.public.blob.vercel-storage.com';
-const IMMUTABLE_BLOB_CACHE_MAX_AGE_SECONDS = 31_536_000; // 1 năm (tên file CSPRNG bất biến)
+const IMMUTABLE_BLOB_CACHE_MAX_AGE_SECONDS = 31_536_000; // 1 year (immutable CSPRNG filename)
 
 function parseStoreIdFromReadWriteToken(token: string): string | null {
   const parts = token.split('_');
@@ -58,15 +58,15 @@ export interface VercelBlobStorageAdapterOptions {
 }
 
 /**
- * Adapter lưu trữ Media trên Vercel Blob (Hobby Free, 0đ).
- * Phục vụ file trên domain tách biệt `*.public.blob.vercel-storage.com` không gửi kèm cookie phiên TOMATO.
- * Đối chiếu trực tiếp `@vercel/blob@2.9.0`:
- * - Ảnh đại diện (server-side): `put(pathname, body, { access: 'public', addRandomSuffix: false, ... })`
- * - Bản mã Chat E2EE (client upload vượt trần 4.5MB Serverless):
- *   + Cấp token ngắn hạn bằng `generateClientTokenFromReadWriteToken` khóa cứng `pathname`,
- *     `allowedContentTypes: ['application/octet-stream']`, `maximumSizeInBytes: exactSizeBytes`.
- *   + Xác minh bản mã đã lên store bằng `head(expectedFullUrl, { token })` (dựng URL uy tín từ `storeId` của token).
- *   + Xóa vĩnh viễn khi thu hồi bằng `del(urlOrPathname, { token })`.
+ * Media storage adapter backed by Vercel Blob (zero-cost Hobby Free tier).
+ * Serves files from an isolated `*.public.blob.vercel-storage.com` domain so TOMATO session cookies are never attached.
+ * Aligned directly with `@vercel/blob@2.9.0`:
+ * - Avatars (server-side): `put(pathname, body, { access: 'public', addRandomSuffix: false, ... })`
+ * - E2EE chat ciphertext (direct client upload bypassing the 4.5MB Serverless body limit):
+ *   + Mint short-lived tokens via `generateClientTokenFromReadWriteToken` pinned to `pathname`,
+ *     `allowedContentTypes: ['application/octet-stream']`, and `maximumSizeInBytes: exactSizeBytes`.
+ *   + Verify uploaded ciphertext via `head(expectedFullUrl, { token })` (constructing a trusted URL from the token's `storeId`).
+ *   + Permanently delete on recall/cleanup via `del(urlOrPathname, { token })`.
  */
 export class VercelBlobStorageAdapter implements MediaStorageProvider {
   public readonly provider = 'vercel_blob' as const;
@@ -96,7 +96,7 @@ export class VercelBlobStorageAdapter implements MediaStorageProvider {
     });
 
     return {
-      // Lưu nguyên `blob.url` làm storageKey nội bộ để `del(url, { token })` xóa chính xác đối tượng trên store.
+      // Store the full `blob.url` as the internal storageKey so `del(url, { token })` deletes the exact object in the store.
       storageKey: blob.url,
       url: blob.url,
       byteLength: input.body.byteLength,
@@ -111,7 +111,7 @@ export class VercelBlobStorageAdapter implements MediaStorageProvider {
       throw new Error('Khóa lưu trữ tệp đính kèm không hợp lệ');
     }
 
-    // Khóa chặt đúng kích thước bản mã đã kiểm định (exactSizeBytes) & chỉ nhận application/octet-stream.
+    // Lock down to the exact validated ciphertext size (exactSizeBytes) and accept only application/octet-stream.
     const clientToken = await generateClientTokenFromReadWriteToken({
       token: this.token,
       pathname: input.storageKey,

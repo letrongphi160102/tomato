@@ -142,7 +142,7 @@ describe('Unit M12: TurnCredentialProvider (3 tầng ưu tiên 0đ & phòng th�
     expect(JSON.stringify(first)).not.toContain('evil.example.com');
     expect(requestedUrls).toHaveLength(2);
 
-    // Gọi lần 2 trong thời gian cache ngắn (100s) -> dùng lại ephemeral credential đã tạo, không gọi lại Metered.
+    // Second call within the short cache TTL (100s) -> reuses the cached ephemeral credential without calling Metered again.
     nowMs += 100_000;
     const second = await provider.getIceServers();
     expect(second.source).toBe('metered_ephemeral');
@@ -179,7 +179,7 @@ describe('Unit M12: TurnCredentialProvider (3 tầng ưu tiên 0đ & phòng th�
     const mockFetchTier2 = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/api/v1/turn/credential?secretKey=')) {
-        // Phản hồi dị dạng không phải object/không có thông tin credential -> phải rơi êm sang Tầng 2.
+        // Malformed non-object response or missing credential data -> must fall back gracefully to Tier 2.
         return new Response('<html>unexpected</html>', { status: 200 });
       }
       if (url.includes('/api/v1/turn/credentials?apiKey=')) {
@@ -207,7 +207,7 @@ describe('Unit M12: TurnCredentialProvider (3 tầng ưu tiên 0đ & phòng th�
     expect(res2.source).toBe('metered_api_key');
     expect(res2.iceServers[0]?.username).toBe('fallback-u');
 
-    // Cả Tầng 1 và Tầng 2 lỗi mạng -> rơi êm sang STUN công khai, không ném lỗi chứa secretKey/apiKey.
+    // Both Tier 1 and Tier 2 network errors -> fall back gracefully to public STUN without throwing errors containing secretKey/apiKey.
     const failingFetch = vi.fn(async (input: RequestInfo | URL) => {
       throw new Error(`network failure contacting ${String(input)}`);
     });
@@ -255,7 +255,7 @@ describe('Unit M12: Call Schemas, ReBAC Policy & assertRealtimePayloadSafe() cho
         callType: 'video',
       }).success,
     ).toBe(true);
-    // Từ chối field lạ (BOPLA) và từ chối UUIDv7 nội bộ.
+    // Reject unknown fields (BOPLA) and internal UUIDv7 values.
     expect(
       createCallInputSchema.safeParse({
         conversationPublicId: CONV_PUBLIC_ID,
@@ -270,7 +270,7 @@ describe('Unit M12: Call Schemas, ReBAC Policy & assertRealtimePayloadSafe() cho
       }).success,
     ).toBe(false);
 
-    // SDP 32 KB hợp lệ, vượt quá 32 KB bị từ chối.
+    // 32 KB SDP is valid; payloads exceeding 32 KB are rejected.
     const validLargeSdp = `v=0\r\n${'a'.repeat(MAX_CALL_SDP_LENGTH - 5)}`;
     expect(callSignalInputSchema.safeParse({ type: 'offer', sdp: validLargeSdp }).success).toBe(
       true,
@@ -279,7 +279,7 @@ describe('Unit M12: Call Schemas, ReBAC Policy & assertRealtimePayloadSafe() cho
       callSignalInputSchema.safeParse({ type: 'offer', sdp: `${validLargeSdp}x` }).success,
     ).toBe(false);
 
-    // ICE candidate <= 2 KB hợp lệ, > 2 KB bị từ chối.
+    // ICE candidate <= 2 KB is valid; > 2 KB is rejected.
     expect(
       callSignalInputSchema.safeParse({
         type: 'ice-candidate',
@@ -330,7 +330,7 @@ describe('Unit M12: Call Schemas, ReBAC Policy & assertRealtimePayloadSafe() cho
       }),
     ).toBe(true);
 
-    // Chặn 2 chiều -> false (Service trả 404).
+    // Bidirectional block -> false (service returns 404).
     expect(
       authorizeCallAction(actorA, 'call:create', {
         conversation: conv,
@@ -350,7 +350,7 @@ describe('Unit M12: Call Schemas, ReBAC Policy & assertRealtimePayloadSafe() cho
       }),
     ).toBe(false);
 
-    // Người ngoài phiên gọi -> false.
+    // Non-participant in the call session -> false.
     expect(
       authorizeCallAction(actorA, 'call:signal', {
         callSession: {
@@ -424,7 +424,7 @@ describe('Unit M12: Call Schemas, ReBAC Policy & assertRealtimePayloadSafe() cho
       }),
     ).not.toThrow();
 
-    // 5. call.signal (offer/answer + ice-candidate với đủ trường chuẩn WebRTC)
+    // 5. call.signal (offer/answer + ice-candidate with full standard WebRTC fields)
     expect(() =>
       assertRealtimePayloadSafe({
         callPublicId: CALL_PUBLIC_ID,
@@ -448,7 +448,7 @@ describe('Unit M12: Call Schemas, ReBAC Policy & assertRealtimePayloadSafe() cho
       }),
     ).not.toThrow();
 
-    // Chặn tuyệt đối nếu vô tình lọt `id` nội bộ hoặc `apiKey` / `secret`.
+    // Strictly block any accidental leak of internal `id` or `apiKey` / `secret`.
     expect(() =>
       assertRealtimePayloadSafe({
         id: '0195a000-0000-7000-8000-000000000050',
@@ -518,7 +518,7 @@ describe('Unit M12: PeerCallEngine (đệm Offer/ICE sớm, tái đàm phán & g
       },
     });
 
-    // Nhận sớm offer và 2 ice-candidate TRƯỚC khi bấm Trả lời (PC chưa khởi tạo).
+    // Early arrival of offer and 2 ice-candidates BEFORE clicking Answer (PC not initialized yet).
     await engine.handleRemoteSignal({
       type: 'ice-candidate',
       candidate: 'candidate:early-1',
@@ -539,7 +539,7 @@ describe('Unit M12: PeerCallEngine (đệm Offer/ICE sớm, tái đàm phán & g
     expect(engine.getPendingOfferCount()).toBe(1);
     expect(engine.getPendingIceCandidateCount()).toBe(2);
 
-    // Người nhận bấm Trả lời -> gắn stream, khởi tạo PC và xả hàng đợi!
+    // Callee clicks Answer -> attach stream, initialize PC, and flush the queued signals.
     engine.setLocalStream(fakeLocalStream);
     engine.initializePeerConnection(PUBLIC_STUN_ICE_SERVERS);
     await engine.flushPendingSignalsAfterInit();
@@ -551,7 +551,7 @@ describe('Unit M12: PeerCallEngine (đệm Offer/ICE sớm, tái đàm phán & g
     ]);
     expect(sentSignals).toEqual([{ type: 'answer', sdp: 'v=0\r\ns=answer' }]);
 
-    // Giải phóng toàn bộ tài nguyên khi kết thúc cuộc gọi.
+    // Release all resources when the call ends.
     engine.destroy();
     expect(stopTrackSpy).toHaveBeenCalledTimes(1);
     expect(closeSpy).toHaveBeenCalledTimes(1);
@@ -612,7 +612,7 @@ describe('Unit M12: PeerCallEngine (đệm Offer/ICE sớm, tái đàm phán & g
         createdAt: '2026-11-24T12:00:00.000Z',
       },
       undefined,
-      true, // ngay cả khi cờ decryptionFailed được truyền nhầm, call_event vẫn luôn hiển thị bình thường!
+      true, // Even if decryptionFailed is erroneously passed, call_event must still render normally.
     );
     expect(preview).toBe('Cuộc gọi video · 04:12');
   });
@@ -651,7 +651,7 @@ describe('Guard M12: 0% thuật ngữ kỹ thuật trên UI & Ghim commit SHA tr
       for (let i = 0; i < lines.length; i += 1) {
         const line = lines[i] ?? '';
         const trimmed = line.trim();
-        // Bỏ qua dòng chú thích code và import đường dẫn nội bộ.
+        // Skip code comment lines and internal path imports.
         if (
           trimmed.startsWith('//') ||
           trimmed.startsWith('/*') ||
@@ -662,7 +662,7 @@ describe('Guard M12: 0% thuật ngữ kỹ thuật trên UI & Ghim commit SHA tr
         ) {
           continue;
         }
-        // Kiểm tra nội dung nằm trong JSX text (>...<) hoặc chuỗi nhãn người dùng (aria-label / title / placeholder).
+        // Inspect content inside JSX text (>...<) or user-facing label attributes (aria-label / title / placeholder).
         const jsxTextMatches = line.match(/>[^<>{]+</g) ?? [];
         const uiAttrMatches =
           line.match(/(?:aria-label|title|placeholder|description|label)=["'][^"']+["']/g) ?? [];

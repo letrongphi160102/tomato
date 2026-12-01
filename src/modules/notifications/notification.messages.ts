@@ -1,6 +1,6 @@
 /**
- * Bộ từ điển thông báo Tiếng Việt tự nhiên cho phân hệ Thông báo.
- * Tuyệt đối không chứa thuật ngữ kỹ thuật hay nhãn tiến độ.
+ * Natural Vietnamese user-facing message catalog for the Notifications module.
+ * Strictly free of technical jargon and milestone labels.
  */
 export const NOTIFICATION_MESSAGES = Object.freeze({
   notFound: 'Không tìm thấy thông báo được yêu cầu.',

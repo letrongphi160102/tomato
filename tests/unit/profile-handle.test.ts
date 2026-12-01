@@ -45,7 +45,7 @@ describe('Unit M6: Chuẩn hóa @handle, từ khóa cấm & validation hồ sơ'
       ['minh-anh', 'INVALID_CHARS'],
       ['minh_ánh', 'INVALID_CHARS'],
       ['@@minhanh', 'INVALID_CHARS'],
-      // Ký tự Cyrillic đồng dạng ('а' U+0430 thay vì ASCII 'a') -> phải bị chặn chống giả mạo.
+      // Cyrillic homoglyph (U+0430 instead of ASCII 'a') -> must be rejected to prevent spoofing.
       ['\u0430dmin_fake', 'INVALID_CHARS'],
       ['minh\u202eanh', 'INVALID_CHARS'],
       ['.minhanh', 'INVALID_DOTS'],
@@ -103,17 +103,17 @@ describe('Unit M6: Chuẩn hóa @handle, từ khóa cấm & validation hồ sơ'
       bio: 'Xin chào Tomato\nThích chụp ảnh',
     });
 
-    // Mass Assignment / BOPLA: từ chối mọi trường lạ.
+    // Mass Assignment / BOPLA: reject all unknown fields.
     const withExtraField = updateOwnProfileInputSchema.safeParse({
       fullName: 'Nguyễn Minh Anh',
       isPrivate: true,
     });
     expect(withExtraField.success).toBe(false);
 
-    // Chặn payload rỗng không đổi trường nào.
+    // Reject empty payloads that update no fields.
     expect(updateOwnProfileInputSchema.safeParse({}).success).toBe(false);
 
-    // Chặn RTL override U+202E và các ký tự Bidi isolate trong fullName và bio.
+    // Reject RTL override U+202E and Bidi isolate characters in fullName and bio.
     expect(updateOwnProfileInputSchema.safeParse({ fullName: 'Minh \u202EAnh' }).success).toBe(
       false,
     );
@@ -121,7 +121,7 @@ describe('Unit M6: Chuẩn hóa @handle, từ khóa cấm & validation hồ sơ'
       updateOwnProfileInputSchema.safeParse({ bio: 'Xin chào \u2066Tomato\u2069' }).success,
     ).toBe(false);
 
-    // Bio quá 160 ký tự hoặc quá 4 dòng bị chặn.
+    // Reject bio exceeding 160 characters or 4 lines.
     expect(updateOwnProfileInputSchema.safeParse({ bio: 'a'.repeat(161) }).success).toBe(false);
     expect(updateOwnProfileInputSchema.safeParse({ bio: '1\n2\n3\n4\n5' }).success).toBe(false);
     expect(normalizeBio('  dòng 1\r\ndòng 2  ')).toBe('dòng 1\ndòng 2');

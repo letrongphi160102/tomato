@@ -350,7 +350,7 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
         let updated: ConversationParticipantRow | null = null;
         const nextList: ConversationParticipantRow[] = list.map((p) => {
           if (p.userId === params.userId) {
-            // Điều chỉnh (2): KHÔNG tăng `lastReadSeq`.
+            // Adjustment (2): Do NOT increment `lastReadSeq`.
             const merged: ConversationParticipantRow = {
               ...p,
               clearedBeforeSeq: Math.max(Number(p.clearedBeforeSeq), params.conversationLastSeq),
@@ -707,7 +707,7 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
     const proxyRes = proxy(new NextRequest(`http://localhost:3000/api/v1/messages/${msgId}`));
     expect(proxyRes.headers.get('Cache-Control')).toBe(AUTH_CACHE_CONTROL_HEADER);
 
-    // CSRF 3 lớp (thiếu header x-csrf-token -> 403 CSRF_VALIDATION_FAILED).
+    // 3-layer CSRF (missing x-csrf-token header -> 403 CSRF_VALIDATION_FAILED).
     const noCsrfHeaders = createAuthHeaders(origin, 'tok-a', false);
     const csrfResponses = await Promise.all([
       messageEditPatch(
@@ -771,7 +771,7 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
       },
     ];
 
-    // 1. Alice tạo hội thoại primary với Bob và gửi 3 tin nhắn (2 tin text, 1 tin image).
+    // 1. Alice creates a primary conversation with Bob and sends 3 messages (2 text, 1 image).
     const convRes = await directConversationPost(
       new Request(`${origin}/api/v1/conversations/direct`, {
         method: 'POST',
@@ -821,7 +821,7 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
     const msgImage = await sendMsg('m10_msg_image_1', 'Ảnh HD', 'text');
     env.setMessageTypeForTesting(msgImage.publicId, 'image');
 
-    // 2. Chống tái sử dụng IV AES-GCM: gửi lại đúng cryptoHeader.iv cũ -> Server từ chối 400.
+    // 2. Prevent AES-GCM IV reuse: replaying the previous cryptoHeader.iv -> server rejects with 400.
     const reusedIvRes = await messageEditPatch(
       new Request(`${origin}/api/v1/messages/${msgEdit.publicId}`, {
         method: 'PATCH',
@@ -835,7 +835,7 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
     );
     expect(reusedIvRes.status).toBe(400);
 
-    // Zod .strict(): từ chối field lạ.
+    // Zod .strict(): reject unknown fields.
     const extraFieldEditRes = await messageEditPatch(
       new Request(`${origin}/api/v1/messages/${msgEdit.publicId}`, {
         method: 'PATCH',
@@ -850,7 +850,7 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
     );
     expect(extraFieldEditRes.status).toBe(400);
 
-    // 3. Chỉnh sửa tin nhắn ở phút thứ 4 (+240s) -> thành công 200 với IV mới, Bob tải lại 1 bản ghi và giải mã khớp.
+    // 3. Edit message at minute 4 (+240s) -> succeeds (200) with a new IV; Bob fetches the single record and decrypts a match.
     env.advanceClockMs(240_000);
     env.realtime.clearPublishedEvents();
 
@@ -887,7 +887,7 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
       expect(editBody.message.editedAt).not.toBeNull();
     }
 
-    // Kiểm tra sự kiện realtime `chat.message.updated`: gửi cho A & B, TUYỆT ĐỐI KHÔNG chứa ciphertext / cryptoHeader!
+    // Verify realtime event `chat.message.updated`: sent to A & B, MUST NEVER contain ciphertext or cryptoHeader.
     const updatedEvents = env.realtime
       .getPublishedEvents()
       .filter((e) => e.event === 'chat.message.updated');
@@ -898,7 +898,7 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
       expect(ev.data).not.toHaveProperty('cryptoHeader');
     }
 
-    // Bob gọi GET /api/v1/messages/[id] tải đúng 1 bản ghi và giải mã ra "Bản sửa lần 5".
+    // Bob calls GET /api/v1/messages/[id] to fetch the single record and decrypts edit #5.
     const bobSingleGetRes = await messageDetailGet(
       new Request(`${origin}/api/v1/messages/${msgEdit.publicId}`, {
         headers: { cookie: 'tomato_at=tok-b' },
@@ -927,7 +927,7 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
     });
     expect(decryptedByBob.text).toBe('Bản sửa lần 5');
 
-    // Lần sửa thứ 6 -> từ chối 409 CHAT_MESSAGE_EDIT_LIMIT_REACHED.
+    // 6th edit attempt -> rejected with 409 CHAT_MESSAGE_EDIT_LIMIT_REACHED.
     const sixthEnv = await reEncryptEditedDirectMessage({
       conversationPublicId: convId,
       senderPublicId: userA.publicId,
@@ -953,7 +953,7 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
       'CHAT_MESSAGE_EDIT_LIMIT_REACHED',
     );
 
-    // Sửa tin nhắn ảnh (không phải text) -> từ chối 409 CHAT_MESSAGE_EDIT_UNSUPPORTED_TYPE.
+    // Editing an image (non-text) message -> rejected with 409 CHAT_MESSAGE_EDIT_UNSUPPORTED_TYPE.
     const editImgEnv = await reEncryptEditedDirectMessage({
       conversationPublicId: convId,
       senderPublicId: userA.publicId,
@@ -979,7 +979,7 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
       'CHAT_MESSAGE_EDIT_UNSUPPORTED_TYPE',
     );
 
-    // 4. Thu hồi tin nhắn ở phút thứ 4 -> thành công 200, xóa sạch ciphertext/cryptoHeader về NULL & kích hoạt hook M11.
+    // 4. Recall message at minute 4 -> succeeds (200), nulls out ciphertext/cryptoHeader & triggers M11 hook.
     env.seedAttachmentKeyOnMessage(msgRecall.publicId, 'encrypted/m11-sample-blob.bin');
     env.realtime.clearPublishedEvents();
 
@@ -1005,7 +1005,7 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
     expect(rawRecalled?.attachmentStorageKey).toBeNull();
     expect(env.recalledAttachments).toEqual(['encrypted/m11-sample-blob.bin']);
 
-    // Cố sửa tin đã thu hồi -> 409 CHAT_MESSAGE_ALREADY_RECALLED.
+    // Attempting to edit a recalled message -> 409 CHAT_MESSAGE_ALREADY_RECALLED.
     const editRecalledRes = await messageEditPatch(
       new Request(`${origin}/api/v1/messages/${msgRecall.publicId}`, {
         method: 'PATCH',
@@ -1022,8 +1022,8 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
       'CHAT_MESSAGE_ALREADY_RECALLED',
     );
 
-    // 5. Ma trận BOLA:
-    //    - User B (thành viên nhưng không phải chủ tin) cố sửa / thu hồi tin của A -> 403 FORBIDDEN.
+    // 5. BOLA matrix:
+    //    - User B (member but not message author) tries to edit/recall A's message -> 403 FORBIDDEN.
     const bobEditAliceRes = await messageEditPatch(
       new Request(`${origin}/api/v1/messages/${msgExpire.publicId}`, {
         method: 'PATCH',
@@ -1047,7 +1047,7 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
     );
     expect(bobRecallAliceRes.status).toBe(403);
 
-    //    - User D (ngoài cuộc) & User C (bị chặn) cố gọi toàn bộ 5 endpoint -> 404 NOT_FOUND đồng nhất!
+    //    - User D (outsider) & User C (blocked) calling all 5 endpoints -> uniform 404 NOT_FOUND.
     for (const token of ['tok-d', 'tok-c']) {
       const checks = await Promise.all([
         messageDetailGet(
@@ -1095,7 +1095,7 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
       }
     }
 
-    // 6. Vượt mốc 5 phút (+61s nữa => tổng 301 giây sau khi tạo): cả Sửa & Thu hồi đều bị Server từ chối 403!
+    // 6. Past the 5-minute mark (+61s more => 301s after creation): server rejects both edit & recall with 403.
     env.advanceClockMs(61_000);
     const expiredEditEnv = await reEncryptEditedDirectMessage({
       conversationPublicId: convId,
@@ -1219,7 +1219,7 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
       'Tin 2',
     );
 
-    // Bob đọc tin 1 (`lastReadSeq = 1`), còn tin 2 chưa đọc -> Bob có unreadConversationsCount = 1.
+    // Bob reads message 1 (`lastReadSeq = 1`), leaving message 2 unread -> Bob has unreadConversationsCount = 1.
     await readConversationPost(
       new Request(`${origin}/api/v1/conversations/${convId}/read`, {
         method: 'POST',
@@ -1229,7 +1229,7 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
       { params: Promise.resolve({ conversationPublicId: convId }) },
     );
 
-    // 1. Alice xóa tin 2 ở phía mình (`DELETE /for-me`) -> biến mất ở Alice (preview lùi về Tin 1), còn nguyên ở Bob!
+    // 1. Alice deletes message 2 for herself (`DELETE /for-me`) -> gone for Alice (preview falls back to message 1), untouched for Bob.
     env.realtime.clearPublishedEvents();
     const delForMeRes = await messageDeleteForMe(
       new Request(`${origin}/api/v1/messages/${msg2.public_id}/for-me`, {
@@ -1244,12 +1244,12 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
     };
     expect(delForMeBody.nextLastMessage?.public_id).toBe(msg1.public_id);
 
-    // Realtime `chat.message.deleted_for_me` CHỈ bắn về kênh Alice, TUYỆT ĐỐI KHÔNG bắn cho Bob!
+    // Realtime `chat.message.deleted_for_me` is emitted ONLY to Alice's channel, NEVER to Bob.
     expect(
       env.realtime.getPublishedEvents().every((e) => e.channel === `user:${userA.publicId}`),
     ).toBe(true);
 
-    // Idempotent retry trả 200.
+    // Idempotent retry returns 200.
     const delForMeRetry = await messageDeleteForMe(
       new Request(`${origin}/api/v1/messages/${msg2.public_id}/for-me`, {
         method: 'DELETE',
@@ -1259,7 +1259,7 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
     );
     expect(delForMeRetry.status).toBe(200);
 
-    // Alice không thấy msg2 trong GET /messages và GET /messages/[id] trả 404; Bob vẫn thấy cả 2 tin bình thường!
+    // Alice does not see msg2 in GET /messages and GET /messages/[id] returns 404; Bob still sees both messages.
     const [aliceMsgsRes, aliceSingleDeletedRes, bobMsgsRes] = await Promise.all([
       messagesGet(
         new Request(`${origin}/api/v1/conversations/${convId}/messages`, {
@@ -1284,10 +1284,10 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
     expect(aliceSingleDeletedRes.status).toBe(404);
     expect(((await bobMsgsRes.json()) as { items: unknown[] }).items).toHaveLength(2);
 
-    // 2. Điều chỉnh (2): Bob xóa đoạn hội thoại khi đang có tin 2 CHƯA ĐỌC (`lastReadSeq = 1`, `lastSeq = 2`):
-    //    - `unreadConversationsCount` của Bob giảm sạch về 0.
-    //    - `lastReadSeq` của Bob VẪN GIỮ NGUYÊN = 1 (KHÔNG tăng lên 2 -> Alice tải lại vẫn chỉ thấy `peerLastReadSeq = 1`, không bị lộ "Đã xem" giả!).
-    //    - Không phát bất kỳ sự kiện realtime nào sang kênh Alice.
+    // 2. Adjustment (2): Bob deletes the conversation while message 2 is UNREAD (`lastReadSeq = 1`, `lastSeq = 2`):
+    //    - Bob's `unreadConversationsCount` drops cleanly to 0.
+    //    - Bob's `lastReadSeq` STAYS at 1 (NOT bumped to 2 -> Alice still sees `peerLastReadSeq = 1`, preventing a false "Seen" receipt).
+    //    - No realtime event is emitted to Alice's channel.
     env.realtime.clearPublishedEvents();
     const bobDelConvRes = await conversationDelete(
       new Request(`${origin}/api/v1/conversations/${convId}`, {
@@ -1306,14 +1306,14 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
 
     const bobParticipantAfterDelete = env.getParticipantRow(convId, userB.id);
     expect(bobParticipantAfterDelete?.clearedBeforeSeq).toBe(2);
-    expect(bobParticipantAfterDelete?.lastReadSeq).toBe(1); // Không bị tăng giả lên 2!
+    expect(bobParticipantAfterDelete?.lastReadSeq).toBe(1); // Must not be falsely bumped to 2.
     expect(bobParticipantAfterDelete?.hiddenAt).not.toBeNull();
 
     expect(
       env.realtime.getPublishedEvents().some((e) => e.channel === `user:${userA.publicId}`),
     ).toBe(false);
 
-    // Alice tải lại chi tiết hội thoại -> `peerLastReadSeq` vẫn là 1 (KHÔNG nhảy sang 2!).
+    // Alice reloads conversation details -> `peerLastReadSeq` remains 1 (NOT bumped to 2).
     const aliceDetailAfterBobDelete = await conversationDetailGet(
       new Request(`${origin}/api/v1/conversations/${convId}`, {
         headers: { cookie: 'tomato_at=tok-a' },
@@ -1328,8 +1328,8 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
       ).conversation.peerLastReadSeq,
     ).toBe(1);
 
-    // 3. Điều chỉnh (1a): Bob mở lại đoạn chat đã xóa qua `POST /api/v1/conversations/direct` (`last_seq === cleared_before_seq = 2`):
-    //    PHẢI trả về `lastMessage: null` sạch sẽ, không lộ preview tin cũ, và chưa hiện trong inbox list khi chưa có tin mới!
+    // 3. Adjustment (1a): Bob reopens the deleted chat via `POST /api/v1/conversations/direct` (`last_seq === cleared_before_seq = 2`):
+    //    MUST return `lastMessage: null`, leak no old message preview, and stay absent from the inbox list until a new message arrives.
     const bobReopenDirectRes = await directConversationPost(
       new Request(`${origin}/api/v1/conversations/direct`, {
         method: 'POST',
@@ -1344,8 +1344,8 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
     expect(bobReopenDirectBody.conversation.lastMessage).toBeNull();
     expect(bobReopenDirectBody.conversation.myState.clearedBeforeSeq).toBe(2);
 
-    // Bob lại xóa đoạn chat rồi chủ động gửi tin trực tiếp (`hiddenAt !== null` cho chính `actorParticipant` = Bob):
-    // Điều chỉnh (1b): `sendMessage` phải gỡ `hidden_at = NULL` cho chính `actorParticipant` để hội thoại hiện lại bình thường!
+    // Bob deletes the chat again and then sends a message directly (`hiddenAt !== null` on `actorParticipant` = Bob):
+    // Adjustment (1b): `sendMessage` must clear `hidden_at = NULL` for `actorParticipant` so the conversation reappears normally.
     await conversationDelete(
       new Request(`${origin}/api/v1/conversations/${convId}`, {
         method: 'DELETE',
@@ -1373,9 +1373,9 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
     );
     expect(((await bobListAfterSelfResend.json()) as { items: unknown[] }).items).toHaveLength(1);
 
-    // 4. Alice xóa đoạn chat (`clearedBeforeSeq = 3, hiddenAt = NOW()`), sau đó Bob gửi tin thứ 4 ->
-    //    `sendMessage` tự gỡ `hidden_at = NULL` cho `peerParticipant` (Alice), hội thoại hiện lại ở Alice
-    //    và GET /messages bên Alice CHỈ thấy tin thứ 4 (`seq > 3`), không lộ tin 1–3!
+    // 4. Alice deletes the chat (`clearedBeforeSeq = 3, hiddenAt = NOW()`), then Bob sends message 4 ->
+    //    `sendMessage` automatically clears `hidden_at = NULL` for `peerParticipant` (Alice), the chat reappears for Alice,
+    //    and Alice's GET /messages returns ONLY message 4 (`seq > 3`), never leaking messages 1-3.
     await conversationDelete(
       new Request(`${origin}/api/v1/conversations/${convId}`, {
         method: 'DELETE',
@@ -1407,8 +1407,8 @@ describe('Security M10: Ma trận BOLA 5 nhân vật, Sửa/Thu hồi trong 5 ph
     ).items;
     expect(aliceReopenItems.map((m) => m.seq)).toEqual([4]);
 
-    // 5. Bảo toàn luật im lặng `declined` từ M9: David gửi tin chờ cho Bob -> Bob từ chối (`decline`) ->
-    //    David gửi tiếp tin thứ 2 -> `hiddenAt` của Bob VẪN giữ nguyên không gỡ ẩn và không bắn realtime cho Bob!
+    // 5. Preserve M9 `declined` silence rule: David sends a pending message to Bob -> Bob declines (`decline`) ->
+    //    David sends a 2nd message -> Bob's `hiddenAt` remains set (stays hidden) and no realtime event is sent to Bob.
     env.setBobFollowsAlice(false);
     const convDBRes = await directConversationPost(
       new Request(`${origin}/api/v1/conversations/direct`, {

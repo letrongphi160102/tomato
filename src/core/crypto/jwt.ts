@@ -52,9 +52,9 @@ function resolveJwtSecretKey(secretOverride?: string): Uint8Array {
 }
 
 /**
- * Ký Access Token JWT (HS256, mặc định hạn 15 phút).
- * Payload tối giản chỉ chứa `sub` (`user.public_id`) và `sid` (`session.public_id`),
- * tuyệt đối không đặt `id` nội bộ (UUIDv7) hay dữ liệu cá nhân nhạy cảm vào JWT.
+ * Signs an Access Token JWT (HS256, 15-minute default TTL).
+ * Minimal payload containing only `sub` (`user.public_id`) and `sid` (`session.public_id`);
+ * never include internal `id` (UUIDv7) or sensitive PII in the JWT.
  */
 export async function signAccessToken(
   input: AccessTokenSignInput,
@@ -81,8 +81,8 @@ export async function signAccessToken(
 }
 
 /**
- * Xác minh Access Token JWT với algorithm pinning (`HS256`) để chống tấn công
- * algorithm confusion (`alg: none` hoặc giả mạo khóa công khai).
+ * Verifies an Access Token JWT with strict algorithm pinning (`HS256`) to prevent
+ * algorithm confusion attacks (`alg: none` or public-key spoofing).
  */
 export async function verifyAccessToken(
   token: string,

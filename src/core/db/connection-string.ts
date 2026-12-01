@@ -1,12 +1,12 @@
 const LEGACY_VERIFY_FULL_ALIAS_MODES = new Set(['prefer', 'require', 'verify-ca']);
 
 /**
- * Chuẩn hóa chuỗi kết nối PostgreSQL cho `pg` v8+:
- * - Tự động nâng `sslmode=require` / `prefer` / `verify-ca` thành `sslmode=verify-full`
- *   (giữ nguyên mức xác minh chứng chỉ + hostname mạnh nhất và tắt cảnh báo bảo mật của `pg-connection-string`
- *   khi dùng URL mặc định từ Neon).
- * - Giữ nguyên các URL cục bộ không có `sslmode` (Docker), `sslmode=disable`, `sslmode=verify-full`,
- *   hoặc khi người dùng chủ động bật `uselibpqcompat=true`.
+ * Normalizes a PostgreSQL connection string for `pg` v8+:
+ * - Automatically upgrades `sslmode=require` / `prefer` / `verify-ca` to `sslmode=verify-full`
+ *   (enforcing full certificate + hostname verification and silencing `pg-connection-string` security warnings
+ *   on default Neon URLs).
+ * - Leaves local URLs without `sslmode` (Docker), `sslmode=disable`, `sslmode=verify-full`,
+ *   or explicit `uselibpqcompat=true` untouched.
  */
 export function normalizePostgresConnectionString(rawConnectionString: string): string {
   let parsed: URL;

@@ -220,12 +220,12 @@ function createAuthHeaders(
 }
 
 /**
- * 5 nhân vật chuẩn kiểm thử ma trận BOLA Giai đoạn 2:
- * - User A: Chủ sở hữu tài nguyên / Người gọi (tài khoản Private)
- * - User B: Người theo dõi đã được duyệt & Bạn chat `primary` với A
- * - User C: Người bị A chặn 2 chiều (Block)
- * - User D: Người lạ ngoài cuộc (không theo dõi A, không nằm trong hội thoại A–B)
- * - Anon  : Chưa đăng nhập
+ * 5 canonical personas for the Phase 2 BOLA matrix:
+ * - User A: Resource owner / caller (private account)
+ * - User B: Approved follower & `primary` chat peer with A
+ * - User C: Bidirectionally blocked by A
+ * - User D: Unrelated stranger (not following A, not in the A-B conversation)
+ * - Anon  : Unauthenticated user
  */
 const userA = makeUserRow({
   id: '0195c000-0000-7000-8000-000000000001',
@@ -375,7 +375,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
     const mockProfileRepo = {
       findUserByHandleNormalized: vi.fn(async (h: string) => usersByHandle.get(h) ?? null),
       searchActiveUsers: vi.fn(async (params: { readonly viewerUserId: string }) => {
-        // Loại bỏ người có quan hệ chặn 2 chiều (A <-> C).
+        // Exclude users with a bidirectional block relationship (A <-> C).
         return Array.from(usersById.values())
           .filter((u) => {
             if (params.viewerUserId === userA.id && u.id === userC.id) return false;
@@ -406,7 +406,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
       }),
     );
 
-    // Nhóm 1 (Profile): Anon -> 401; A & B -> 200 (full); C (blocked) -> 404; D (stranger) -> 200 vỏ Private (canViewFullProfile = false, ẩn bio).
+    // Group 1 (Profile): Anon -> 401; A & B -> 200 (full); C (blocked) -> 404; D (stranger) -> 200 Private shell (canViewFullProfile = false, bio hidden).
     const anonProfile = await userByHandleGet(
       new Request(`${origin}/api/v1/users/${userA.handle}`),
       {
@@ -449,7 +449,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
     expect(dProfileJson.profile.canViewConnections).toBe(false);
     expect(dProfileJson.profile.followedBy).toBe(false);
 
-    // Nhóm 2 (Search): Anon -> 401; A không bao giờ thấy C (đã chặn) và không tìm theo email.
+    // Group 2 (Search): Anon -> 401; A never sees C (blocked) and cannot search by email.
     expect(
       (await searchUsersGet(new Request(`${origin}/api/v1/users/search?q=charlie`))).status,
     ).toBe(401);
@@ -462,7 +462,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
     const aSearchJson = (await aSearch.json()) as { items: Array<{ public_id: string }> };
     expect(aSearchJson.items.some((i) => i.public_id === userC.publicId)).toBe(false);
 
-    // Nhóm 3 (Follow/Requests/Lists): B được duyệt xem danh sách của A -> 200; C (blocked) & D (stranger) -> 404 đồng nhất.
+    // Group 3 (Follow/Requests/Lists): approved follower B views A's lists -> 200; C (blocked) & D (stranger) -> uniform 404.
     expect(
       (
         await followersListGet(
@@ -504,7 +504,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
       ).toBe(404);
     }
 
-    // C cố follow A -> 404; D cố chấp nhận/từ chối lời mời theo dõi thay A -> 404.
+    // C tries to follow A -> 404; D tries to accept/reject follow requests on A's behalf -> 404.
     expect(
       (
         await followPost(
@@ -539,7 +539,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
       ).status,
     ).toBe(404);
 
-    // Nhóm 4 (Block): Tự chặn chính mình -> 400; C bị A chặn cố chặn ngược A -> 404; thiếu CSRF -> 403.
+    // Group 4 (Block): self-block -> 400; blocked C tries to block A back -> 404; missing CSRF -> 403.
     expect(
       (
         await blockPost(
@@ -623,7 +623,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
       }),
     );
 
-    // Nhóm 5 (Notifications): Anon -> 401; B/C/D cố xóa thông báo của A -> 404 đồng nhất; A xóa được -> 200.
+    // Group 5 (Notifications): Anon -> 401; B/C/D try to delete A's notification -> uniform 404; A deletes own -> 200.
     expect((await notificationsGet(new Request(`${origin}/api/v1/notifications`))).status).toBe(
       401,
     );
@@ -667,7 +667,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
       ).status,
     ).toBe(200);
 
-    // Nhóm 6 (Realtime Token): Anon -> 401; thiếu CSRF -> 403; gửi channel giả -> 400; hợp lệ -> subscribe-only user:{A}.
+    // Group 6 (Realtime Token): Anon -> 401; missing CSRF -> 403; forged channel -> 400; valid -> subscribe-only user:{A}.
     setRealtimeRateLimiterForTesting(createAllowAllRateLimiter());
     setRealtimeProviderForTesting(
       new AblyRealtimeAdapter({
@@ -746,7 +746,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
       [`user:${userA.publicId}`]: ['subscribe'],
     });
 
-    // Nhóm 7 (Presence): A thấy B online; C (blocked) & D (stranger) -> null đồng nhất; A tắt -> đối xứng 2 chiều null.
+    // Group 7 (Presence): A sees B online; C (blocked) & D (stranger) -> uniform null; A disables presence -> symmetric bidirectional null.
     const mutableUsers = new Map<string, UserRow>([
       [userA.id, { ...userA }],
       [userB.id, { ...userB }],
@@ -808,7 +808,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
     expect(pJson.presences[userC.publicId]).toBeNull();
     expect(pJson.presences[userD.publicId]).toBeNull();
 
-    // Đối xứng khi A tắt trạng thái hoạt động: cả A->B lẫn B->A đều null.
+    // Symmetry when A disables activity status: both A->B and B->A return null.
     mutableUsers.set(userA.id, { ...userA, showActiveStatus: false });
     const pSymB = await presenceQueryPost(
       new Request(`${origin}/api/v1/presence/query`, {
@@ -869,7 +869,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
               blockedByTarget: targetId === userA.id,
             };
           }
-          // B follows A -> hội thoại A-B vào `primary`; D không follow A -> hội thoại A-D ở `pending`.
+          // B follows A -> A-B conversation lands in `primary`; D does not follow A -> A-D conversation stays in `pending`.
           if (actorId === userA.id && targetId === userB.id) {
             return { ...EMPTY_SOCIAL_RELATIONSHIP, targetFollowStatus: 'following' };
           }
@@ -1115,7 +1115,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
       }),
     );
 
-    // Tạo hội thoại A-B (primary) & A-D (pending), A cố tạo với C (blocked) -> 404.
+    // Create A-B (primary) & A-D (pending) conversations; A trying to create one with C (blocked) -> 404.
     expect(
       (
         await directConversationPost(
@@ -1152,7 +1152,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
       ).json()) as { conversation: { public_id: string } }
     ).conversation.public_id;
 
-    // BOLA trên hội thoại A-B: Anon -> 401; C & D -> 404 đồng nhất trên mọi endpoint hội thoại.
+    // BOLA on A-B conversation: Anon -> 401; C & D -> uniform 404 across all conversation endpoints.
     expect(
       (
         await conversationDetailGet(new Request(`${origin}/api/v1/conversations/${abConvId}`), {
@@ -1228,7 +1228,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
       ).toBe(404);
     }
 
-    // Tin nhắn đang chờ (A->D): tối đa 3 tin text, tin thứ 4 -> 403; xin upload-token ảnh/thoại -> 403.
+    // Pending message requests (A->D): max 3 text messages, 4th -> 403; requesting image/voice upload-token -> 403.
     const aMat = await getOrCreatePrimaryDeviceKeyMaterial(userA.publicId);
     const bMat = await getOrCreatePrimaryDeviceKeyMaterial(userB.publicId);
     const dMat = await getOrCreatePrimaryDeviceKeyMaterial(userD.publicId);
@@ -1280,7 +1280,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
     );
     expect(pendingMediaRes.status).toBe(403);
 
-    // Nhóm 9 & 10 trên hội thoại A-B: gửi tin text & media E2EE, kiểm tra BOLA 404 & giới hạn 5 phút.
+    // Groups 9 & 10 on A-B conversation: send E2EE text & media messages, verify BOLA 404 & 5-minute window.
     const encMsg = await encryptDirectMessage({
       conversationPublicId: abConvId,
       senderPublicId: userA.publicId,
@@ -1313,8 +1313,8 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
     const textMsgId = ((await sendTextRes.json()) as { message: { public_id: string } }).message
       .public_id;
 
-    // B (thành viên hội thoại nhưng không phải người gửi) cố sửa/thu hồi tin nhắn của A -> 403;
-    // C (bị chặn) & D (ngoài cuộc) cố sửa/thu hồi/xóa 1 phía -> 404 đồng nhất.
+    // B (conversation member but not the sender) tries to edit/recall A's message -> 403;
+    // C (blocked) & D (outsider) try to edit/recall/delete-for-me -> uniform 404.
     expect(
       (
         await messageEditPatch(
@@ -1381,7 +1381,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
           )
         ).status,
       ).toBe(404);
-      // Nhóm 12 (M13 Interactions): C & D bị chặn 404 đồng nhất trên reaction, pin, pins, preferences.
+      // Group 12 (M13 Interactions): C & D receive uniform 404 on reaction, pin, pins, and preferences endpoints.
       expect(
         (
           await messageReactionPut(
@@ -1464,7 +1464,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
         .status,
     ).toBe(401);
 
-    // Tải ảnh E2EE lên hội thoại primary A-B:
+    // Upload an E2EE image to the primary A-B conversation:
     const mediaBlob = await encryptMediaBinary({
       plainBytes: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]),
       conversationPublicId: abConvId,
@@ -1543,7 +1543,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
     const mediaMsgId = ((await sendMediaRes.json()) as { message: { public_id: string } }).message
       .public_id;
 
-    // B tải được ảnh (200, no-store); C & D tải -> 404 đồng nhất.
+    // B can download the image (200, no-store); C & D downloads -> uniform 404.
     const bAttRes = await messageAttachmentGet(
       new Request(`${origin}/api/v1/messages/${mediaMsgId}/attachment`, {
         headers: createAuthHeaders(origin, 'tok-b'),
@@ -1565,7 +1565,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
       ).toBe(404);
     }
 
-    // Thu hồi tin ảnh trong <= 5 phút -> xóa attachment, tải lại trả 404.
+    // Recall image message within <= 5 minutes -> deletes attachment, subsequent downloads return 404.
     expect(
       (
         await messageRecallPost(
@@ -1588,7 +1588,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
       ).status,
     ).toBe(404);
 
-    // Sau > 5 phút: A không còn sửa hay thu hồi được tin text (403 quá hạn 5 phút).
+    // After > 5 minutes: A can no longer edit or recall the text message (403 edit/recall window expired).
     currentNow = new Date(currentNow.getTime() + 6 * 60 * 1000);
     expect(
       (
@@ -1866,7 +1866,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
       }),
     );
 
-    // 1. POST /api/v1/calls/ice-servers: Anon -> 401; thiếu CSRF -> 403; hợp lệ -> 200 no-store, không lộ khóa.
+    // 1. POST /api/v1/calls/ice-servers: Anon -> 401; missing CSRF -> 403; valid -> 200 no-store, no secret leakage.
     expect(
       (
         await iceServersPost(
@@ -1905,7 +1905,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
     expect(iceText).not.toContain('secretKey');
     expect(iceText).not.toContain('apiKey');
 
-    // 2. POST /api/v1/calls: pending conv -> 403 CHAT_PENDING_TEXT_ONLY; C & D trên conv A-B -> 404.
+    // 2. POST /api/v1/calls: pending conv -> 403 CHAT_PENDING_TEXT_ONLY; C & D on A-B conv -> 404.
     const pendingCallRes = await createCallPost(
       new Request(`${origin}/api/v1/calls`, {
         method: 'POST',
@@ -1935,7 +1935,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
       ).toBe(404);
     }
 
-    // 3. A gọi B trên hội thoại primary -> 201, B bấm accept -> connected.
+    // 3. A calls B in the primary conversation -> 201, B accepts -> connected.
     const callRes = await createCallPost(
       new Request(`${origin}/api/v1/calls`, {
         method: 'POST',
@@ -1959,7 +1959,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
       ).status,
     ).toBe(200);
 
-    // 4. BOLA trên /signal & /action: C & D nhận 404 đồng nhất; A gửi renegotiation offer 30KB SDP khi connected -> 200.
+    // 4. BOLA on /signal & /action: C & D get uniform 404; A sends 30KB SDP renegotiation offer while connected -> 200.
     for (const tok of ['tok-c', 'tok-d'] as const) {
       expect(
         (
@@ -2002,7 +2002,7 @@ describe('Security CI Matrix (M12): Ma trận BOLA 5 nhân vật (A/B/C/D/Anon) 
       ).status,
     ).toBe(200);
 
-    // 5. A chặn B ngay giữa cuộc gọi -> cắt cuộc gọi tức thì, đẩy call.ended trung tính cho cả 2, signal kế tiếp của B -> 404.
+    // 5. A blocks B mid-call -> immediately terminates call, emits neutral call.ended to both, B's next signal -> 404.
     const aEvents: LocalRealtimeEventMessage[] = [];
     const bEvents: LocalRealtimeEventMessage[] = [];
     const unsubA = realtime.subscribeLocal(userA.publicId, (e) => aEvents.push(e));

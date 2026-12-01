@@ -18,6 +18,9 @@ import {
   normalizeWaveformBars,
   pickSupportedVoiceRecorderMimeType,
 } from '@/lib/e2ee/media-cipher';
+import { useI18n } from '@/lib/i18n/locale-context';
+import { interpolateTemplate } from '@/lib/i18n/translate';
+import type { I18nMessages } from '@/lib/i18n/types';
 import { cn } from '@/lib/utils';
 
 export interface StagedChatImage {
@@ -43,6 +46,7 @@ function formatTimerMmSs(ms: number): string {
 function validateCandidateImages(
   incoming: readonly File[],
   existingCount: number,
+  messages: I18nMessages,
 ): {
   readonly accepted: File[];
   readonly notice: string | null;
@@ -75,11 +79,13 @@ function validateCandidateImages(
 
   let notice: string | null = null;
   if (rejectedType) {
-    notice = 'Chỉ hỗ trợ ảnh PNG, JPG hoặc WebP.';
+    notice = messages.messages.composer.imageTypeNotice;
   } else if (rejectedSize) {
-    notice = 'Mỗi ảnh có dung lượng tối đa 10 MB.';
+    notice = messages.messages.composer.imageSizeNotice;
   } else if (truncatedCount) {
-    notice = `Bạn có thể gửi tối đa ${MAX_CHAT_IMAGES_PER_BATCH} ảnh mỗi lần.`;
+    notice = interpolateTemplate(messages.messages.composer.imageBatchLimitNotice, {
+      max: MAX_CHAT_IMAGES_PER_BATCH,
+    });
   }
 
   return { accepted, notice };
@@ -94,9 +100,9 @@ interface ChatVoiceRecorderBarProps {
 }
 
 /**
- * Thanh ghi âm tin nhắn thoại an toàn tài nguyên trình duyệt:
- * luôn giải phóng toàn bộ micro track (`stream.getTracks().forEach(t => t.stop())`)
- * ở mọi nhánh thoát: Hủy, Gửi, chạm mốc 2:00, đổi cuộc trò chuyện hoặc unmount.
+ * Resource-safe voice message recorder bar:
+ * guarantees stopping all microphone tracks (`stream.getTracks().forEach(t => t.stop())`)
+ * across every exit path: cancel, send, reaching the 2:00 cap, switching conversations, or unmount.
  */
 function ChatVoiceRecorderBar({
   compact,
@@ -105,6 +111,11 @@ function ChatVoiceRecorderBar({
   onCancel,
   onError,
 }: ChatVoiceRecorderBarProps) {
+  const { messages, t } = useI18n();
+  const messagesRef = React.useRef(messages);
+  React.useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
   const [elapsedMs, setElapsedMs] = React.useState(0);
   const [liveLevels, setLiveLevels] = React.useState<readonly number[]>(() =>
     Array.from({ length: 16 }, () => 18),
@@ -140,7 +151,7 @@ function ChatVoiceRecorderBar({
         try {
           track.stop();
         } catch {
-          // Bỏ qua nếu track đã dừng.
+          // Ignore if the track is already stopped.
         }
       });
       streamRef.current = null;
@@ -164,7 +175,7 @@ function ChatVoiceRecorderBar({
         typeof navigator.mediaDevices.getUserMedia !== 'function' ||
         typeof MediaRecorder === 'undefined'
       ) {
-        onErrorRef.current('Trình duyệt hiện tại không hỗ trợ ghi âm tin nhắn thoại.');
+        onErrorRef.current(messagesRef.current.messages.voiceRecorder.unsupportedBrowser);
         onCancelRef.current();
         return;
       }
@@ -178,11 +189,11 @@ function ChatVoiceRecorderBar({
         }
         const errName = err instanceof Error ? err.name : '';
         if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
-          onErrorRef.current('Vui lòng cấp quyền micro trong trình duyệt để gửi tin nhắn thoại.');
+          onErrorRef.current(messagesRef.current.messages.voiceRecorder.micPermissionDenied);
         } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
-          onErrorRef.current('Không tìm thấy micro trên thiết bị này.');
+          onErrorRef.current(messagesRef.current.messages.voiceRecorder.micNotFound);
         } else {
-          onErrorRef.current('Không thể bật micro lúc này. Vui lòng thử lại.');
+          onErrorRef.current(messagesRef.current.messages.voiceRecorder.micStartError);
         }
         onCancelRef.current();
         return;
@@ -210,7 +221,7 @@ function ChatVoiceRecorderBar({
           analyserBuffer = new Uint8Array(analyser.frequencyBinCount);
         }
       } catch {
-        // Fallback giữ thanh sóng âm mặc định nếu AudioContext không khởi tạo được.
+        // Fall back to default waveform bars if AudioContext fails to initialize.
       }
 
       const preferredMime = pickSupportedVoiceRecorderMimeType();
@@ -255,13 +266,13 @@ function ChatVoiceRecorderBar({
         }
 
         if (elapsed < MIN_CHAT_VOICE_DURATION_MS || blob.size === 0) {
-          onErrorRef.current('Tin nhắn thoại quá ngắn. Vui lòng giữ lâu hơn một chút.');
+          onErrorRef.current(messagesRef.current.messages.voiceRecorder.tooShort);
           onCancelRef.current();
           return;
         }
 
         if (blob.size > MAX_CHAT_VOICE_INPUT_BYTES) {
-          onErrorRef.current('Tin nhắn thoại vượt quá giới hạn tối đa 5 MB.');
+          onErrorRef.current(messagesRef.current.messages.voiceRecorder.tooLarge);
           onCancelRef.current();
           return;
         }
@@ -319,7 +330,7 @@ function ChatVoiceRecorderBar({
         try {
           recorderRef.current.stop();
         } catch {
-          // Bỏ qua nếu đã dừng.
+          // Ignore if already stopped.
         }
       }
       recorderRef.current = null;
@@ -354,7 +365,7 @@ function ChatVoiceRecorderBar({
   return (
     <div
       role="region"
-      aria-label="Đang ghi âm tin nhắn thoại"
+      aria-label={t('messages.voiceRecorder.regionAria')}
       className={cn(
         'flex items-center gap-2 rounded-2xl border border-destructive/40 bg-destructive/5',
         compact ? 'px-1.5 py-1.5' : 'px-2 py-1.5',
@@ -365,8 +376,8 @@ function ChatVoiceRecorderBar({
         variant="ghost"
         size="icon"
         disabled={finalizing}
-        aria-label="Hủy ghi âm"
-        title="Hủy"
+        aria-label={t('messages.voiceRecorder.cancelAria')}
+        title={t('common.actions.cancel')}
         onClick={handleCancelClick}
         className={cn(
           'shrink-0 rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive',
@@ -413,7 +424,7 @@ function ChatVoiceRecorderBar({
         ) : (
           <Send className="size-4" aria-hidden="true" />
         )}
-        <span>Gửi</span>
+        <span>{t('common.actions.send')}</span>
       </Button>
     </div>
   );
@@ -440,10 +451,10 @@ export interface ChatComposerWithMediaProps {
 }
 
 /**
- * Thanh soạn tin nhắn dùng chung cho cả `/messages` và `FloatingMessagesWidget`.
- * Quản lý state gõ phím cục bộ ngay trong component để gõ nhanh không gây re-render danh sách hội thoại/tin nhắn.
- * Bắt buộc truyền `key={conversation.public_id}` khi render để mọi thao tác chuyển cuộc trò chuyện
- * tự động hủy khay ảnh nháp (kèm `URL.revokeObjectURL`) và tắt sạch micro đang ghi âm.
+ * Shared message composer for both `/messages` and `FloatingMessagesWidget`.
+ * Keeps typing state local so fast keystrokes do not re-render the conversation or message lists.
+ * Always render with `key={conversation.public_id}` so switching conversations automatically
+ * discards draft image attachments (via `URL.revokeObjectURL`) and stops any active microphone stream.
  */
 export function ChatComposerWithMedia({
   compact = false,
@@ -461,6 +472,7 @@ export function ChatComposerWithMedia({
   onSendVoice,
   onError,
 }: ChatComposerWithMediaProps) {
+  const { messages, t } = useI18n();
   const isEditing = editingOriginalText !== null;
   const fileInputId = React.useId();
   const messageInputId = React.useId();
@@ -484,7 +496,7 @@ export function ChatComposerWithMedia({
     stagedImagesRef.current = stagedImages;
   }, [stagedImages]);
 
-  // Dọn toàn bộ ObjectURL xem trước khi đổi hội thoại hoặc unmount.
+  // Revoke all preview ObjectURLs when switching conversations or unmounting.
   React.useEffect(() => {
     return () => {
       for (const img of stagedImagesRef.current) {
@@ -498,7 +510,11 @@ export function ChatComposerWithMedia({
     if (!canSendMedia || isEditing || sendingMedia) {
       return;
     }
-    const { accepted, notice } = validateCandidateImages(files, stagedImagesRef.current.length);
+    const { accepted, notice } = validateCandidateImages(
+      files,
+      stagedImagesRef.current.length,
+      messages,
+    );
     onError(notice);
     if (accepted.length > 0) {
       const created: StagedChatImage[] = accepted.map((file) => ({
@@ -535,7 +551,10 @@ export function ChatComposerWithMedia({
           await onSendImageFile(item.file);
           removeStagedImage(item.id);
         } catch (err) {
-          lastError = err instanceof Error ? err.message : 'Không thể gửi ảnh lúc này.';
+          lastError =
+            err instanceof Error && err.message
+              ? err.message
+              : t('messages.composer.sendImageFallbackError');
         }
       }
       if (lastError) {
@@ -592,7 +611,7 @@ export function ChatComposerWithMedia({
     }
   }
 
-  const pendingHint = 'Chỉ hỗ trợ tin nhắn chữ cho đến khi được chấp nhận';
+  const pendingHint = t('messages.composer.pendingMediaHint');
   const activeText = isEditing ? editDraftText : draftText;
   const canSubmit = isEditing
     ? !editSaving && activeText.trim().length > 0
@@ -611,7 +630,11 @@ export function ChatComposerWithMedia({
           try {
             await onSendVoice(recorded);
           } catch (err) {
-            onError(err instanceof Error ? err.message : 'Không thể gửi tin nhắn thoại lúc này.');
+            onError(
+              err instanceof Error && err.message
+                ? err.message
+                : t('messages.composer.sendVoiceFallbackError'),
+            );
           } finally {
             setSendingMedia(false);
           }
@@ -657,11 +680,15 @@ export function ChatComposerWithMedia({
                 )}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={img.previewUrl} alt="Ảnh đã chọn" className="size-full object-cover" />
+                <img
+                  src={img.previewUrl}
+                  alt={t('messages.composer.stagedImageAlt')}
+                  className="size-full object-cover"
+                />
                 {!sendingMedia ? (
                   <button
                     type="button"
-                    aria-label="Gỡ ảnh này"
+                    aria-label={t('messages.composer.removeStagedImageAria')}
                     onClick={() => removeStagedImage(img.id)}
                     className="absolute top-0.5 right-0.5 flex size-4 items-center justify-center rounded-full bg-black/70 text-white transition-colors hover:bg-black"
                   >
@@ -724,8 +751,12 @@ export function ChatComposerWithMedia({
                 disabled={
                   !canSendMedia || sendingMedia || stagedImages.length >= MAX_CHAT_IMAGES_PER_BATCH
                 }
-                title={canSendMedia ? 'Gửi ảnh' : pendingHint}
-                aria-label={canSendMedia ? 'Gửi ảnh' : 'Gửi ảnh (đang khóa trong tin nhắn chờ)'}
+                title={canSendMedia ? t('messages.composer.sendImageTitle') : pendingHint}
+                aria-label={
+                  canSendMedia
+                    ? t('messages.composer.sendImageAria')
+                    : t('messages.composer.sendImageLockedAria')
+                }
                 onClick={() => fileInputRef.current?.click()}
                 className={cn(
                   'shrink-0 rounded-full text-muted-foreground hover:text-foreground',
@@ -741,11 +772,11 @@ export function ChatComposerWithMedia({
                 variant="ghost"
                 size="icon"
                 disabled={!canSendMedia || sendingMedia}
-                title={canSendMedia ? 'Ghi âm tin nhắn thoại' : pendingHint}
+                title={canSendMedia ? t('messages.composer.recordVoiceTitle') : pendingHint}
                 aria-label={
                   canSendMedia
-                    ? 'Ghi âm tin nhắn thoại'
-                    : 'Ghi âm tin nhắn thoại (đang khóa trong tin nhắn chờ)'
+                    ? t('messages.composer.recordVoiceAria')
+                    : t('messages.composer.recordVoiceLockedAria')
                 }
                 onClick={() => {
                   onError(null);
@@ -769,18 +800,22 @@ export function ChatComposerWithMedia({
           name="chatMessage"
           rows={1}
           value={activeText}
-          aria-label={isEditing ? 'Chỉnh sửa nội dung tin nhắn' : 'Nhập tin nhắn'}
+          aria-label={
+            isEditing
+              ? t('messages.composer.inputEditAria')
+              : t('messages.composer.inputMessageAria')
+          }
           disabled={editSaving || sendingMedia || (!isEditing && !canSendMoreMessages)}
           placeholder={
             isEditing
-              ? 'Nhập nội dung mới...'
+              ? t('messages.composer.placeholderEdit')
               : canSendMoreMessages
                 ? stagedImages.length > 0
-                  ? 'Nhấn Gửi để gửi ảnh...'
-                  : 'Nhắn tin...'
+                  ? t('messages.composer.placeholderStagedImages')
+                  : t('messages.composer.placeholderMessage')
                 : compact
-                  ? 'Đã gửi tối đa 3 tin chờ'
-                  : 'Đã gửi tối đa 3 tin nhắn đang chờ chấp nhận'
+                  ? t('messages.composer.placeholderPendingLimitCompact')
+                  : t('messages.composer.placeholderPendingLimitFull')
           }
           onChange={(e) =>
             isEditing ? setEditDraftText(e.target.value) : setDraftText(e.target.value)
@@ -812,7 +847,9 @@ export function ChatComposerWithMedia({
           type="submit"
           size={compact ? 'icon' : 'sm'}
           disabled={!canSubmit}
-          aria-label={isEditing ? 'Lưu chỉnh sửa' : 'Gửi tin nhắn'}
+          aria-label={
+            isEditing ? t('messages.composer.saveEditAria') : t('messages.composer.sendMessageAria')
+          }
           className={cn('shrink-0 rounded-full', compact ? 'size-8 p-0' : 'h-9 px-3.5 text-xs')}
         >
           {editSaving || sendingMedia ? (
@@ -822,7 +859,9 @@ export function ChatComposerWithMedia({
           ) : (
             <Send className="size-4" aria-hidden="true" />
           )}
-          {!compact ? <span>{isEditing ? 'Lưu' : 'Gửi'}</span> : null}
+          {!compact ? (
+            <span>{isEditing ? t('common.actions.save') : t('common.actions.send')}</span>
+          ) : null}
         </Button>
       </form>
     </div>

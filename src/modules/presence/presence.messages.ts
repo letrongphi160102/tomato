@@ -1,6 +1,6 @@
 /**
- * Bộ từ điển thông báo Tiếng Việt tự nhiên cho phân hệ Trạng thái Hoạt động.
- * Tuyệt đối không chứa thuật ngữ kỹ thuật hay nhãn tiến độ.
+ * Natural Vietnamese user-facing message dictionary for the Active Status (Presence) module.
+ * Must never contain technical jargon or milestone labels.
  */
 export const PRESENCE_MESSAGES = Object.freeze({
   notFound: 'Không tìm thấy tài nguyên được yêu cầu.',

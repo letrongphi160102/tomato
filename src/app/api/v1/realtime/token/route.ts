@@ -120,7 +120,7 @@ export async function POST(request: Request) {
       return invalidBodyResponse;
     }
 
-    // Luôn lấy publicId từ Access Token đã xác minh; tuyệt đối không nhận channel/userId từ client.
+    // Always derive publicId from the verified Access Token; never accept channel or userId from the client.
     const tokenPayload = await getRealtimeProvider().createSubscribeToken(principal.user.publicId);
     return createAuthJsonResponse(tokenPayload, { status: 200 });
   } catch (error) {

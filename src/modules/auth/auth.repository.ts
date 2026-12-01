@@ -128,8 +128,8 @@ export interface IncrementFailedLoginResult {
 }
 
 /**
- * Tầng truy xuất dữ liệu PostgreSQL thuần túy cho phân hệ Auth & Session
- * (tách biệt hoàn toàn khỏi logic nghiệp vụ và tầng HTTP/Next.js).
+ * Pure PostgreSQL data-access layer for the Auth & Session module
+ * (strictly decoupled from business logic and HTTP/Next.js concerns).
  */
 export class AuthRepository {
   private readonly getDefaultDb: () => Database;
@@ -185,10 +185,11 @@ export class AuthRepository {
   }
 
   /**
-   * Khóa dòng `users` trong DB Transaction theo thứ tự khóa chuẩn (`users` -> `advisory(familyId)`
-   * -> `auth_identities`/`verification_tokens`/`sessions`) để triệt tiêu TOCTOU race condition và deadlock:
-   * - `update`: tuần tự hóa mọi thay đổi trạng thái tài khoản, cấp lại/xác minh OTP và `revokeAllUserSessions`.
-   * - `share`: cho phép nhiều thiết bị của cùng user đăng nhập/refresh song song nhưng đồng bộ chặt với `FOR UPDATE`.
+   * Acquires a row lock on `users` within a DB transaction following the canonical lock order
+   * (`users` -> `advisory(familyId)` -> `auth_identities`/`verification_tokens`/`sessions`)
+   * to eliminate TOCTOU race conditions and deadlocks:
+   * - `update`: serializes account state transitions, OTP issuance/verification, and `revokeAllUserSessions`.
+   * - `share`: allows concurrent logins/refreshes across a user's devices while synchronizing strictly with `FOR UPDATE`.
    */
   async lockUserById(
     userId: string,
@@ -200,9 +201,9 @@ export class AuthRepository {
   }
 
   /**
-   * Khóa transaction-scoped advisory lock trên `family_id` (64-bit SipHash) để tuần tự hóa tuyệt đối
-   * các thao tác xoay vòng RT, Reuse Detection và thu hồi phiên trên cùng chuỗi thiết bị,
-   * ngăn chặn phantom insert (RT3 sống sót dưới mức cô lập `READ COMMITTED`).
+   * Acquires a transaction-scoped advisory lock on `family_id` (64-bit SipHash) to strictly serialize
+   * Refresh Token rotation, Reuse Detection, and session revocation within the same device chain,
+   * preventing phantom inserts (e.g. RT3 surviving under `READ COMMITTED` isolation).
    */
   async acquireSessionFamilyLock(familyId: string, tx: DatabaseTransaction): Promise<void> {
     const lockKey = `tomato:session-family:${familyId}`;
@@ -294,10 +295,10 @@ export class AuthRepository {
   }
 
   /**
-   * Đăng ký đè nguyên tử tài khoản `pending_verification` đã quá hạn (>= 24h):
-   * khóa dòng `users` bằng `FOR UPDATE` trước khi kiểm tra lại trạng thái và mốc quá hạn
-   * để chống tuyệt đối lỗ hổng TOCTOU Account Takeover nếu chủ tài khoản vừa xác minh thành `active`
-   * hoặc một request khác vừa đăng ký đè trong lúc đang chạy Argon2id.
+   * Atomically overwrites an expired `pending_verification` account (>= 24h):
+   * locks the `users` row `FOR UPDATE` before re-checking status and expiration
+   * to prevent TOCTOU Account Takeover if the original owner verified into `active`
+   * or another request already overwrote the record while Argon2id was hashing.
    */
   async overwriteExpiredPendingUserWithOtp(
     params: OverwriteExpiredPendingUserParams,
@@ -359,8 +360,8 @@ export class AuthRepository {
   }
 
   /**
-   * Vô hiệu hóa toàn bộ mã token/OTP chưa dùng cùng `purpose` rồi chèn bản ghi mới trong cùng
-   * transaction để tại mọi thời điểm chỉ có duy nhất 1 token còn hiệu lực cho mục đích đó.
+   * Invalidates all unconsumed tokens/OTPs for the same `purpose` and inserts a new record
+   * within a single transaction so at most one active token exists per purpose at any time.
    */
   async reissueVerificationToken(
     params: ReissueVerificationTokenParams,
@@ -389,8 +390,8 @@ export class AuthRepository {
   }
 
   /**
-   * Vô hiệu hóa toàn bộ mã OTP xác minh email chưa dùng trước đó rồi mới tạo mã mới
-   * trong cùng transaction để tại mọi thời điểm chỉ có duy nhất 1 OTP còn hiệu lực.
+   * Invalidates all previously unconsumed email-verification OTPs before inserting a new one
+   * within the same transaction so at most one active OTP exists at any time.
    */
   async reissueEmailVerifyToken(
     params: ReissueEmailVerifyTokenParams,
@@ -409,8 +410,8 @@ export class AuthRepository {
   }
 
   /**
-   * Đọc nhanh mã OTP chưa tiêu thụ mới nhất theo `purpose` (không khóa) dùng cho pre-check
-   * trước khi chạy Argon2id tốn CPU; mọi kiểm tra chính thức vẫn chạy `FOR UPDATE` trong transaction.
+   * Performs an unlocked read of the latest unconsumed OTP by `purpose` as a lightweight pre-check
+   * before running CPU-intensive Argon2id; authoritative validation still runs `FOR UPDATE` inside a transaction.
    */
   async findLatestUnconsumedTokenByPurpose(
     userId: string,
@@ -434,8 +435,8 @@ export class AuthRepository {
   }
 
   /**
-   * Khóa dòng `FOR UPDATE` trên mã OTP chưa tiêu thụ mới nhất theo `purpose`
-   * để triệt tiêu race condition khi nhiều request thử sai OTP đồng thời cố vượt ngưỡng 5 lần thử.
+   * Locks the latest unconsumed OTP row `FOR UPDATE` by `purpose`
+   * to prevent concurrent failed OTP attempts from racing past the 5-attempt threshold.
    */
   async lockLatestUnconsumedTokenByPurpose(
     userId: string,
@@ -460,8 +461,8 @@ export class AuthRepository {
   }
 
   /**
-   * Khóa dòng `FOR UPDATE` trên mã OTP `email_verify` đang hoạt động mới nhất để triệt tiêu
-   * race condition khi nhiều request thử sai OTP đồng thời cố vượt ngưỡng 5 lần thử.
+   * Locks the latest active `email_verify` OTP row `FOR UPDATE` to prevent
+   * concurrent failed OTP attempts from racing past the 5-attempt threshold.
    */
   async lockLatestUnconsumedEmailVerifyToken(
     userId: string,
@@ -487,8 +488,8 @@ export class AuthRepository {
   }
 
   /**
-   * Tra cứu nhanh token/ticket thuộc đúng `(user_id, purpose, token_hash)` (không khóa)
-   * dùng cho pre-check trước khi tiêu tốn CPU chạy Argon2id ở Bước 2 đổi mật khẩu.
+   * Performs an unlocked lookup of a token/ticket matching `(user_id, purpose, token_hash)`
+   * as a lightweight pre-check before spending CPU on Argon2id in Step 2 of password change.
    */
   async findVerificationTokenByHashForUser(
     userId: string,
@@ -512,8 +513,8 @@ export class AuthRepository {
   }
 
   /**
-   * Khóa dòng `verification_tokens FOR UPDATE` theo đúng `(user_id, purpose, token_hash)`
-   * SAU khi đã khóa `users FOR UPDATE` nhằm chống replay song song ticket đổi mật khẩu.
+   * Locks the `verification_tokens` row `FOR UPDATE` by `(user_id, purpose, token_hash)`
+   * AFTER locking `users FOR UPDATE` to prevent concurrent replay of a password-change ticket.
    */
   async lockVerificationTokenByHashForUser(
     userId: string,
@@ -538,8 +539,8 @@ export class AuthRepository {
   }
 
   /**
-   * Khóa dòng `verification_tokens` bằng `FOR UPDATE` SAU khi đã khóa `users FOR UPDATE`
-   * để tuân thủ thứ tự khóa chuẩn, chống deadlock và ngăn replay đồng thời 1 token đặt lại mật khẩu.
+   * Locks the `verification_tokens` row `FOR UPDATE` AFTER locking `users FOR UPDATE`
+   * to preserve canonical lock ordering, prevent deadlocks, and block concurrent replay of a password-reset token.
    */
   async lockVerificationTokenById(
     tokenId: string,
@@ -574,8 +575,8 @@ export class AuthRepository {
   }
 
   /**
-   * Mở khóa tài khoản từ trạng thái `locked` về `active` khi người dùng đặt lại mật khẩu thành công.
-   * Chỉ khớp đúng điều kiện `status = 'locked'` để tuyệt đối không tự mở tài khoản `suspended`/`deleted`.
+   * Unlocks an account from `locked` back to `active` upon a successful password reset.
+   * Matches `status = 'locked'` strictly so `suspended` or `deleted` accounts are never inadvertently unlocked.
    */
   async unlockLockedUser(userId: string, now: Date, tx: DatabaseTransaction): Promise<boolean> {
     const rows = await tx
@@ -699,10 +700,10 @@ export class AuthRepository {
   }
 
   /**
-   * Tăng nguyên tử `auth_identities.failed_login_attempts` trong DB Transaction đã khóa `users FOR UPDATE`
-   * để chống race condition khi nhiều request sai mật khẩu chạy song song từ nhiều IP (Mục 4.2):
-   * - Chỉ chuyển trạng thái `active -> locked` đúng 1 lần duy nhất khi chạm ngưỡng (`>= lockThreshold`).
-   * - Tuyệt đối không ghi đè các trạng thái `pending_verification`, `suspended`, `deleted` sang `locked`.
+   * Atomically increments `auth_identities.failed_login_attempts` inside a DB transaction holding `users FOR UPDATE`
+   * to prevent race conditions across concurrent failed login attempts from multiple IPs (Section 4.2):
+   * - Transitions `active -> locked` exactly once upon reaching `>= lockThreshold`.
+   * - Never overwrites `pending_verification`, `suspended`, or `deleted` states to `locked`.
    */
   async incrementFailedLoginAttemptsAndMaybeLock(
     params: IncrementFailedLoginParams,
@@ -816,7 +817,7 @@ export class AuthRepository {
   }
 
   /**
-   * Tra cứu phiên kèm điều kiện chủ sở hữu `user_id` ngay tại tầng SQL (phòng thủ chiều sâu chống IDOR).
+   * Queries a session scoped to its owner `user_id` directly in SQL (defense-in-depth against IDOR).
    */
   async findSessionByPublicIdForUser(
     sessionPublicId: string,
@@ -844,11 +845,11 @@ export class AuthRepository {
   }
 
   /**
-   * Khóa đồng bộ đa lớp trong DB Transaction theo thứ tự khóa chuẩn (`users FOR SHARE` ->
-   * `pg_advisory_xact_lock(familyId)` -> `sessions FOR UPDATE`) để triệt tiêu:
-   * 1. Race condition khi 2 yêu cầu `/refresh` dùng cùng 1 Refresh Token chạy song song.
-   * 2. Phantom insert (RT3 sống sót) khi `RT1` Reuse Detection chạy song song với xoay vòng `RT2 -> RT3`.
-   * 3. Race condition giữa `/refresh` đang chèn RT mới và `revokeAllUserSessions` (`users FOR UPDATE`).
+   * Acquires multi-layered synchronization locks inside a DB transaction following canonical lock order
+   * (`users FOR SHARE` -> `pg_advisory_xact_lock(familyId)` -> `sessions FOR UPDATE`) to eliminate:
+   * 1. Race conditions when two `/refresh` requests submit the same Refresh Token concurrently.
+   * 2. Phantom inserts (RT3 surviving) when `RT1` Reuse Detection runs concurrently with `RT2 -> RT3` rotation.
+   * 3. Race conditions between `/refresh` inserting a new RT and `revokeAllUserSessions` (`users FOR UPDATE`).
    */
   async lockSessionByRefreshTokenHash(
     refreshTokenHash: string,
@@ -881,9 +882,9 @@ export class AuthRepository {
   }
 
   /**
-   * Xoay vòng Refresh Token theo mô hình Append-Only Rotated Rows (Phương án 1A):
-   * đánh dấu bản ghi cũ đã được xoay vòng (`token_rotated`) và giữ lại bản băm RT1 trong bảng
-   * nhằm phát hiện tấn công tái sử dụng (Reuse Detection), đồng thời chèn bản ghi RT2 cùng `family_id`.
+   * Rotates a Refresh Token using the Append-Only Rotated Rows model (Option 1A):
+   * marks the previous row as rotated (`token_rotated`) while retaining the RT1 hash in the table
+   * for Reuse Detection, and inserts the new RT2 row under the same `family_id`.
    */
   async rotateSessionInFamily(
     params: RotateSessionInFamilyParams,
@@ -912,8 +913,8 @@ export class AuthRepository {
   }
 
   /**
-   * Thu hồi nguyên tử TOÀN BỘ phiên chưa bị thu hồi thuộc cùng `family_id` và đúng `user_id` (Reuse Detection).
-   * Chỉ cập nhật dòng `revoked_at IS NULL` để bảo toàn dấu vết `token_rotated` của các bước trước.
+   * Atomically revokes ALL unrevoked sessions matching `(family_id, user_id)` (Reuse Detection).
+   * Updates only `revoked_at IS NULL` rows to preserve the `token_rotated` audit trail of earlier rotations.
    */
   async revokeSessionFamily(
     familyId: string,
@@ -982,8 +983,8 @@ export class AuthRepository {
   }
 
   /**
-   * Cập nhật thời điểm hoạt động gần nhất (`last_used_at`) cho phiên đang hoạt động
-   * (được gọi có tiết lưu 5 phút/lần từ `authenticateAccessToken` để hiển thị trạng thái Online chính xác).
+   * Updates `last_used_at` for an active session
+   * (throttled to once every 5 minutes in `authenticateAccessToken` for accurate Online presence tracking).
    */
   async touchSessionLastUsedAt(
     sessionId: string,
@@ -1000,11 +1001,11 @@ export class AuthRepository {
   }
 
   /**
-   * Lấy danh sách thiết bị đang hoạt động và lịch sử đăng nhập gần nhất của user, gom nhóm chặt theo `family_id`:
-   * - Mỗi chuỗi xoay vòng Refresh Token (`family_id`) chỉ trả đúng 1 bản ghi đại diện mới nhất
-   *   (loại hoàn toàn bản ghi trung gian `revoke_reason = 'token_rotated'`).
-   * - Lọc `revoke_reason IS DISTINCT FROM 'password_changed_rotated'` ở truy vấn ngoài để không tạo
-   *   dòng lịch sử giả khi cùng thiết bị vừa xoay vòng sang `family_id` mới lúc đổi mật khẩu.
+   * Fetches the user's active devices and recent login history, strictly grouped by `family_id`:
+   * - Returns only the single latest representative row per Refresh Token rotation chain (`family_id`),
+   *   excluding intermediate `revoke_reason = 'token_rotated'` rows.
+   * - Filters `revoke_reason IS DISTINCT FROM 'password_changed_rotated'` in the outer query to avoid
+   *   spurious history entries when the current device rotates into a new `family_id` on password change.
    */
   async listLatestSessionsPerFamilyByUserId(
     userId: string,
@@ -1097,8 +1098,8 @@ export class AuthRepository {
     params: RevokeAllUserSessionsParams,
     tx: DatabaseTransaction,
   ): Promise<number> {
-    // Bắt buộc nhận `tx: DatabaseTransaction` để lệnh khóa `users FOR UPDATE` thực sự giữ khóa
-    // cho đến hết thao tác cập nhật, đồng bộ tuyệt đối với các giao dịch `/refresh` (`users FOR SHARE`).
+    // Requires `tx: DatabaseTransaction` so the `users FOR UPDATE` lock is held until the update
+    // commits, strictly synchronizing with concurrent `/refresh` transactions (`users FOR SHARE`).
     await tx
       .select({ id: users.id })
       .from(users)

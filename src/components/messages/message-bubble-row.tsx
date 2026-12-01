@@ -32,7 +32,6 @@ import {
   canReplyToMessage,
   formatCallEventLabel,
   getMessageBubbleRadiusClasses,
-  RECALLED_MESSAGE_PLACEHOLDER,
 } from '@/components/messages/message-actions';
 import {
   formatExactMessageTooltipTimeVi,
@@ -50,6 +49,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useI18n } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 import type { ChatPeerUserDto, ConversationSummaryDto } from '@/modules/chat';
 
@@ -102,6 +102,7 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
   onRetryFailed,
   onOpenLightbox,
 }: MessageBubbleRowProps) {
+  const { locale, messages, t } = useI18n();
   const {
     item,
     clusterPosition,
@@ -150,10 +151,12 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
     allowForward || allowCopy || allowPin || allowEdit || allowRecall || allowDeleteForMe;
   const hasAnyQuickAction = allowReact || allowReply || hasAnyMenuAction;
 
-  const exactTooltipTime = formatExactMessageTooltipTimeVi(item.dto.createdAt);
-  const menuHeaderTime = formatMessageMenuTimestampVi(item.dto.createdAt);
+  const exactTooltipTime = formatExactMessageTooltipTimeVi(item.dto.createdAt, locale, messages);
+  const menuHeaderTime = formatMessageMenuTimestampVi(item.dto.createdAt, messages);
   const tooltipLabel =
-    exactTooltipTime && isEdited ? `${exactTooltipTime} • Đã chỉnh sửa` : exactTooltipTime;
+    exactTooltipTime && isEdited
+      ? t('messages.bubble.editedSuffix', { time: exactTooltipTime })
+      : exactTooltipTime;
 
   const hasReplyQuote = !isRecalled && Boolean(item.replyTo || item.dto.replyToMeta);
   const replyTargetPublicId =
@@ -171,21 +174,23 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
       replyTargetSenderPublicId.length > 0 &&
       replyTargetSenderPublicId.toLowerCase() === item.dto.senderPublicId.toLowerCase();
     if (isMine) {
-      return repliedToSelf ? 'Bạn đã trả lời chính mình' : `Bạn đã trả lời ${peer.fullName}`;
+      return repliedToSelf
+        ? t('messages.bubble.repliedToSelfMine')
+        : t('messages.bubble.repliedToPeerMine', { name: peer.fullName });
     }
     return repliedToSelf
-      ? `${peer.fullName} đã trả lời chính mình`
-      : `${peer.fullName} đã trả lời bạn`;
-  }, [hasReplyQuote, isMine, item.dto.senderPublicId, peer.fullName, replyTargetSenderPublicId]);
+      ? t('messages.bubble.repliedToSelfPeer', { name: peer.fullName })
+      : t('messages.bubble.repliedToYouPeer', { name: peer.fullName });
+  }, [hasReplyQuote, isMine, item.dto.senderPublicId, peer.fullName, replyTargetSenderPublicId, t]);
 
   const replyExcerptDisplay = isReplyTargetRecalled
-    ? RECALLED_MESSAGE_PLACEHOLDER
+    ? t('messages.previews.recalled')
     : item.replyTo?.textExcerpt?.trim() ||
       (item.dto.replyToMeta?.messageType === 'image'
-        ? 'Hình ảnh'
+        ? t('messages.previews.imageShort')
         : item.dto.replyToMeta?.messageType === 'voice'
-          ? 'Tin nhắn thoại'
-          : 'Tin nhắn');
+          ? t('messages.previews.voice')
+          : t('messages.previews.genericMessage'));
 
   const canClickReplyJump = Boolean(
     onJumpToMessage &&
@@ -194,7 +199,7 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
     !isReplyTargetDeletedForViewer,
   );
 
-  // Gom danh sách emoji duy nhất để hiển thị viên thuốc gọn gàng bên dưới bong bóng.
+  // Deduplicate reaction emojis to render a compact pill beneath the bubble.
   const uniqueReactionEmojis = React.useMemo(() => {
     const seen = new Set<string>();
     const list: string[] = [];
@@ -214,11 +219,11 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
     const normMe = currentUserPublicId.toLowerCase();
     return reactions
       .map((r) => {
-        const who = r.userPublicId.toLowerCase() === normMe ? 'Bạn' : peer.fullName;
+        const who = r.userPublicId.toLowerCase() === normMe ? t('common.you') : peer.fullName;
         return `${r.emoji} ${who}`;
       })
       .join(' · ');
-  }, [currentUserPublicId, peer.fullName, reactions]);
+  }, [currentUserPublicId, peer.fullName, reactions, t]);
 
   if (item.dto.messageType === 'call_event' && !isRecalled) {
     const callMeta = item.dto.callEventMeta;
@@ -227,7 +232,7 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
       callMeta?.status === 'declined' ||
       callMeta?.status === 'busy';
     const isVideoCall = callMeta?.callType === 'video';
-    const callLabel = formatCallEventLabel(callMeta);
+    const callLabel = formatCallEventLabel(callMeta, messages);
 
     return (
       <React.Fragment>
@@ -297,7 +302,7 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    aria-label="Tùy chọn sự kiện cuộc gọi"
+                    aria-label={t('messages.bubble.callEventMenuAria')}
                     onClick={(event) => event.stopPropagation()}
                     className={cn(
                       'inline-flex items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -316,7 +321,7 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
                     className="text-destructive focus:bg-destructive/10 focus:text-destructive"
                   >
                     <Trash2 className="size-3.5" aria-hidden="true" />
-                    <span>Xóa ở phía bạn</span>
+                    <span>{t('messages.bubble.menuDeleteForMe')}</span>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -358,7 +363,7 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
           reactions.length > 0 ? 'mb-1.5' : null,
         )}
       >
-        {/* Nhãn chuyển tiếp nhẹ nhàng phía trên bong bóng */}
+        {/* Subtle forwarded label above the message bubble */}
         {isForwarded ? (
           <div
             className={cn(
@@ -367,11 +372,11 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
             )}
           >
             <Forward className="size-2.5" aria-hidden="true" />
-            <span>Đã chuyển tiếp</span>
+            <span>{t('messages.bubble.forwarded')}</span>
           </div>
         ) : null}
 
-        {/* Thẻ trích dẫn tin nhắn gốc khi Trả lời */}
+        {/* Quoted original message card for replies */}
         {hasReplyQuote ? (
           <div
             className={cn(
@@ -454,9 +459,10 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
                   )}
                 >
                   {isRecalled ? (
-                    RECALLED_MESSAGE_PLACEHOLDER
-                  ) : !item.decryptionFailed &&
-                    (item.dto.messageType === 'image' || item.dto.messageType === 'voice') ? (
+                    t('messages.previews.recalled')
+                  ) : item.decryptionFailed ? (
+                    t('messages.previews.unavailable')
+                  ) : item.dto.messageType === 'image' || item.dto.messageType === 'voice' ? (
                     <MessageMediaContent
                       item={item}
                       isMine={isMine}
@@ -473,7 +479,7 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
               ) : null}
             </Tooltip>
 
-            {/* Viên thuốc cảm xúc đặt ngay dưới bong bóng */}
+            {/* Reaction pill positioned directly below the bubble */}
             {reactions.length > 0 ? (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -481,8 +487,12 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
                     type="button"
                     aria-label={
                       myReaction
-                        ? `Cảm xúc tin nhắn (${reactionTooltipText}). Nhấn để gỡ cảm xúc của bạn.`
-                        : `Cảm xúc tin nhắn (${reactionTooltipText})`
+                        ? t('messages.bubble.reactionPillAriaMine', {
+                            summary: reactionTooltipText,
+                          })
+                        : t('messages.bubble.reactionPillAriaOther', {
+                            summary: reactionTooltipText,
+                          })
                     }
                     onClick={(event) => {
                       event.stopPropagation();
@@ -521,7 +531,7 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
             ) : null}
           </div>
 
-          {/* Cụm 3 nút tương tác phong cách Instagram (Cảm xúc · Trả lời · ⋮) */}
+          {/* Instagram-style 3-button action cluster (React, Reply, More) */}
           {hasAnyQuickAction ? (
             <div
               className={cn(
@@ -534,8 +544,8 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
               {allowReact ? (
                 <button
                   type="button"
-                  aria-label="Thả cảm xúc"
-                  title="Thả cảm xúc"
+                  aria-label={t('messages.bubble.reactButtonAria')}
+                  title={t('messages.bubble.reactButtonAria')}
                   onClick={(event) => {
                     event.stopPropagation();
                     setReactionAnchorEl(event.currentTarget);
@@ -554,8 +564,8 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
               {allowReply ? (
                 <button
                   type="button"
-                  aria-label="Trả lời tin nhắn"
-                  title="Trả lời"
+                  aria-label={t('messages.bubble.replyButtonAria')}
+                  title={t('messages.bubble.replyButtonTitle')}
                   onClick={(event) => {
                     event.stopPropagation();
                     onReply?.(item);
@@ -582,8 +592,8 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
-                      aria-label="Tùy chọn tin nhắn"
-                      title="Thêm"
+                      aria-label={t('messages.bubble.moreButtonAria')}
+                      title={t('messages.bubble.moreButtonTitle')}
                       onClick={(event) => event.stopPropagation()}
                       className={cn(
                         'inline-flex items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -609,14 +619,14 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
                     {allowForward ? (
                       <DropdownMenuItem onSelect={() => onForward?.(item)}>
                         <Forward className="size-3.5" aria-hidden="true" />
-                        <span>Chuyển tiếp</span>
+                        <span>{t('messages.bubble.menuForward')}</span>
                       </DropdownMenuItem>
                     ) : null}
 
                     {allowCopy ? (
                       <DropdownMenuItem onSelect={() => onCopy?.(item)}>
                         <Copy className="size-3.5" aria-hidden="true" />
-                        <span>Sao chép</span>
+                        <span>{t('messages.bubble.menuCopy')}</span>
                       </DropdownMenuItem>
                     ) : null}
 
@@ -625,12 +635,12 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
                         {isPinned ? (
                           <>
                             <PinOff className="size-3.5" aria-hidden="true" />
-                            <span>Bỏ ghim</span>
+                            <span>{t('messages.bubble.menuUnpin')}</span>
                           </>
                         ) : (
                           <>
                             <Pin className="size-3.5" aria-hidden="true" />
-                            <span>Ghim</span>
+                            <span>{t('messages.bubble.menuPin')}</span>
                           </>
                         )}
                       </DropdownMenuItem>
@@ -639,14 +649,14 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
                     {allowEdit ? (
                       <DropdownMenuItem onSelect={() => onStartEdit(item)}>
                         <Pencil className="size-3.5" aria-hidden="true" />
-                        <span>Chỉnh sửa</span>
+                        <span>{t('messages.bubble.menuEdit')}</span>
                       </DropdownMenuItem>
                     ) : null}
 
                     {allowRecall ? (
                       <DropdownMenuItem onSelect={() => onRequestRecall(item)}>
                         <Undo2 className="size-3.5" aria-hidden="true" />
-                        <span>Thu hồi</span>
+                        <span>{t('messages.bubble.menuRecall')}</span>
                       </DropdownMenuItem>
                     ) : null}
 
@@ -660,7 +670,7 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
                           className="text-destructive focus:bg-destructive/10 focus:text-destructive"
                         >
                           <Trash2 className="size-3.5" aria-hidden="true" />
-                          <span>Xóa ở phía bạn</span>
+                          <span>{t('messages.bubble.menuDeleteForMe')}</span>
                         </DropdownMenuItem>
                       </>
                     ) : null}
@@ -671,7 +681,7 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
           ) : null}
         </div>
 
-        {/* Trạng thái đã ghim / đã chỉnh sửa */}
+        {/* Pinned / edited status indicators */}
         {isPinned || isEdited ? (
           <div
             className={cn(
@@ -682,15 +692,17 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
             {isPinned ? (
               <span className="inline-flex items-center gap-0.5 font-medium text-primary/90">
                 <Pin className="size-2.5" aria-hidden="true" />
-                <span>Đã ghim</span>
+                <span>{t('messages.bubble.pinned')}</span>
               </span>
             ) : null}
-            {isEdited ? <span>Đã chỉnh sửa</span> : null}
+            {isEdited ? <span>{t('messages.bubble.edited')}</span> : null}
           </div>
         ) : null}
 
         {item.sending ? (
-          <span className="mt-0.5 px-1 text-[10px] text-muted-foreground">Đang gửi...</span>
+          <span className="mt-0.5 px-1 text-[10px] text-muted-foreground">
+            {t('messages.bubble.sending')}
+          </span>
         ) : null}
 
         {item.sendError ? (
@@ -700,7 +712,7 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
               isCompact ? 'text-[10px]' : 'text-[11px]',
             )}
           >
-            <span>Không gửi được</span>
+            <span>{t('messages.bubble.sendFailed')}</span>
             {item.dto.messageType === 'text' ? (
               <button
                 type="button"
@@ -708,7 +720,7 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
                 className="inline-flex items-center gap-1 font-semibold underline hover:opacity-80"
               >
                 <RotateCcw className={cn(isCompact ? 'size-2.5' : 'size-3')} aria-hidden="true" />
-                <span>Thử lại</span>
+                <span>{t('common.actions.retry')}</span>
               </button>
             ) : null}
           </div>
@@ -716,7 +728,7 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
 
         {isLastReadByPeer ? (
           <div
-            aria-label="Đã xem"
+            aria-label={t('messages.bubble.seen')}
             className={cn(
               'mt-1 flex items-center gap-1 px-1 font-medium text-muted-foreground',
               isCompact ? 'text-[10px]' : 'text-[11px]',
@@ -728,17 +740,17 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
               size="xs"
               className="size-3.5"
             />
-            <span>Đã xem</span>
+            <span>{t('messages.bubble.seen')}</span>
           </div>
         ) : isLatestOwnSentUnread ? (
           <span
-            aria-label="Đã gửi"
+            aria-label={t('messages.bubble.sent')}
             className={cn(
               'mt-1 px-1 text-muted-foreground',
               isCompact ? 'text-[10px]' : 'text-[11px]',
             )}
           >
-            Đã gửi
+            {t('messages.bubble.sent')}
           </span>
         ) : null}
 

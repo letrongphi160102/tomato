@@ -49,8 +49,8 @@ async function requestRealtimeToken(): Promise<RealtimeSubscribeTokenDto | null>
 const activeConnections = new Set<() => void>();
 
 /**
- * Thời gian ân hạn giữ kết nối Realtime sống khi chuyển trang nội bộ (`/` <-> `/messages`)
- * để không làm rớt sự kiện Ably/SSE phát sinh trong khoảnh khắc chuyển route.
+ * Grace period to keep the Realtime connection alive across internal route transitions (`/` <-> `/messages`)
+ * so in-flight Ably/SSE events are not dropped during navigation.
  */
 export const REALTIME_MULTIPLEX_GRACE_MS = 1500;
 
@@ -80,8 +80,8 @@ function destroySharedMultiplexerImmediate(mux: SharedRealtimeMultiplexer | null
 }
 
 /**
- * Đóng ngay lập tức toàn bộ kết nối Realtime đang mở (Ably WSS / SSE) khi người dùng đăng xuất
- * hoặc chuyển đổi tài khoản (bỏ qua hoàn toàn grace timeout 1500ms).
+ * Immediately close all active Realtime connections (Ably WSS / SSE) on sign-out
+ * or account switch, bypassing the 1500ms grace timeout.
  */
 export function disconnectAllRealtimeConnections(): void {
   destroySharedMultiplexerImmediate(activeSharedMultiplexer);
@@ -91,7 +91,7 @@ export function disconnectAllRealtimeConnections(): void {
     try {
       disconnect();
     } catch {
-      // Bỏ qua lỗi khi đóng kết nối trong quá trình đăng xuất.
+      // Ignore connection teardown errors during sign-out.
     }
   }
   activeConnections.clear();
@@ -100,7 +100,7 @@ export function disconnectAllRealtimeConnections(): void {
 export interface ConnectRealtimeOptions {
   readonly userPublicId?: string;
   readonly onEvent: (event: RealtimeClientEvent) => void;
-  /** Tuỳ chọn nạp hàm lấy token cho kiểm thử đơn vị (Unit Test). */
+  /** Optional token fetcher override for unit tests. */
   readonly requestTokenFn?: () => Promise<RealtimeSubscribeTokenDto | null>;
 }
 
@@ -124,7 +124,7 @@ function openPhysicalRealtimeConnection(
       try {
         channelUnsubscribe();
       } catch {
-        // Không ném lỗi khi hủy đăng ký kênh.
+        // Suppress errors when unsubscribing from the channel.
       }
       channelUnsubscribe = null;
     }
@@ -133,7 +133,7 @@ function openPhysicalRealtimeConnection(
       try {
         ablyClient.close();
       } catch {
-        // Không ném lỗi khi đóng Ably client.
+        // Suppress errors when closing the Ably client.
       }
       ablyClient = null;
     }
@@ -142,7 +142,7 @@ function openPhysicalRealtimeConnection(
       try {
         eventSource.close();
       } catch {
-        // Không ném lỗi khi đóng EventSource.
+        // Suppress errors when closing EventSource.
       }
       eventSource = null;
     }
@@ -178,7 +178,7 @@ function openPhysicalRealtimeConnection(
               dispatchEvent({ event: eventName, data: parsed });
             }
           } catch {
-            // Bỏ qua frame không hợp lệ.
+            // Ignore malformed frames.
           }
         });
       }
@@ -240,8 +240,8 @@ function openPhysicalRealtimeConnection(
         }
       };
 
-      // Bắt rõ rejection từ Promise của `channel.subscribe` (ví dụ `Connection closed` khi
-      // người dùng chuyển trang hoặc đăng xuất trong lúc kênh đang gắn) để không gây Unhandled Rejection.
+      // Explicitly catch `channel.subscribe` promise rejections (e.g., `Connection closed` when
+      // navigating away or signing out while the channel is attaching) to prevent unhandled rejections.
       void Promise.resolve(channel.subscribe(handleInbound)).catch(() => undefined);
       channelUnsubscribe = () => {
         channel.unsubscribe(handleInbound);
@@ -253,20 +253,20 @@ function openPhysicalRealtimeConnection(
 }
 
 /**
- * Thiết lập kết nối Realtime chỉ-nghe (subscribe-only) tới kênh cá nhân `user:{publicId}`:
- * - Hỗ trợ Multiplexer theo `userPublicId`: giữ kết nối sống xuyên suốt khi chuyển trang nội bộ (`/` <-> `/messages`).
- * - Đóng kết nối vật lý ngay lập tức và xóa sạch `subscribers` khi đổi `userPublicId` hoặc đăng xuất.
+ * Establish a subscribe-only Realtime connection to the personal channel `user:{publicId}`:
+ * - Multiplexes per `userPublicId` to keep the underlying connection alive across internal route transitions (`/` <-> `/messages`).
+ * - Immediately closes the underlying transport and clears `subscribers` on `userPublicId` change or sign-out.
  */
 export function connectUserRealtime(options: ConnectRealtimeOptions): RealtimeClientConnection {
   const normalizedUserId = (options.userPublicId ?? '').trim().toLowerCase();
 
-  // Nếu không truyền `userPublicId`, tạo kết nối độc lập không dùng chung.
+  // Without `userPublicId`, create an isolated non-multiplexed connection.
   if (!normalizedUserId) {
     const closePhysical = openPhysicalRealtimeConnection(options.onEvent, options.requestTokenFn);
     return { disconnect: closePhysical };
   }
 
-  // Nếu đang có kết nối dùng chung của một tài khoản KHÁC -> đóng ngay lập tức (không chờ 1500ms).
+  // If a shared connection belongs to a DIFFERENT account, close it immediately (bypass the 1500ms grace period).
   if (
     activeSharedMultiplexer &&
     (activeSharedMultiplexer.userPublicId !== normalizedUserId || activeSharedMultiplexer.disposed)
@@ -282,7 +282,7 @@ export function connectUserRealtime(options: ConnectRealtimeOptions): RealtimeCl
         try {
           sub(event);
         } catch {
-          // Cô lập lỗi của từng listener để không làm gián đoạn các listener khác.
+          // Isolate errors per listener so one failing callback cannot disrupt others.
         }
       }
     };

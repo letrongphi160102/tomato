@@ -342,7 +342,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     });
     const jarA = await loginAs(`${tag}-a@tomato.test`, password);
 
-    // 1. Tự follow chính mình -> 400.
+    // 1. Self-follow -> 400.
     const selfRes = await followPost(
       makeMutate('POST', `/api/v1/social/follow/${a.publicId}`, {
         jar: jarA,
@@ -353,7 +353,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     );
     expect(selfRes.status).toBe(400);
 
-    // 2. A follow B -> following, bộ đếm tăng 1/1.
+    // 2. A follows B -> following, counters increment to 1/1.
     const follow1 = await followPost(
       makeMutate('POST', `/api/v1/social/follow/${b.publicId}`, {
         jar: jarA,
@@ -372,7 +372,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     expect(f1Json.followersCount).toBe(1);
     expect(f1Json.followingCount).toBe(1);
 
-    // 3. Follow lại lần nữa (idempotent) -> không tăng gấp đôi.
+    // 3. Re-following (idempotent) -> does not double-increment counters.
     const follow2 = await followPost(
       makeMutate('POST', `/api/v1/social/follow/${b.publicId}`, {
         jar: jarA,
@@ -386,7 +386,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     expect(f2Json.followersCount).toBe(1);
     expect(f2Json.followingCount).toBe(1);
 
-    // 4. Unfollow B -> none, bộ đếm về 0/0; unfollow lại idempotent không bị âm.
+    // 4. Unfollow B -> none, counters reset to 0/0; repeated unfollow is idempotent and never goes negative.
     const unfollow1 = await unfollowDelete(
       makeMutate('DELETE', `/api/v1/social/follow/${b.publicId}`, {
         jar: jarA,
@@ -415,7 +415,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     );
     expect(unfollow2.status).toBe(200);
 
-    // 5. Đã dùng 5/30 lượt Follow/Unfollow trong giờ -> thêm 25 lượt thành công, lượt thứ 31 bị 429 + Retry-After.
+    // 5. Already used 5/30 Follow/Unfollow requests this hour -> 25 more succeed, 31st returns 429 + Retry-After.
     for (let i = 0; i < 25; i += 1) {
       const res = await followPost(
         makeMutate('POST', `/api/v1/social/follow/${b.publicId}`, {
@@ -466,7 +466,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     const jarB = await loginAs(`${tag}-b@tomato.test`, password);
     const jarD = await loginAs(`${tag}-d@tomato.test`, password);
 
-    // 1. A bật Tài khoản riêng tư.
+    // 1. A enables private account mode.
     const setPrivRes = await privacyPatch(
       makeMutate('PATCH', '/api/v1/users/me/privacy', {
         body: { isPrivate: true },
@@ -477,7 +477,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     );
     expect(setPrivRes.status).toBe(200);
 
-    // 2. D (người lạ) xem profile A -> khung tối thiểu, xem followers/following -> 404.
+    // 2. D (stranger) views A's profile -> minimal stub only; followers/following lists -> 404.
     const dProf = await userByHandleGet(makeGet(`/api/v1/users/${a.handle}`, jarD, nextTestIp()), {
       params: Promise.resolve({ handle: a.handle }),
     });
@@ -500,7 +500,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     );
     expect(dFollowingRes.status).toBe(404);
 
-    // 3. B gửi yêu cầu follow A -> requested, bộ đếm vẫn 0/0!
+    // 3. B sends a follow request to A -> status is requested, counters stay 0/0.
     const req1 = await followPost(
       makeMutate('POST', `/api/v1/social/follow/${a.publicId}`, {
         jar: jarB,
@@ -519,7 +519,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     expect(req1Json.followersCount).toBe(0);
     expect(req1Json.followingCount).toBe(0);
 
-    // Khi B chỉ mới gửi requested -> A xem trang của B phải thấy followedBy === false (không hiện "Theo dõi lại").
+    // While B's request is still pending (requested) -> A viewing B's profile must see followedBy === false (no "Follow back" prompt).
     const aViewsBWhileRequested = await userByHandleGet(
       makeGet(`/api/v1/users/${b.handle}`, jarA, nextTestIp()),
       { params: Promise.resolve({ handle: b.handle }) },
@@ -530,14 +530,14 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     };
     expect(aViewsBJson.profile.followedBy).toBe(false);
 
-    // Khi mới requested, B vẫn KHÔNG xem được danh sách followers của A (404).
+    // While still in requested state, B still CANNOT view A's followers list (404).
     const bListPending = await followersListGet(
       makeGet(`/api/v1/social/users/${a.publicId}/followers`, jarB, nextTestIp()),
       { params: Promise.resolve({ userPublicId: a.publicId }) },
     );
     expect(bListPending.status).toBe(404);
 
-    // 4. A xem danh sách yêu cầu -> thấy B -> từ chối -> về none.
+    // 4. A views pending requests -> sees B -> declines -> status resets to none.
     const listReq1 = await followRequestsGet(
       makeGet('/api/v1/social/follow-requests', jarA, nextTestIp()),
     );
@@ -555,7 +555,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     );
     expect(declineRes.status).toBe(200);
 
-    // 5. B gửi yêu cầu lại -> A chấp nhận -> following, bộ đếm tăng 1/1!
+    // 5. B sends request again -> A accepts -> status becomes following, counters increment to 1/1.
     const req2 = await followPost(
       makeMutate('POST', `/api/v1/social/follow/${a.publicId}`, {
         jar: jarB,
@@ -582,7 +582,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     expect(acceptJson.followStatus).toBe('following');
     expect(acceptJson.followersCount).toBe(1);
 
-    // Bây giờ A xem trang của B -> followedBy === true (đã là status = 'following')!
+    // Now when A views B's profile -> followedBy === true (status is now 'following').
     const aViewsBAfterAccept = await userByHandleGet(
       makeGet(`/api/v1/users/${b.handle}`, jarA, nextTestIp()),
       { params: Promise.resolve({ handle: b.handle }) },
@@ -592,7 +592,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     };
     expect(aViewsBAfterJson.profile.followedBy).toBe(true);
 
-    // B (đã được duyệt) xem được followers của A (200); D (người lạ) vẫn 404!
+    // B (approved follower) can view A's followers (200); D (stranger) still gets 404.
     const bListApproved = await followersListGet(
       makeGet(`/api/v1/social/users/${a.publicId}/followers`, jarB, nextTestIp()),
       { params: Promise.resolve({ userPublicId: a.publicId }) },
@@ -605,7 +605,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     );
     expect(dListStill404.status).toBe(404);
 
-    // 6. A gỡ follower B -> bộ đếm về 0/0, B mất quyền xem danh sách của A (404).
+    // 6. A removes follower B -> counters return to 0/0, B loses access to A's lists (404).
     const removeRes = await removeFollowerDelete(
       makeMutate('DELETE', `/api/v1/social/followers/${b.publicId}`, {
         jar: jarA,
@@ -627,7 +627,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
   });
 
   it('chuyển Riêng tư -> Công khai xử lý theo từng lô nhỏ (batch) tự chấp nhận người active, dọn user suspended & tùy chọn xóa yêu cầu', async () => {
-    // Cấu hình batchSize = 2 để xác minh xử lý đa lô (5 yêu cầu = 3 lô 2+2+1).
+    // Configure batchSize = 2 to verify multi-batch processing (5 requests = 3 batches: 2+2+1).
     configureServices({ privacyBatchSize: 2 });
 
     const password = 'safe m7 batch privacy passphrase 2026';
@@ -664,7 +664,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
       expect(res.status).toBe(200);
     }
 
-    // Đánh dấu requester thứ 5 thành suspended trước khi owner chuyển sang Công khai.
+    // Mark the 5th requester as suspended before the owner switches to public.
     await getDb()
       .update(users)
       .set({ status: 'suspended' })
@@ -680,7 +680,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     expect(privGetJson.privacy.isPrivate).toBe(true);
     expect(privGetJson.privacy.pendingFollowRequestsCount).toBe(4);
 
-    // Chuyển Riêng tư -> Công khai với acceptPendingRequests = true.
+    // Switch private -> public with acceptPendingRequests = true.
     const toPublicRes = await privacyPatch(
       makeMutate('PATCH', '/api/v1/users/me/privacy', {
         body: { isPrivate: false, acceptPendingRequests: true },
@@ -700,7 +700,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     expect(toPublicJson.acceptedRequestsCount).toBe(4);
     expect(toPublicJson.followersCount).toBe(4);
 
-    // Xác minh 4 requester active đều tăng following_count = 1, còn requester suspended không bị tăng & yêu cầu cũ đã dọn sạch.
+    // Verify all 4 active requesters increment following_count = 1, while the suspended requester is not incremented and its stale request is cleaned up.
     for (let i = 0; i < 4; i += 1) {
       const [row] = await getDb().select().from(users).where(eq(users.id, requesters[i]!.userId));
       expect(row?.followingCount).toBe(1);
@@ -711,7 +711,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
       .where(eq(users.id, requesters[4]!.userId));
     expect(suspendedRow?.followingCount).toBe(0);
 
-    // Kiểm tra chế độ acceptPendingRequests: false -> xóa sạch yêu cầu chờ, không tăng bộ đếm.
+    // Verify acceptPendingRequests: false -> clears all pending requests without incrementing counters.
     await privacyPatch(
       makeMutate('PATCH', '/api/v1/users/me/privacy', {
         body: { isPrivate: true },
@@ -785,7 +785,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     const jarB = await loginAs(`${tag}-b@tomato.test`, password);
     const jarN = await loginAs(`${tag}-n@tomato.test`, password);
 
-    // Thiết lập: A <-> B follow lẫn nhau; cả A và B cùng follow Hub.
+    // Setup: A <-> B mutually follow each other; both A and B follow Hub.
     await followPost(
       makeMutate('POST', `/api/v1/social/follow/${b.publicId}`, {
         jar: jarA,
@@ -819,7 +819,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
       { params: Promise.resolve({ userPublicId: hub.publicId }) },
     );
 
-    // A chặn B -> tự động xóa cả 2 chiều A->B và B->A và đồng bộ bộ đếm trong 1 transaction!
+    // A blocks B -> atomically removes both A->B and B->A follows and syncs counters in 1 transaction.
     const blockRes = await blockPost(
       makeMutate('POST', `/api/v1/social/blocks/${b.publicId}`, {
         jar: jarA,
@@ -832,13 +832,13 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
 
     const [aRow] = await getDb().select().from(users).where(eq(users.id, a.userId));
     const [bRow] = await getDb().select().from(users).where(eq(users.id, b.userId));
-    // A còn follow Hub (following=1, followers=0); B còn follow Hub (following=1, followers=0).
+    // A still follows Hub (following=1, followers=0); B still follows Hub (following=1, followers=0).
     expect(aRow?.followersCount).toBe(0);
     expect(aRow?.followingCount).toBe(1);
     expect(bRow?.followersCount).toBe(0);
     expect(bRow?.followingCount).toBe(1);
 
-    // Ẩn hai chiều trên Search.
+    // Bidirectional hiding in Search.
     const bSearchesA = await searchUsersGet(
       makeGet(`/api/v1/users/search?q=${encodeURIComponent(tag)}`, jarB, nextTestIp()),
     );
@@ -855,7 +855,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     ).items.map((i) => i.handle);
     expect(aSearchHandles).not.toContain(b.handle);
 
-    // Ẩn hai chiều trên Profile & Lists (đồng nhất 404).
+    // Bidirectional hiding on Profile & Lists (uniform 404).
     const bProfileA = await userByHandleGet(
       makeGet(`/api/v1/users/${a.handle}`, jarB, nextTestIp()),
       {
@@ -872,7 +872,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     );
     expect(aProfileB.status).toBe(404);
 
-    // Trong danh sách followers của Hub: A không thấy B, B không thấy A, nhưng Neutral thấy cả 2.
+    // In Hub's followers list: A cannot see B, B cannot see A, while Neutral sees both.
     const aViewsHubFollowers = await followersListGet(
       makeGet(`/api/v1/social/users/${hub.publicId}/followers`, jarA, nextTestIp()),
       { params: Promise.resolve({ userPublicId: hub.publicId }) },
@@ -893,7 +893,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     expect(nHubList).toContain(a.handle);
     expect(nHubList).toContain(b.handle);
 
-    // Edge case: B bị suspended -> vẫn hiện trong GET /social/blocks của A và A vẫn bỏ chặn được!
+    // Edge case: B is suspended -> still appears in A's GET /social/blocks and A can still unblock them.
     await getDb().update(users).set({ status: 'suspended' }).where(eq(users.id, b.userId));
 
     const blocksList = await blocksListGet(makeGet('/api/v1/social/blocks', jarA, nextTestIp()));
@@ -911,7 +911,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     );
     expect(unblockSuspendedRes.status).toBe(200);
 
-    // Khôi phục B về active -> hai bên nhìn thấy nhau trở lại nhưng KHÔNG tự khôi phục follow cũ.
+    // Restore B to active -> both can see each other again, but prior follows are NOT auto-restored.
     await getDb().update(users).set({ status: 'active' }).where(eq(users.id, b.userId));
     const aViewsBAgain = await userByHandleGet(
       makeGet(`/api/v1/users/${b.handle}`, jarA, nextTestIp()),
@@ -949,7 +949,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
       ),
     );
 
-    // Cố tình chèn 5 bản ghi follows có CÙNG MỘT timestamp `created_at` để kiểm tra tie-breaker `users.public_id DESC`.
+    // Intentionally insert 5 follow rows with the EXACT SAME `created_at` timestamp to test the `users.public_id DESC` tie-breaker.
     const identicalTimestamp = new Date('2026-11-23T12:00:00.123Z');
     const db = getDb();
     for (const fan of fans) {
@@ -966,7 +966,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
 
     const jarStar = await loginAs(`${tag}-star@tomato.test`, password);
 
-    // 1. Duyệt hết 5 dòng với limit = 2 (3 trang: 2 + 2 + 1) -> đủ đúng 5 phần tử, không lặp, không sót, đúng thứ tự public_id DESC!
+    // 1. Paginate all 5 rows with limit = 2 (3 pages: 2 + 2 + 1) -> exactly 5 items, no duplicates, no gaps, ordered by public_id DESC.
     const collected: string[] = [];
     let cursor: string | null = null;
     for (let page = 0; page < 4; page += 1) {
@@ -992,7 +992,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     const expectedOrder = fans.map((f) => f.publicId).sort((a, b) => (a > b ? -1 : a < b ? 1 : 0));
     expect(collected).toEqual(expectedOrder);
 
-    // 2. Tham số `q` tìm được theo handle/fullName nhưng TUYỆT ĐỐI KHÔNG tìm theo email.
+    // 2. Query param `q` matches handle/fullName but must NEVER match by email.
     const qHandleRes = await followersListGet(
       makeGet(`/api/v1/social/users/${star.publicId}/followers?q=fan3`, jarStar, nextTestIp()),
       { params: Promise.resolve({ userPublicId: star.publicId }) },
@@ -1011,7 +1011,7 @@ describe('Integration Phase 2 — M7: Follow State Machine, Tài khoản Riêng 
     const qEmailJson = (await qEmailRes.json()) as { items: unknown[] };
     expect(qEmailJson.items).toHaveLength(0);
 
-    // 3. Stress concurrency: 2 người dùng gọi đồng thời Follow / Unfollow / Block -> không deadlock & bộ đếm khớp 100% COUNT(*).
+    // 3. Concurrency stress: 2 users concurrently invoke Follow / Unfollow / Block -> no deadlocks and counters match COUNT(*) 100%.
     const c1 = await seedUser({
       email: `${tag}-c1@tomato.test`,
       handle: `${tag}_c1`,

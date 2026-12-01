@@ -1,6 +1,6 @@
 /**
- * Helper chuẩn hóa lấy constructor `AudioContext` của trình duyệt (bao gồm tiền tố Safari cũ `webkitAudioContext`)
- * mà không cần ép kiểu `unknown` lặp lại ở nhiều nơi.
+ * Normalized helper returning the browser `AudioContext` constructor (including legacy Safari `webkitAudioContext`)
+ * without repeating `unknown` casts across call sites.
  */
 interface WindowWithWebkitAudioContext extends Window {
   readonly webkitAudioContext?: typeof AudioContext;

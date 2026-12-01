@@ -26,8 +26,8 @@ export function isProductionCookieEnv(nodeEnv: string | undefined = process.env.
 }
 
 /**
- * Trên Production HTTPS dùng prefix `__Host-` để ngăn subdomain ghi đè cookie (cookie tossing).
- * Ở môi trường Local HTTP (`development`/`test`) tự động bỏ prefix để trình duyệt không từ chối cookie.
+ * Uses the `__Host-` prefix on Production HTTPS to prevent subdomain cookie tossing.
+ * Automatically omits the prefix on Local HTTP (`development`/`test`) so browsers do not reject the cookies.
  */
 export function getCookieNames(isProduction = isProductionCookieEnv()): TomatoCookieNames {
   const prefix = isProduction ? '__Host-' : '';
@@ -39,16 +39,16 @@ export function getCookieNames(isProduction = isProductionCookieEnv()): TomatoCo
 }
 
 /**
- * Tên cookie `HttpOnly` ngắn hạn (10 phút) mang ticket xác thực Bước 1 → Bước 2 đổi mật khẩu.
- * Luôn dùng `Path=/` để tuân thủ chuẩn tiền tố `__Host-` trên Production HTTPS.
+ * Name of the short-lived (10-minute) `HttpOnly` cookie carrying the Step 1 -> Step 2 password-change verification ticket.
+ * Always uses `Path=/` to satisfy `__Host-` cookie prefix requirements on Production HTTPS.
  */
 export function getPasswordChangeTicketCookieName(isProduction = isProductionCookieEnv()): string {
   return `${isProduction ? '__Host-' : ''}tomato_pwd_ticket`;
 }
 
 /**
- * Thuộc tính cookie chuẩn cho Access/Refresh Token.
- * Tuyệt đối KHÔNG khai báo thuộc tính `domain` vì chuẩn `__Host-` cấm chỉ định `Domain`.
+ * Standard cookie attributes for Access and Refresh Tokens.
+ * Never set the `domain` attribute because the `__Host-` prefix specification forbids `Domain`.
  */
 export function buildAuthCookieOptions(
   maxAgeSeconds: number,
@@ -64,8 +64,8 @@ export function buildAuthCookieOptions(
 }
 
 /**
- * Cookie CSRF dùng cho cơ chế Double-Submit nên cần `httpOnly: false`
- * để frontend cùng origin đọc và gửi lại qua header `X-CSRF-Token`.
+ * Double-Submit CSRF cookie; requires `httpOnly: false`
+ * so the same-origin frontend can read it and echo it back in the `X-CSRF-Token` header.
  */
 export function buildCsrfCookieOptions(
   maxAgeSeconds = CSRF_TOKEN_COOKIE_MAX_AGE_SECONDS,
@@ -192,7 +192,7 @@ export function clearAuthCookies(
 }
 
 /**
- * Phân tích header `Cookie` thô theo RFC 6265 để hoạt động đồng nhất với cả `Request` chuẩn và `NextRequest`.
+ * Parses the raw `Cookie` header per RFC 6265 so behavior is identical across standard `Request` and `NextRequest`.
  */
 export function parseCookieHeader(cookieHeader: string | null): Map<string, string> {
   const map = new Map<string, string>();
@@ -234,8 +234,8 @@ export interface ParsedAuthCookies {
 }
 
 /**
- * Đọc đồng bộ cả 3 cookie phiên (`accessToken`, `refreshToken`, `csrfToken`) theo đúng tên
- * môi trường (`__Host-` ở Production HTTPS, không prefix ở Local HTTP).
+ * Synchronously reads all 3 session cookies (`accessToken`, `refreshToken`, `csrfToken`) using
+ * environment-appropriate names (`__Host-` on Production HTTPS, unprefixed on Local HTTP).
  */
 export function getAuthCookiesFromRequest(
   request: Request,

@@ -268,7 +268,7 @@ describe('Integration: Sudoku PostgreSQL 16 RLS (NOBYPASSRLS), Kỉ lục LEAST(
     const origin = getTestOrigin();
     const db = getDb();
 
-    // Khởi tạo tuần tự các tài khoản kiểm thử để tránh nghẽn kết nối lúc cold start.
+    // Seed test accounts sequentially to avoid cold-start connection contention.
     const alice = await seedAndLoginUser('sdk_rls_a', 'Alice Sudoku');
     const bob = await seedAndLoginUser('sdk_rls_b', 'Bob Sudoku');
     const charlie = await seedAndLoginUser('sdk_rls_c', 'Charlie Sudoku');
@@ -293,7 +293,7 @@ describe('Integration: Sudoku PostgreSQL 16 RLS (NOBYPASSRLS), Kỉ lục LEAST(
       );
     });
 
-    // 1. Alice bắt đầu và hoàn thành ván Easy thứ nhất trong 52 giây.
+    // 1. Alice starts and completes her first Easy game in 52 seconds.
     const startA1 = await startSudokuPost(
       new Request(`${origin}/api/v1/games/sudoku/games`, {
         method: 'POST',
@@ -304,7 +304,7 @@ describe('Integration: Sudoku PostgreSQL 16 RLS (NOBYPASSRLS), Kỉ lục LEAST(
     expect(startA1.status).toBe(201);
     const gameA1 = (await startA1.json()) as { gamePublicId: string; puzzle: string };
 
-    // Lùi started_at về 60s trước để thỏa mãn kiểm tra đồng hồ thực từ PostgreSQL NOW().
+    // Backdate started_at by 60s to satisfy the real PostgreSQL NOW() elapsed-time check.
     await db
       .update(sudokuGames)
       .set({ startedAt: new Date(Date.now() - 60_000) })
@@ -333,7 +333,7 @@ describe('Integration: Sudoku PostgreSQL 16 RLS (NOBYPASSRLS), Kỉ lục LEAST(
     expect(completeA1Json.personalBestSeconds).toBe(52);
     expect(completeA1Json.gamesWon).toBe(1);
 
-    // 2. Alice chơi thêm ván Easy thứ hai chậm hơn (80s) -> gamesWon tăng lên 2 nhưng bestTimeSeconds vẫn giữ nguyên 52s!
+    // 2. Alice finishes a slower second Easy game (80s) -> gamesWon increments to 2 while bestTimeSeconds remains 52s.
     const startA2 = await startSudokuPost(
       new Request(`${origin}/api/v1/games/sudoku/games`, {
         method: 'POST',
@@ -369,24 +369,24 @@ describe('Integration: Sudoku PostgreSQL 16 RLS (NOBYPASSRLS), Kỉ lục LEAST(
     expect(completeA2Json.personalBestSeconds).toBe(52);
     expect(completeA2Json.gamesWon).toBe(2);
 
-    // 3. Kiểm chứng trực tiếp PostgreSQL RLS dưới role NOBYPASSRLS khi đóng vai Bob:
+    // 3. Verify PostgreSQL RLS directly under a NOBYPASSRLS role acting as Bob:
     await db.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL ROLE tomato_rls_verify_role`);
       await tx.execute(sql`SELECT set_config('app.current_user_id', ${bob.id}, true)`);
 
-      // Bob KHÔNG THỂ đọc bất kỳ hàng nào của Alice trong `sudoku_games` (chứa cột `solution`).
+      // Bob CANNOT read any of Alice's rows in `sudoku_games` (which contains the `solution` column).
       const bobReadsAliceGames = await tx.execute(
         sql`SELECT count(*)::int AS cnt FROM "sudoku_games" WHERE "user_id" = ${alice.id}`,
       );
       expect(Number((bobReadsAliceGames.rows[0] as { cnt: number }).cnt)).toBe(0);
 
-      // Bob KHÔNG THỂ sửa kỉ lục của Alice trong `sudoku_records`.
+      // Bob CANNOT update Alice's records in `sudoku_records`.
       const bobUpdatesAliceRecord = await tx.execute(
         sql`UPDATE "sudoku_records" SET "best_time_seconds" = 9999 WHERE "user_id" = ${alice.id}`,
       );
       expect(bobUpdatesAliceRecord.rowCount ?? 0).toBe(0);
 
-      // Bob cố chèn giả kỉ lục mang tên Alice -> bị PostgreSQL RLS từ chối thẳng!
+      // Bob tries to insert a forged record under Alice's identity -> rejected outright by PostgreSQL RLS.
       await expect(
         tx.execute(sql`
           INSERT INTO "sudoku_records" ("id", "user_id", "difficulty", "best_time_seconds", "games_won", "achieved_at", "updated_at")
@@ -395,9 +395,9 @@ describe('Integration: Sudoku PostgreSQL 16 RLS (NOBYPASSRLS), Kỉ lục LEAST(
       ).rejects.toThrow();
     });
 
-    // 4. Bob giải mức Easy nhanh hơn (38s), Charlie giải mức Master (70s):
-    //    - Bảng Easy chỉ có Bob (#1 - 38s) và Alice (#2 - 52s), không lẫn Charlie.
-    //    - Bảng Master chỉ có Charlie (#1 - 70s), không lẫn Easy.
+    // 4. Bob solves Easy faster (38s), Charlie solves Master (70s):
+    //    - Easy leaderboard contains only Bob (#1 - 38s) and Alice (#2 - 52s), excluding Charlie.
+    //    - Master leaderboard contains only Charlie (#1 - 70s), excluding Easy entries.
     const startBobEasy = await startSudokuPost(
       new Request(`${origin}/api/v1/games/sudoku/games`, {
         method: 'POST',
@@ -451,7 +451,7 @@ describe('Integration: Sudoku PostgreSQL 16 RLS (NOBYPASSRLS), Kỉ lục LEAST(
       { params: Promise.resolve({ gamePublicId: charlieGame.gamePublicId }) },
     );
 
-    // Kiểm tra kỉ lục cá nhân 6 độ khó của Alice.
+    // Verify Alice's personal records across all 6 difficulties.
     const aliceRecordsRes = await recordsSudokuGet(
       new Request(`${origin}/api/v1/games/sudoku/records`, {
         headers: createHeaders(alice.jar, alice.ip),
@@ -471,7 +471,7 @@ describe('Integration: Sudoku PostgreSQL 16 RLS (NOBYPASSRLS), Kỉ lục LEAST(
       expect.objectContaining({ bestTimeSeconds: null, gamesWon: 0 }),
     );
 
-    // Kiểm tra bảng xếp hạng Easy và Master độc lập (lọc trong nhóm tài khoản test để không phụ thuộc dữ liệu local có sẵn).
+    // Verify Easy and Master leaderboards independently (filtered to test accounts to avoid coupling with pre-existing local data).
     const testUserPublicIds = new Set([alice.publicId, bob.publicId, charlie.publicId]);
     const easyBoardBeforeBlock = (await (
       await leaderboardSudokuGet(
@@ -505,7 +505,7 @@ describe('Integration: Sudoku PostgreSQL 16 RLS (NOBYPASSRLS), Kỉ lục LEAST(
     ).toEqual([charlie.publicId]);
     expect(masterBoard.myRank).toBeNull();
 
-    // 5. Khi Alice chặn Bob -> Bob lập tức biến mất khỏi bảng xếp hạng Easy của Alice và thứ hạng của Alice tăng lên 1 bậc!
+    // 5. When Alice blocks Bob -> Bob disappears immediately from Alice's Easy leaderboard and Alice moves up 1 rank.
     const blockRes = await blockPost(
       new Request(`${origin}/api/v1/social/blocks/${bob.publicId}`, {
         method: 'POST',

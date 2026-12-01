@@ -39,9 +39,9 @@ export interface CallPolicyResource {
 }
 
 /**
- * Lớp Policy ReBAC tập trung cho phân hệ Gọi Thoại/Video 1-1 (M12).
- * Nguyên tắc OWASP 2025: Deny-by-default, fail-closed, trả `404 NOT_FOUND` đồng nhất
- * khi người ngoài cuộc truy cập hoặc hai bên có quan hệ Block 2 chiều.
+ * Centralized ReBAC policy layer for 1-on-1 Voice/Video Calls (M12).
+ * OWASP 2025 principle: deny-by-default, fail-closed, returning a uniform `404 NOT_FOUND`
+ * when accessed by non-participants or when a bidirectional block exists.
  */
 export function authorizeCallAction(
   actor: AuthenticatedPrincipal | null | undefined,

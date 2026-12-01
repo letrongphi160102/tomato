@@ -13,12 +13,12 @@ const targetPublicIdSchema = z
   .transform((value) => value.toLowerCase());
 
 /**
- * Schema body `POST /api/v1/presence/heartbeat`: chỉ chấp nhận rỗng hoặc `{}` (`.strict()`).
+ * Request body schema for `POST /api/v1/presence/heartbeat`: accepts only empty or `{}` (`.strict()`).
  */
 export const presenceHeartbeatInputSchema = z.object({}).strict();
 
 /**
- * Schema body `POST /api/v1/presence/query`: tối đa 30 `public_id` mỗi lần truy vấn (`.strict()`).
+ * Request body schema for `POST /api/v1/presence/query`: at most 30 `public_id` values per query (`.strict()`).
  */
 export const presenceQueryInputSchema = z
   .object({

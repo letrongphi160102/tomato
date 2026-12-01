@@ -20,6 +20,7 @@ import {
 import { UserAvatar } from '@/components/profile/user-avatar';
 import { Button } from '@/components/ui/button';
 import { computeConversationSafetyNumber } from '@/lib/e2ee/safety-number';
+import { useT } from '@/lib/i18n/locale-context';
 import type { ChatPeerUserDto } from '@/modules/chat';
 
 export interface ChatInfoDrawerProps {
@@ -57,6 +58,7 @@ export const ChatInfoDrawer = React.memo(function ChatInfoDrawer({
   onRequestDeleteConversation,
   onRequestBlockPeer,
 }: ChatInfoDrawerProps) {
+  const t = useT();
   const [safetyGroups, setSafetyGroups] = React.useState<readonly string[]>([]);
   const [safetyFormatted, setSafetyFormatted] = React.useState<string>('');
   const [copied, setCopied] = React.useState(false);
@@ -112,22 +114,22 @@ export const ChatInfoDrawer = React.memo(function ChatInfoDrawer({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Bỏ qua nếu trình duyệt không cấp quyền clipboard.
+      // Ignore if clipboard access is denied by the browser.
     }
   }
 
   return (
     <aside
-      aria-label="Thông tin đoạn chat"
+      aria-label={t('messages.infoDrawer.asideAria')}
       className="flex h-full w-full flex-col border-l bg-background sm:w-80"
     >
       <div className="flex items-center justify-between border-b px-4 py-3.5">
-        <h3 className="text-sm font-semibold text-foreground">Thông tin đoạn chat</h3>
+        <h3 className="text-sm font-semibold text-foreground">{t('messages.infoDrawer.title')}</h3>
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          aria-label="Đóng thông tin đoạn chat"
+          aria-label={t('messages.infoDrawer.closeAria')}
           onClick={onClose}
           className="size-8 rounded-full"
         >
@@ -143,7 +145,7 @@ export const ChatInfoDrawer = React.memo(function ChatInfoDrawer({
 
           <Button asChild variant="outline" size="sm" className="mt-3 h-8 rounded-lg text-xs">
             <Link href={`/u/${encodeURIComponent(peer.handle)}`}>
-              <span>Xem trang cá nhân</span>
+              <span>{t('messages.infoDrawer.viewProfile')}</span>
               <ExternalLink className="size-3.5" aria-hidden="true" />
             </Link>
           </Button>
@@ -155,17 +157,16 @@ export const ChatInfoDrawer = React.memo(function ChatInfoDrawer({
               className="size-4 text-emerald-600 dark:text-emerald-400"
               aria-hidden="true"
             />
-            <span>Mã an toàn</span>
+            <span>{t('messages.infoDrawer.safetyCodeTitle')}</span>
           </div>
           <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-            Bạn có thể đối chiếu dãy số dưới đây với @{peer.handle} để kiểm tra kết nối riêng tư
-            giữa hai người.
+            {t('messages.infoDrawer.safetyCodeDescription', { handle: peer.handle })}
           </p>
 
           {safetyGroups.length > 0 ? (
             <>
               <div
-                aria-label="Dãy số mã an toàn"
+                aria-label={t('messages.infoDrawer.safetyCodeDigitsAria')}
                 className="mt-3 grid grid-cols-3 gap-2 rounded-lg border bg-background p-3 text-center font-mono text-xs font-semibold tracking-wider text-foreground"
               >
                 {safetyGroups.map((group, idx) => (
@@ -185,12 +186,12 @@ export const ChatInfoDrawer = React.memo(function ChatInfoDrawer({
                       className="size-3.5 text-emerald-600 dark:text-emerald-400"
                       aria-hidden="true"
                     />
-                    <span>Đã sao chép mã an toàn</span>
+                    <span>{t('messages.infoDrawer.copiedSafetyCode')}</span>
                   </>
                 ) : (
                   <>
                     <Copy className="size-3.5" aria-hidden="true" />
-                    <span>Sao chép mã an toàn</span>
+                    <span>{t('messages.infoDrawer.copySafetyCode')}</span>
                   </>
                 )}
               </Button>
@@ -198,7 +199,7 @@ export const ChatInfoDrawer = React.memo(function ChatInfoDrawer({
           ) : (
             <div className="mt-3 flex items-center gap-2 rounded-lg border bg-background p-3 text-xs text-muted-foreground">
               <Lock className="size-3.5 shrink-0" aria-hidden="true" />
-              <span>Mã an toàn sẽ xuất hiện khi cả hai bên trực tuyến.</span>
+              <span>{t('messages.infoDrawer.safetyCodePending')}</span>
             </div>
           )}
         </div>
@@ -213,7 +214,7 @@ export const ChatInfoDrawer = React.memo(function ChatInfoDrawer({
             >
               <span className="inline-flex items-center gap-2.5">
                 <Pin className="size-4 text-muted-foreground" aria-hidden="true" />
-                <span>Tin nhắn đã ghim</span>
+                <span>{t('messages.infoDrawer.pinnedMessages')}</span>
               </span>
               <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                 {pinnedCount}/5
@@ -231,12 +232,12 @@ export const ChatInfoDrawer = React.memo(function ChatInfoDrawer({
               {isPinned ? (
                 <>
                   <PinOff className="size-4 text-muted-foreground" aria-hidden="true" />
-                  <span>Bỏ ghim đoạn chat</span>
+                  <span>{t('messages.infoDrawer.unpinConversation')}</span>
                 </>
               ) : (
                 <>
                   <Pin className="size-4 text-muted-foreground" aria-hidden="true" />
-                  <span>Ghim đoạn chat</span>
+                  <span>{t('messages.infoDrawer.pinConversation')}</span>
                 </>
               )}
             </Button>
@@ -252,12 +253,12 @@ export const ChatInfoDrawer = React.memo(function ChatInfoDrawer({
               {isMuted ? (
                 <>
                   <Bell className="size-4 text-muted-foreground" aria-hidden="true" />
-                  <span>Bật thông báo</span>
+                  <span>{t('messages.infoDrawer.unmuteNotifications')}</span>
                 </>
               ) : (
                 <>
                   <BellOff className="size-4 text-muted-foreground" aria-hidden="true" />
-                  <span>Tắt thông báo</span>
+                  <span>{t('messages.infoDrawer.muteNotifications')}</span>
                 </>
               )}
             </Button>
@@ -270,7 +271,7 @@ export const ChatInfoDrawer = React.memo(function ChatInfoDrawer({
             className="w-full justify-start gap-2.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
           >
             <Trash2 className="size-4" aria-hidden="true" />
-            <span>Xóa đoạn chat</span>
+            <span>{t('messages.infoDrawer.deleteConversation')}</span>
           </Button>
 
           <Button
@@ -280,7 +281,7 @@ export const ChatInfoDrawer = React.memo(function ChatInfoDrawer({
             className="w-full justify-start gap-2.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
           >
             <Ban className="size-4" aria-hidden="true" />
-            <span>Chặn @{peer.handle}</span>
+            <span>{t('messages.infoDrawer.blockUser', { handle: peer.handle })}</span>
           </Button>
         </div>
       </div>

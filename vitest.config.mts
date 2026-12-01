@@ -8,9 +8,9 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
     alias: {
-      // Next.js dùng điều kiện export `react-server` cho `server-only`.
-      // Trong Vitest (Node runtime thuần), map sang stub rỗng để test trực tiếp server modules
-      // trong khi vẫn giữ nguyên lớp bảo vệ thật của `server-only` khi build Next.js.
+      // Next.js resolves `server-only` via the `react-server` export condition.
+      // Alias it to a no-op stub in Vitest (plain Node runtime) so server modules can be tested directly
+      // while keeping real `server-only` boundary enforcement intact during Next.js builds.
       'server-only': path.resolve(rootDir, 'tests/setup/server-only-stub.ts'),
     },
   },

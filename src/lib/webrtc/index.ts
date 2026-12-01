@@ -1,6 +1,7 @@
 export {
   PeerCallEngine,
   acquireLocalCallMediaStream,
+  mapMediaDeviceError,
   mapMediaDeviceErrorToFriendlyVi,
   stopAllMediaStreamTracks,
   type CallEngineCallbacks,

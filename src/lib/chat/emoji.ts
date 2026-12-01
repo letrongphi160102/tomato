@@ -1,9 +1,9 @@
 /**
- * Tiện ích chuẩn hóa & kiểm tra biểu tượng cảm xúc (Emoji) cho tương tác tin nhắn (M13):
- * - Dùng `Intl.Segmenter(undefined, { granularity: 'grapheme' })` đảm bảo đúng 1 cụm grapheme duy nhất
- *   (hỗ trợ emoji ghép ZWJ, cờ quốc gia, biến thể màu da).
- * - Chặn tuyệt đối chữ cái ASCII/Unicode thường, chữ số thuần, HTML, ký tự điều khiển và ký tự BiDi
- *   (`\u202A–\u202E`, `\u2066–\u2069`, `\u200E–\u200F`, `\u061C`).
+ * Emoji normalization and validation utilities for message reactions (M13):
+ * - Uses `Intl.Segmenter(undefined, { granularity: 'grapheme' })` to enforce a single grapheme cluster
+ *   (supporting ZWJ sequences, country flags, and skin-tone modifiers).
+ * - Strictly blocks plain ASCII/Unicode letters, bare digits, HTML, control characters, and BiDi overrides
+ *   (`\u202A-\u202E`, `\u2066-\u2069`, `\u200E-\u200F`, `\u061C`).
  */
 
 export const QUICK_REACTION_EMOJIS = ['❤️', '😂', '😮', '😢', '😡', '👍'] as const;
@@ -146,7 +146,7 @@ export function normalizeAndValidateSingleEmoji(raw: unknown): string | null {
       return null;
     }
   } else {
-    // Fallback môi trường không có Intl.Segmenter: giới hạn code points tối đa cho 1 emoji ghép.
+    // Fallback when Intl.Segmenter is unavailable: cap maximum code points for a single composite emoji.
     const codePoints = Array.from(trimmed);
     if (codePoints.length > 10) {
       return null;

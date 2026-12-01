@@ -1,10 +1,10 @@
 /**
- * Tính kích thước hiển thị ảnh trong bong bóng tin nhắn (thuần, dễ kiểm thử).
- * - Chế độ gọn (cửa sổ nhắn tin nhỏ): tối đa 188px chiều ngang để luôn vừa với hàng tin nhắn
- *   gồm ảnh đại diện + ảnh + cụm 3 nút thao tác (Cảm xúc · Trả lời · ⋮).
- * - Chế độ đầy đủ (/messages): tối đa 290px.
- * Kích thước chỉ là mức mong muốn; giao diện còn dùng `max-width: 100%` + `aspect-ratio`
- * để ảnh tự co lại khi hàng thiếu chỗ mà không bị méo hay cắt.
+ * Compute display dimensions for an image inside a message bubble (pure, easily testable).
+ * - Compact mode (mini chat widget): max 188px width so it always fits within a message row
+ *   alongside the avatar, image, and 3-button action cluster (Reaction / Reply / More).
+ * - Full mode (`/messages`): max 290px width.
+ * Returned dimensions are target bounds; the UI also applies `max-width: 100%` + `aspect-ratio`
+ * so images shrink gracefully without distortion or cropping when horizontal space is tight.
  */
 
 export const COMPACT_IMAGE_MAX_WIDTH_PX = 188;

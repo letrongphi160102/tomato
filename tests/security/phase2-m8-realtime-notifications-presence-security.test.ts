@@ -278,7 +278,7 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
     });
     setRealtimeRateLimiterForTesting(createAllowAllRateLimiter());
 
-    // 1. Kiểm chứng với AblyRealtimeAdapter (cưỡng chế capability + TTL 15 phút).
+    // 1. Verify AblyRealtimeAdapter (enforced capability + 15-minute TTL).
     const mockAblyRest = {
       auth: {
         createTokenRequest: vi.fn(async (params: Record<string, unknown>) => ({
@@ -302,7 +302,7 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
       }),
     );
 
-    // Cố truyền kênh người khác trong body -> bị chặn 400 (BOPLA .strict()).
+    // Attempting to pass another user's channel in the body -> rejected with 400 (BOPLA .strict()).
     const tamperedBodyRes = await realtimeTokenPost(
       new Request(`${origin}/api/v1/realtime/token`, {
         method: 'POST',
@@ -312,7 +312,7 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
     );
     expect(tamperedBodyRes.status).toBe(400);
 
-    // Yêu cầu hợp lệ của User A -> chỉ nhận đúng kênh user:{A.publicId} + subscribe-only + TTL 15 phút.
+    // Valid request from User A -> receives only user:{A.publicId} channel, subscribe-only, with 15-minute TTL.
     const tokenRes = await realtimeTokenPost(
       new Request(`${origin}/api/v1/realtime/token`, {
         method: 'POST',
@@ -335,7 +335,7 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
       [`user:${userA.publicId}`]: ['subscribe'],
     });
 
-    // Khi Ably đang hoạt động -> route SSE local trả 404 đồng nhất.
+    // When Ably is active -> local SSE route returns a uniform 404.
     const sseWhileAbly = await realtimeStreamGet(
       new Request(`${origin}/api/v1/realtime/stream`, {
         headers: { cookie: 'tomato_at=tok-a' },
@@ -343,11 +343,11 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
     );
     expect(sseWhileAbly.status).toBe(404);
 
-    // 2. Kiểm chứng cô lập kênh và dọn dẹp tài nguyên trên SSE local (InMemoryRealtimeAdapter).
+    // 2. Verify channel isolation and resource cleanup on local SSE (InMemoryRealtimeAdapter).
     const localAdapter = new InMemoryRealtimeAdapter({ isolated: true });
     setRealtimeProviderForTesting(localAdapter);
 
-    // Truyền query ?channel=user:{B} bị từ chối 400.
+    // Passing ?channel=user:{B} query parameter is rejected with 400.
     const tamperedQueryRes = await realtimeStreamGet(
       new Request(`${origin}/api/v1/realtime/stream?channel=user:${userB.publicId}`, {
         headers: { cookie: 'tomato_at=tok-a' },
@@ -372,7 +372,7 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
     const firstChunk = await reader.read();
     expect(decoder.decode(firstChunk.value)).toContain(`user:${userA.publicId}`);
 
-    // Đẩy sự kiện tới User B -> User A TUYỆT ĐỐI KHÔNG nhận được; đẩy tới User A -> User A nhận được.
+    // Publishing to User B -> User A must NEVER receive it; publishing to User A -> User A receives it.
     await localAdapter.publishToUser(userB.publicId, 'notification.created', {
       unreadCount: 99,
       marker: 'for-b-only',
@@ -387,7 +387,7 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
     expect(text).toContain('for-a-only');
     expect(text).not.toContain('for-b-only');
 
-    // Khi client ngắt kết nối (abort) -> gỡ listener ngay lập tức, không rò rỉ bộ nhớ.
+    // On client disconnect (abort) -> immediately remove listener with no memory leak.
     abortController.abort();
     await reader.cancel().catch(() => undefined);
     expect(localAdapter.getListenerCount(userA.publicId)).toBe(0);
@@ -438,7 +438,7 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
         return new Set<string>();
       }),
       findMutualFollowPeerIds: vi.fn(async (viewerId: string) => {
-        // Chỉ A <-> B theo dõi lẫn nhau; D là người lạ.
+        // Only A <-> B mutually follow each other; D is a stranger.
         if (viewerId === userA.id) return new Set([userB.id]);
         if (viewerId === userB.id) return new Set([userA.id]);
         return new Set<string>();
@@ -463,7 +463,7 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
 
     const nonexistentId = '99999999-9999-4999-8999-999999999999';
 
-    // 1. Cả A & B bật -> A thấy B 'Đang hoạt động', nhưng C (bị chặn), D (người lạ) và ID ảo đều trả null đồng nhất.
+    // 1. Both A & B enabled -> A sees B as active, while C (blocked), D (stranger), and a fake ID all return uniform null.
     const res1 = await presenceQueryPost(
       new Request(`${origin}/api/v1/presence/query`, {
         method: 'POST',
@@ -490,7 +490,7 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
     expect(JSON.stringify(body1)).not.toContain(String(nowMs - 30_000));
     expect(JSON.stringify(body1)).not.toContain(userB.id);
 
-    // 2. A tắt `showActiveStatus` -> Đối xứng: A không thấy B VÀ B cũng không thấy A.
+    // 2. A disables `showActiveStatus` -> symmetric: A cannot see B AND B cannot see A.
     mutableUsers.set(userA.id, { ...userA, showActiveStatus: false });
 
     const aQueriesB = await presenceQueryPost(
@@ -521,7 +521,7 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
     expect(bQueriesABody.viewerActiveStatusEnabled).toBe(true);
     expect(bQueriesABody.presences[userA.publicId]).toBeNull();
 
-    // 3. Heartbeat khi A đang tắt -> xóa key `presence:{A.id}` trong Redis và không ghi mới.
+    // 3. Heartbeat while A has status disabled -> deletes `presence:{A.id}` key in Redis and does not write a new one.
     const hbRes = await presenceHeartbeatPost(
       new Request(`${origin}/api/v1/presence/heartbeat`, {
         method: 'POST',
@@ -532,7 +532,7 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
     expect(hbRes.status).toBe(200);
     expect(redisStore.has(buildPresenceRedisKey(userA.id))).toBe(false);
 
-    // 4. Vượt ngưỡng rate limit truy vấn Presence -> trả 429 kèm Retry-After.
+    // 4. Exceeding Presence query rate limit -> returns 429 with Retry-After.
     rateLimiter.consume.mockResolvedValueOnce({
       allowed: false,
       limit: 30,
@@ -618,7 +618,7 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
       [CSRF_HEADER_NAME]: TEST_CSRF,
     };
 
-    // 1. Ẩn danh -> 401 + Cache-Control: no-store.
+    // 1. Anonymous -> 401 + Cache-Control: no-store.
     const anonRes = await notificationDelete(
       new Request(`${origin}/api/v1/notifications/${notifOwnedByA}`, {
         method: 'DELETE',
@@ -629,7 +629,7 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
     expect(anonRes.status).toBe(401);
     expect(anonRes.headers.get('Cache-Control')).toBe(AUTH_CACHE_CONTROL_HEADER);
 
-    // 2. Thiếu CSRF / sai Origin -> 403 CSRF_VALIDATION_FAILED.
+    // 2. Missing CSRF / invalid Origin -> 403 CSRF_VALIDATION_FAILED.
     const badCsrfRes = await notificationDelete(
       new Request(`${origin}/api/v1/notifications/${notifOwnedByA}`, {
         method: 'DELETE',
@@ -696,7 +696,7 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
       }),
     );
 
-    // 3. Tham số định dạng sai (UUIDv7 / không phải UUID) hoặc query lạ (?userId=...) -> 400.
+    // 3. Malformed parameter (UUIDv7 / non-UUID) or unknown query (?userId=...) -> 400.
     const badFormatRes = await notificationDelete(
       new Request(`${origin}/api/v1/notifications/0195a000-0000-7000-8000-000000000001`, {
         method: 'DELETE',
@@ -715,7 +715,7 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
     );
     expect(extraQueryRes.status).toBe(400);
 
-    // 4. BOLA: User B cố xóa thông báo của User A -> 404 đồng nhất với ID không tồn tại; thông báo của A còn nguyên.
+    // 4. BOLA: User B attempting to delete User A's notification -> uniform 404 identical to nonexistent ID; A's notification remains intact.
     const bolaRes = await notificationDelete(
       new Request(`${origin}/api/v1/notifications/${notifOwnedByA}`, {
         method: 'DELETE',
@@ -736,7 +736,7 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
     expect(records.has(notifOwnedByA)).toBe(true);
     expect(localRealtime.getPublishedEvents()).toHaveLength(0);
 
-    // 5. Chính chủ User A xóa thành công -> 200, Cache-Control: no-store, chỉ bắn notification.deleted tới kênh của A.
+    // 5. Owner User A deletes successfully -> 200, Cache-Control: no-store, emits notification.deleted only to A's channel.
     const ownerRes = await notificationDelete(
       new Request(`${origin}/api/v1/notifications/${notifOwnedByA}`, {
         method: 'DELETE',
@@ -763,7 +763,7 @@ describe('Security M8: Realtime Channel BOLA, Presence Đối xứng, Notificati
       unreadCount: 0,
     });
 
-    // 6. Vượt ngưỡng Rate Limit -> 429 kèm Retry-After.
+    // 6. Exceeding rate limit -> 429 with Retry-After.
     rateLimiter.consume.mockResolvedValueOnce({
       allowed: false,
       limit: 60,

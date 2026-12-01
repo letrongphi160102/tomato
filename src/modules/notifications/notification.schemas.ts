@@ -50,7 +50,7 @@ const notificationCursorSchema = z
   });
 
 /**
- * Schema query `GET /api/v1/notifications?cursor=&limit=` (`.strict()` từ chối tham số lạ).
+ * Query schema for `GET /api/v1/notifications?cursor=&limit=` (`.strict()` rejects unknown params).
  */
 export const notificationListQuerySchema = z
   .object({
@@ -68,18 +68,18 @@ const notificationPublicIdSchema = z
   .transform((value) => value.toLowerCase());
 
 /**
- * Schema kiểm tra tham số đường dẫn `:notificationPublicId` (bắt buộc UUIDv4 công khai).
+ * Path parameter schema for `:notificationPublicId` (requires public UUIDv4).
  */
 export const notificationPublicIdParamSchema = notificationPublicIdSchema;
 
 /**
- * Schema query cho `DELETE /api/v1/notifications/:notificationPublicId` (`.strict()` từ chối tham số lạ như `userId`).
+ * Query schema for `DELETE /api/v1/notifications/:notificationPublicId` (`.strict()` rejects unknown params such as `userId`).
  */
 export const deleteNotificationQuerySchema = z.object({}).strict();
 
 /**
- * Schema body `POST /api/v1/notifications/read` (`.strict()` từ chối field lạ):
- * chỉ chấp nhận ĐÚNG 1 trong 2 dạng: `{ markAll: true }` hoặc `{ notificationPublicIds: UUIDv4[] }`.
+ * Request body schema for `POST /api/v1/notifications/read` (`.strict()` rejects unknown fields):
+ * accepts EXACTLY one of two shapes: `{ markAll: true }` or `{ notificationPublicIds: UUIDv4[] }`.
  */
 export const markNotificationsReadInputSchema = z
   .object({

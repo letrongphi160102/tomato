@@ -10,12 +10,12 @@ import {
 } from '@/core/security';
 import { getAuthService, getSessionService } from '@/modules/auth';
 
-// Bắt buộc dùng Node.js Runtime vì sử dụng @node-rs/argon2 (native binary), pg, ioredis và nodemailer.
+// Requires Node.js runtime for @node-rs/argon2 (native binary), pg, ioredis, and nodemailer.
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  // Bước 2 đổi mật khẩu (đã đăng nhập): bắt buộc kiểm tra đủ 3 lớp CSRF (Sec-Fetch-Site + Origin + Double-Submit).
+  // Password change Step 2 (authenticated): enforce all 3 CSRF layers (Sec-Fetch-Site + Origin + Double-Submit).
   const csrfBlocked = enforceCsrfAndOrigin(request);
   if (csrfBlocked) {
     return csrfBlocked;
@@ -39,8 +39,8 @@ export async function POST(request: Request) {
       { status: 200 },
     );
 
-    // Xoay vòng đồng bộ cả AT, RT và CSRF cookie sang phiên mới vừa phát hành (chống session fixation),
-    // đồng thời xóa sạch cookie ticket Bước 1 ngay khi đổi mật khẩu thành công.
+    // Atomically rotate AT, RT, and CSRF cookies to the newly issued session (prevents session fixation),
+    // and immediately clear the Step 1 ticket cookie once the password change succeeds.
     setAuthCookies(response, result.tokens);
     clearPasswordChangeTicketCookie(response);
     return response;

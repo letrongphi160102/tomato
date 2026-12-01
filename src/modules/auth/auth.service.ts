@@ -85,15 +85,15 @@ export const PASSWORD_CHANGE_TICKET_TTL_MS = PASSWORD_CHANGE_TICKET_TTL_MINUTES 
 export const PASSWORD_CHANGE_TICKET_MAX_ATTEMPTS = 5;
 export const CHANGE_PASSWORD_OTP_COOLDOWN_SECONDS =
   AUTH_RATE_LIMITS.changePasswordOtpCooldown.windowSeconds;
-// Ngưỡng tổng số lần đăng nhập sai liên tiếp trên 1 tài khoản (cộng dồn mọi IP) kích hoạt tự khóa `locked` (Mục 4.2).
+// Consecutive failed login threshold per account (aggregated across all IPs) that triggers automatic `locked` status (Section 4.2).
 export const ACCOUNT_LOCK_FAILED_ATTEMPTS_THRESHOLD = 50;
-// Sau 24 giờ không xác minh, tài khoản pending_verification được phép đăng ký đè theo Mục 4.1.
+// After 24 hours without verification, a pending_verification account can be overwritten by a new registration (Section 4.1).
 export const PENDING_VERIFICATION_EXPIRY_MS = 24 * 60 * 60 * 1000;
-// Sàn thời gian tối thiểu + jitter cho `/resend-verification` và `/verify-email` nhằm triệt tiêu timing oracle
-// giữa email không tồn tại (~5ms) và email đang `pending_verification` (gửi SMTP / mở DB transaction).
+// Minimum response time floor + jitter for `/resend-verification` and `/verify-email` to eliminate timing oracles
+// between non-existent emails (~5ms) and `pending_verification` emails (SMTP dispatch / DB transaction).
 export const DEFAULT_MIN_RESEND_RESPONSE_MS = 250;
-// Sàn thời gian tối thiểu + jitter cho các nhánh 401 INVALID_CREDENTIALS của `/login`
-// nhằm che khuất chênh lệch giữa 1 câu INSERT (email không tồn tại) và 1 DB transaction (sai mật khẩu).
+// Minimum response time floor + jitter for `/login` 401 INVALID_CREDENTIALS branches
+// to mask timing differences between a single INSERT (non-existent email) and a full DB transaction (wrong password).
 export const DEFAULT_MIN_LOGIN_FAILURE_RESPONSE_MS = 350;
 const RESEND_TIMING_JITTER_MS = 75;
 
@@ -138,7 +138,7 @@ export interface VerifyPasswordChangeOtpResult {
   readonly verified: true;
   readonly expiresInMinutes: number;
   readonly message: string;
-  /** Ticket opaque 256-bit trả về tầng Route Handler để gắn `HttpOnly` cookie (KHÔNG trả ra JSON body web). */
+  /** Opaque 256-bit ticket returned to the Route Handler layer to set as an `HttpOnly` cookie (NEVER exposed in web JSON bodies). */
   readonly ticket: string;
 }
 
@@ -160,9 +160,9 @@ export interface AuthServiceDependencies {
   readonly pepperProvider?: PepperSecretProvider;
   readonly appUrl?: string;
   readonly now?: () => Date;
-  /** Sàn thời gian tối thiểu (ms) cho `/resend-verification` & `/verify-email` (mặc định 250ms ở prod/dev, 0ms ở test). */
+  /** Minimum response time floor (ms) for `/resend-verification` & `/verify-email` (defaults to 250ms in prod/dev, 0ms in test). */
   readonly minResendResponseMs?: number;
-  /** Sàn thời gian tối thiểu (ms) cho nhánh 401 của `/login` (mặc định 350ms ở prod/dev, 0ms ở test). */
+  /** Minimum response time floor (ms) for `/login` 401 branches (defaults to 350ms in prod/dev, 0ms in test). */
   readonly minLoginFailureResponseMs?: number;
 }
 
@@ -222,7 +222,7 @@ type ChangePasswordTransactionOutcome =
   | { readonly kind: 'ticket_max_attempts' };
 
 /**
- * Tầng nghiệp vụ Auth cốt lõi (tách biệt hoàn toàn khỏi Next.js HTTP/cookies).
+ * Core Auth domain service (completely decoupled from Next.js HTTP/cookies).
  */
 export class AuthService {
   private readonly repository: AuthRepository;
@@ -265,14 +265,14 @@ export class AuthService {
   }
 
   /**
-   * Đăng ký tài khoản mới + phát hành OTP xác minh email (Mục 4.1).
-   * - Luôn kiểm tra Rate Limit theo IP TRƯỚC khi validate nặng, gọi Turnstile, băm Argon2id hay truy vấn DB.
-   * - Nếu email đã tồn tại (active/locked/suspended/deleted): trả lỗi rõ `409 CONFLICT` để điều hướng sang Đăng nhập.
-   * - Nếu email đang `pending_verification`: bảo vệ chống tráo mật khẩu trong hạn 24h và cấp lại OTP mới.
-   * - Chống race condition đăng ký đồng thời bằng cách bắt mã lỗi PostgreSQL `23505`.
+   * Register a new account and issue an email verification OTP (Section 4.1).
+   * - Enforce IP rate limiting BEFORE heavy validation, Turnstile verification, Argon2id hashing, or DB queries.
+   * - If the email already exists (active/locked/suspended/deleted): return an explicit `409 CONFLICT` to redirect to Login.
+   * - If the email is `pending_verification`: prevent password overwrite within the 24h window and issue a fresh OTP.
+   * - Guard against concurrent registration race conditions by catching PostgreSQL error `23505`.
    */
   async register(rawInput: unknown, context: RequestClientContext): Promise<RegisterResult> {
-    // 1. Rate limit theo IP chạy đầu tiên (Mục 6.4: 5 lần / 15 phút theo IP).
+    // 1. Enforce IP rate limit first (Section 6.4: 5 requests / 15 minutes per IP).
     const ipLimit = await this.rateLimiter.consume(
       `register:ip:${context.rateLimitIpKey}`,
       AUTH_RATE_LIMITS.registerByIp,
@@ -286,7 +286,7 @@ export class AuthService {
       });
     }
 
-    // 2. Kiểm tra dữ liệu đầu vào nghiêm ngặt bằng Zod.
+    // 2. Strictly validate input payload with Zod.
     const parsed = createRegisterInputSchema(this.now).safeParse(rawInput);
     if (!parsed.success) {
       throw new AuthDomainError({
@@ -298,7 +298,7 @@ export class AuthService {
     }
     const input = parsed.data;
 
-    // 3. Xác thực Cloudflare Turnstile phía máy chủ trước khi tiêu tốn CPU cho Argon2id hoặc ghi DB.
+    // 3. Verify Cloudflare Turnstile server-side before spending CPU on Argon2id or writing to the DB.
     const captchaResult = await this.captchaProvider.verify({
       token: input.captchaToken,
       remoteIp: context.ipAddress,
@@ -324,9 +324,9 @@ export class AuthService {
 
     const existingUsername = await this.repository.findUserByUsername(input.username);
     if (existingUsername) {
-      // Chống TOCTOU race condition khi 2 request đăng ký cùng (email, username) chạy song song:
-      // nếu request A vừa commit ngay trong khoảng giữa `findEmailIdentityWithUser` và `findUserByUsername`
-      // của request B, kiểm tra lại theo email để xử lý đúng theo luồng đăng ký trùng đồng thời (trả 202 cho pending).
+      // Guard against TOCTOU race condition when 2 concurrent requests register the same (email, username):
+      // if request A committed right between request B's `findEmailIdentityWithUser` and `findUserByUsername`,
+      // re-check by email so concurrent duplicate registrations follow the proper flow (returning 202 for pending).
       const concurrentByEmail = await this.repository.findEmailIdentityWithUser(input.email);
       if (concurrentByEmail) {
         await this.handleConcurrentDuplicateRegistration(input.email, context, concurrentByEmail);
@@ -356,7 +356,7 @@ export class AuthService {
       });
     }
 
-    // 4. Băm mật khẩu bằng Argon2id + Pepper ngoài transaction DB để không giữ kết nối PG trong lúc tính toán CPU.
+    // 4. Hash password with Argon2id + Pepper outside the DB transaction to avoid holding a PG connection during CPU work.
     const { hash: passwordHash, pepperVersion } = await hashPassword(
       input.password,
       this.pepperProvider,
@@ -404,8 +404,8 @@ export class AuthService {
         );
       });
     } catch (error) {
-      // Bắt race condition khi 2 request đăng ký đồng thời (PostgreSQL 23505):
-      // phân biệt trùng username với email khác (409 username) vs double-submit cùng email.
+      // Handle concurrent registration race condition (PostgreSQL 23505):
+      // distinguish username collision with a different email (409 username) vs. same-email double submit.
       if (isPostgresUniqueViolation(error)) {
         if (
           isPostgresUniqueViolation(error, 'users_username_unique') ||
@@ -430,7 +430,7 @@ export class AuthService {
       throw error;
     }
 
-    // Ghi nhận cooldown 60s để tránh gửi lại OTP ngay lập tức sau khi vừa gửi OTP khởi tạo.
+    // Record a 60s cooldown to prevent immediate OTP resend right after initial OTP dispatch.
     await this.rateLimiter.consume(
       `resend:cooldown:${input.email}`,
       AUTH_RATE_LIMITS.resendVerificationCooldown,
@@ -445,10 +445,10 @@ export class AuthService {
   }
 
   /**
-   * Xác minh địa chỉ email bằng mã OTP 6 chữ số (Mục 4.1).
-   * - Dùng `SELECT ... FOR UPDATE` trong transaction để đếm số lần thử sai nguyên tử.
-   * - Quá 5 lần sai hủy OTP ngay lập tức (`consumed_at = NOW()`).
-   * - Hợp lệ: chuyển trạng thái `active`, đánh dấu `verified_at` & `consumed_at`, ghi Audit Log `EMAIL_VERIFIED`.
+   * Verify email address using a 6-digit OTP code (Section 4.1).
+   * - Uses `SELECT ... FOR UPDATE` inside a transaction to increment failed attempts atomically.
+   * - Immediately invalidates the OTP after 5 failed attempts (`consumed_at = NOW()`).
+   * - On match: transitions user to `active`, sets `verified_at` & `consumed_at`, and records `EMAIL_VERIFIED` audit log.
    */
   async verifyEmail(rawInput: unknown, context: RequestClientContext): Promise<VerifyEmailResult> {
     const ipLimit = await this.rateLimiter.consume(
@@ -475,7 +475,7 @@ export class AuthService {
     }
     const input = parsed.data;
 
-    // Rate limit bổ sung theo email chạy TRƯỚC truy vấn DB nhằm chặn tấn công đốt OTP phân tán từ nhiều IP.
+    // Additional per-email rate limit runs BEFORE DB queries to block distributed multi-IP OTP exhaustion attacks.
     const emailLimit = await this.rateLimiter.consume(
       `verify-email:email:${input.email}`,
       AUTH_RATE_LIMITS.verifyEmailByEmail,
@@ -502,10 +502,10 @@ export class AuthService {
 
     const currentTime = this.now();
 
-    // Quan trọng: trả về kết quả phân nhánh thay vì throw bên trong transaction,
-    // để việc tăng `attempt_count` hoặc đặt `consumed_at` khi nhập sai KHÔNG bị PostgreSQL ROLLBACK.
-    // Luôn khóa `users FOR UPDATE` TRƯỚC khi khóa `verification_tokens` để đảm bảo thứ tự khóa
-    // nhất quán (chống deadlock và chống race condition khi có resend OTP chạy song song).
+    // Important: return a discriminated result instead of throwing inside the transaction,
+    // so `attempt_count` increments or `consumed_at` updates on invalid attempts are NOT rolled back by PostgreSQL.
+    // Always lock `users FOR UPDATE` BEFORE `verification_tokens` to maintain a consistent lock order
+    // (preventing deadlocks and race conditions with concurrent OTP resends).
     const outcome = await this.repository
       .getDb()
       .transaction<VerifyOtpTransactionOutcome>(async (tx) => {
@@ -633,10 +633,10 @@ export class AuthService {
   }
 
   /**
-   * Gửi lại mã OTP xác minh email (Mục 4.1 & Mục 6.4):
-   * - Chạy đủ các tầng Rate Limit TRƯỚC truy vấn DB: 3 lần/15p theo IP, cooldown 60s theo email,
-   *   3 lần/15p theo email và 5 lần/giờ theo email.
-   * - Vô hiệu hóa toàn bộ OTP cũ trước khi phát hành OTP mới.
+   * Resend email verification OTP code (Section 4.1 & Section 6.4):
+   * - Enforces all rate-limit tiers BEFORE DB queries: 3/15m per IP, 60s cooldown per email,
+   *   3/15m per email, and 5/hour per email.
+   * - Invalidates all prior OTPs before issuing a new one.
    */
   async resendVerification(
     rawInput: unknown,
@@ -666,7 +666,7 @@ export class AuthService {
     }
     const { email } = parsed.data;
 
-    // Kiểm tra cooldown 60s trước bộ đếm 15 phút / 1 giờ để click lặp không làm lãng phí hạn mức giờ.
+    // Check the 60s cooldown before 15m / 1h counters so repeated clicks do not burn hourly quota.
     const cooldownLimit = await this.rateLimiter.consume(
       `resend:cooldown:${email}`,
       AUTH_RATE_LIMITS.resendVerificationCooldown,
@@ -717,8 +717,8 @@ export class AuthService {
       });
       const otpExpiresAt = new Date(currentTime.getTime() + EMAIL_VERIFY_OTP_TTL_MS);
 
-      // Khóa `users FOR UPDATE` trong transaction để đảm bảo tại mọi thời điểm chỉ có duy nhất
-      // 1 OTP chưa tiêu thụ (chống race condition khi gửi lại đồng thời) và không cấp OTP cho user đã active.
+      // Lock `users FOR UPDATE` inside the transaction to guarantee at most one unconsumed OTP
+      // at any time (preventing concurrent resend races) and never issue an OTP for an already active user.
       const reissued = await this.repository.getDb().transaction(async (tx) => {
         const lockedUser = await this.repository.lockUserById(existing.user.id, tx, 'update');
         if (!lockedUser || lockedUser.status !== 'pending_verification') {
@@ -741,9 +741,9 @@ export class AuthService {
         try {
           await this.sendVerificationOtpEmail(email, existing.user.fullName, otpCode);
         } catch (error) {
-          // Lỗi SMTP đã được SmtpEmailAdapter ghi log an toàn (không chứa OTP).
-          // Không ném 503 ra ngoài ở `/resend-verification` để tránh kẻ tấn công lợi dụng sự cố SMTP
-          // làm kênh phân biệt email đang `pending_verification` với email không tồn tại.
+          // SMTP failures are already safely logged by SmtpEmailAdapter (without exposing the OTP).
+          // Do not surface 503 from `/resend-verification` so attackers cannot exploit SMTP outages
+          // as an oracle to distinguish `pending_verification` emails from non-existent ones.
           if (!(error instanceof AuthDomainError && error.status === 503)) {
             throw error;
           }
@@ -751,7 +751,7 @@ export class AuthService {
       }
     }
 
-    // Cân bằng sàn thời gian phản hồi + jitter CSPRNG chống timing oracle trên `/resend-verification`.
+    // Pad response time to the minimum floor + CSPRNG jitter to mitigate timing oracles on `/resend-verification`.
     await this.equalizeResponseDuration(startedAtMs, this.minResendResponseMs);
 
     return {
@@ -761,23 +761,23 @@ export class AuthService {
   }
 
   /**
-   * Đăng nhập bằng Email + Mật khẩu và khởi tạo phiên thiết bị mới (Mục 4.2 & Mục 6.1–6.4):
-   * 1. Chạy Rate Limit IP (`10 lần / 15 phút`) TRƯỚC khi validate nặng, truy DB hoặc băm Argon2id.
-   * 2. Kiểm tra bộ đếm Brute-Force thông minh theo cặp `(email + IP)` trên Redis TRƯỚC DB/Argon2id:
-   *    - Từ lần sai thứ 3: áp dụng Exponential Backoff (`1s -> 2s -> 4s -> 8s`, trả `429 Retry-After`).
-   *    - Từ lần sai thứ 5: bắt buộc vượt qua Cloudflare Turnstile (`requireCaptcha: true`).
-   *    - Cô lập theo `(email + IP)` để kẻ tấn công từ IP lạ không làm chậm chủ tài khoản từ IP/thiết bị quen.
-   * 3. Nếu không tìm thấy identity -> vẫn chạy `verifyDummyPassword()` và tăng bộ đếm `(email + IP)`
-   *    để hành vi & thời gian phản hồi đồng nhất tuyệt đối (chống User Enumeration).
-   * 4. Mật khẩu sai trên tài khoản `active`: tăng nguyên tử `failed_login_attempts` trong DB;
-   *    chạm mốc 50 lần sai liên tiếp -> chuyển `locked`, ghi `ACCOUNT_LOCKED` và gửi email cảnh báo
-   *    (vẫn trả `401 INVALID_CREDENTIALS` cho mật khẩu sai để không lộ trạng thái khóa).
-   * 5. Chỉ kiểm tra trạng thái tài khoản SAU khi xác minh đúng mật khẩu.
-   * 6. Đăng nhập thành công: rehash nếu Pepper/Argon2 cũ, đặt `failed_login_attempts = 0`,
-   *    cấp phiên mới và xóa bộ đếm sai `(email + IP)` trên Redis.
+   * Authenticate with Email + Password and create a new device session (Section 4.2 & Sections 6.1-6.4):
+   * 1. Run IP rate limiting (`10 requests / 15 minutes`) BEFORE heavy validation, DB queries, or Argon2id.
+   * 2. Check smart brute-force counters per `(email + IP)` pair in Redis BEFORE DB/Argon2id:
+   *    - From the 3rd failure: enforce exponential backoff (`1s -> 2s -> 4s -> 8s`, returning `429 Retry-After`).
+   *    - From the 5th failure: require Cloudflare Turnstile verification (`requireCaptcha: true`).
+   *    - Isolated by `(email + IP)` so an attacker from an unknown IP cannot throttle the legitimate owner on a known IP/device.
+   * 3. If no identity is found -> still run `verifyDummyPassword()` and increment the `(email + IP)` counter
+   *    to keep behavior and response timing strictly uniform (anti-enumeration).
+   * 4. Wrong password on an `active` account: atomically increment `failed_login_attempts` in the DB;
+   *    at 50 consecutive failures -> transition to `locked`, log `ACCOUNT_LOCKED`, and send a security alert email
+   *    (still returning `401 INVALID_CREDENTIALS` for wrong passwords to avoid leaking lock state).
+   * 5. Inspect account status ONLY AFTER verifying the correct password.
+   * 6. On success: rehash if Pepper/Argon2 parameters are outdated, reset `failed_login_attempts = 0`,
+   *    issue a new session, and clear the `(email + IP)` failure counter in Redis.
    */
   async login(rawInput: unknown, context: RequestClientContext): Promise<LoginResult> {
-    // 1. Rate Limit theo IP chạy đầu tiên trước khi tiêu tốn CPU Argon2id hay truy DB.
+    // 1. Enforce IP rate limit first before spending Argon2id CPU or querying the DB.
     const ipLimit = await this.rateLimiter.consume(
       `login:ip:${context.rateLimitIpKey}`,
       AUTH_RATE_LIMITS.loginByIp,
@@ -791,7 +791,7 @@ export class AuthService {
       });
     }
 
-    // 2. Xác thực cấu trúc đầu vào bằng Zod.
+    // 2. Validate input schema with Zod.
     const parsed = loginInputSchema.safeParse(rawInput);
     if (!parsed.success) {
       throw new AuthDomainError({
@@ -803,8 +803,8 @@ export class AuthService {
     }
     const input = parsed.data;
 
-    // 3. Chống Brute-Force thông minh theo cặp `(email + IP)` chạy TRƯỚC truy DB và Argon2id:
-    //    chặn sớm trong thời gian Exponential Backoff (1s->2s->4s->8s) và ép Turnstile từ lần sai thứ 5.
+    // 3. Smart brute-force defense per `(email + IP)` runs BEFORE DB queries and Argon2id:
+    //    reject early during exponential backoff (1s->2s->4s->8s) and require Turnstile from the 5th failure.
     const pairState = await this.loginProtection.checkPair(input.email, context.rateLimitIpKey);
     if (pairState.backoffRemainingMs > 0) {
       throw new AuthDomainError({
@@ -843,15 +843,15 @@ export class AuthService {
       }
     }
 
-    // 4. Tra cứu danh tính theo email đã chuẩn hóa (ghi mốc thời gian chống timing side-channel).
+    // 4. Look up identity by normalized email (recording start timestamp against timing side-channels).
     const loginStartedAtMs = Date.now();
     const existing = await this.repository.findEmailIdentityWithUser(input.email);
     if (!existing || !existing.identity.passwordHash) {
-      // Chạy Argon2id giả cùng chi phí để thời gian phản hồi đồng nhất dù email không tồn tại.
+      // Run equal-cost dummy Argon2id verification so response timing stays uniform when the email does not exist.
       await verifyDummyPassword();
 
-      // Ghi nhận thất bại theo `(email + IP)` giống hệt nhánh sai mật khẩu để triệt tiêu oracle dò email
-      // thông qua việc quan sát ngưỡng kích hoạt Backoff / `requireCaptcha: true`.
+      // Record `(email + IP)` failure identically to the wrong-password branch to eliminate email enumeration oracles
+      // via observable backoff / `requireCaptcha: true` thresholds.
       const pairFailure = await this.loginProtection.recordPairFailure(
         input.email,
         context.rateLimitIpKey,
@@ -879,7 +879,7 @@ export class AuthService {
       });
     }
 
-    // 5. Đối chiếu mật khẩu qua Argon2id + Pepper đúng phiên bản.
+    // 5. Verify password using Argon2id + the matching Pepper version.
     const verification = await verifyPassword(
       input.password,
       existing.identity.passwordHash,
@@ -895,8 +895,8 @@ export class AuthService {
       const failedAt = this.now();
       const deviceInfo = parseDeviceInfo(context.userAgent);
 
-      // Tăng nguyên tử `failed_login_attempts` và chuyển `active -> locked` khi chạm ngưỡng 50
-      // trong cùng DB transaction khóa `users FOR UPDATE` (chống race condition gửi lặp email khóa).
+      // Atomically increment `failed_login_attempts` and transition `active -> locked` upon hitting 50
+      // within the same DB transaction locking `users FOR UPDATE` (preventing duplicate lock-alert email races).
       const lockOutcome = await this.repository.getDb().transaction(async (tx) => {
         const incremented = await this.repository.incrementFailedLoginAttemptsAndMaybeLock(
           {
@@ -958,8 +958,8 @@ export class AuthService {
 
       await this.equalizeResponseDuration(loginStartedAtMs, this.minLoginFailureResponseMs);
 
-      // Ngay cả khi vừa chạm mốc 50 lần sai, vẫn trả `401 INVALID_CREDENTIALS` cho mật khẩu sai
-      // để kẻ tấn công không biết email tồn tại hay tài khoản vừa bị khóa (chống User Enumeration).
+      // Even when hitting the 50-failure lockout threshold, still return `401 INVALID_CREDENTIALS` for wrong passwords
+      // so attackers cannot tell whether the email exists or was just locked (anti-enumeration).
       throw new AuthDomainError({
         status: 401,
         code: 'INVALID_CREDENTIALS',
@@ -968,9 +968,9 @@ export class AuthService {
       });
     }
 
-    // 6. Chỉ tiết lộ trạng thái tài khoản sau khi người gọi đã chứng minh biết đúng mật khẩu.
-    // Riêng trạng thái `deleted` phải đồng nhất tuyệt đối với email không tồn tại (ghi nhận pairFailure,
-    // kích hoạt Backoff/requireCaptcha và cân bằng thời gian phản hồi chống oracle dò tài khoản đã xóa).
+    // 6. Only disclose account status after the caller proves knowledge of the valid password.
+    // Specifically, `deleted` accounts must behave identically to non-existent emails (recording pairFailure,
+    // triggering Backoff/requireCaptcha, and padding response time to prevent deleted-account enumeration).
     if (existing.user.status === 'deleted') {
       const pairFailure = await this.loginProtection.recordPairFailure(
         input.email,
@@ -991,7 +991,7 @@ export class AuthService {
       this.throwForNonActiveLoginStatus(existing.user.status);
     }
 
-    // 7. Nếu Pepper version hoặc tham số Argon2id đã cũ -> tính toán bản băm mới ngoài DB transaction.
+    // 7. If the Pepper version or Argon2id parameters are outdated -> compute the upgraded hash outside the DB transaction.
     const rehashed = verification.needsRehash
       ? await hashPassword(input.password, this.pepperProvider)
       : null;
@@ -1001,8 +1001,8 @@ export class AuthService {
     const loginOutcome = await this.repository
       .getDb()
       .transaction<LoginTransactionOutcome>(async (tx) => {
-        // Khóa `users FOR SHARE` và xác minh lại trạng thái `active` bên trong transaction
-        // nhằm chặn TOCTOU nếu tài khoản vừa bị khóa/đình chỉ/xóa trong lúc chạy Argon2id (~100-250ms).
+        // Lock `users FOR SHARE` and re-verify `active` status inside the transaction
+        // to prevent TOCTOU if the account was locked/suspended/deleted while Argon2id was running (~100-250ms).
         const freshUser = await this.repository.lockUserById(existing.user.id, tx, 'share');
         if (!freshUser) {
           await this.recordFailedLoginForStatus(existing.user.id, 'deleted', context, tx);
@@ -1015,8 +1015,8 @@ export class AuthService {
 
         let rehashApplied = false;
         if (rehashed) {
-          // Compare-And-Swap theo `password_hash` hiện tại + `user_id` để không bao giờ ghi đè ngược
-          // mật khẩu mới nếu người dùng vừa đổi mật khẩu song song trong lúc Argon2id đang tính toán.
+          // Compare-And-Swap on current `password_hash` + `user_id` so we never overwrite
+          // a newer password if the user changed their password concurrently while Argon2id was computing.
           rehashApplied = await this.repository.updateIdentityPasswordHash(
             {
               identityId: existing.identity.id,
@@ -1030,7 +1030,7 @@ export class AuthService {
           );
         }
 
-        // Luôn đặt lại `failed_login_attempts = 0` (kể cả khi một request sai song song vừa tăng trước đó).
+        // Always reset `failed_login_attempts = 0` (even if a concurrent failed login just incremented it).
         await this.repository.resetFailedLoginAttempts(
           existing.identity.id,
           existing.user.id,
@@ -1076,7 +1076,7 @@ export class AuthService {
       this.throwForNonActiveLoginStatus(loginOutcome.status);
     }
 
-    // Đăng nhập thành công -> dọn sạch bộ đếm sai & backoff `(email + IP)` trên Redis (fail-safe).
+    // Login succeeded -> clear `(email + IP)` failure counter & backoff in Redis (fail-safe).
     await this.loginProtection
       .clearPair(input.email, context.rateLimitIpKey)
       .catch(() => undefined);
@@ -1089,12 +1089,12 @@ export class AuthService {
   }
 
   /**
-   * Yêu cầu đặt lại mật khẩu qua liên kết dùng một lần (Mục 4.4 — Phương án B UX kiểu Facebook):
-   * 1. Rate Limit chạy TRƯỚC theo IP (3/15p), sau khi chuẩn hóa email chạy thêm theo Email (3/15p).
-   * 2. Không tìm thấy email hoặc tài khoản đã `deleted` -> `404 NOT_FOUND` rõ ràng;
-   *    `pending_verification` / `suspended` -> `403` tương ứng.
-   * 3. Tài khoản `active` hoặc `locked` -> khóa `users FOR UPDATE`, vô hiệu hóa mọi token
-   *    `password_reset` cũ, sinh token 256-bit (lưu SHA-256, hạn 15 phút) và gửi link qua email.
+   * Request a one-time password reset link (Section 4.4 - Option B Facebook-style UX):
+   * 1. Enforce IP rate limit first (3/15m), then per-email rate limit (3/15m) after normalizing email.
+   * 2. Unknown email or `deleted` account -> explicit `404 NOT_FOUND`;
+   *    `pending_verification` / `suspended` -> corresponding `403`.
+   * 3. `active` or `locked` account -> lock `users FOR UPDATE`, invalidate all existing
+   *    `password_reset` tokens, generate a 256-bit token (stored as SHA-256, 15m TTL), and email the link.
    */
   async forgotPassword(
     rawInput: unknown,
@@ -1168,8 +1168,8 @@ export class AuthService {
     const resetTokenHash = hashTokenSha256(rawResetToken);
     const expiresAt = new Date(currentTime.getTime() + PASSWORD_RESET_TOKEN_TTL_MS);
 
-    // Khóa `users FOR UPDATE` trong transaction để đảm bảo tại mọi thời điểm chỉ có duy nhất
-    // 1 token `password_reset` còn hiệu lực và chặn TOCTOU nếu tài khoản vừa bị đình chỉ/xóa.
+    // Lock `users FOR UPDATE` inside the transaction to guarantee at most one active
+    // `password_reset` token at any time and prevent TOCTOU if the account was just suspended/deleted.
     const outcome = await this.repository
       .getDb()
       .transaction<ForgotPasswordTransactionOutcome>(async (tx) => {
@@ -1232,15 +1232,15 @@ export class AuthService {
   }
 
   /**
-   * Đặt lại mật khẩu bằng token ngẫu nhiên dùng một lần (Mục 4.4):
-   * 1. Rate Limit IP chạy TRƯỚC khi truy vấn DB hoặc băm Argon2id.
-   * 2. Xác thực token chưa dùng, chưa hết hạn và kiểm tra chính sách mật khẩu mới (12–128 ký tự).
-   * 3. Băm Argon2id + CURRENT_PEPPER_VERSION ngoài transaction.
-   * 4. Trong DB Transaction (khóa `users FOR UPDATE` -> `verification_tokens FOR UPDATE`):
-   *    - Xác minh lại token + trạng thái (`active` hoặc `locked`), mở khóa `locked -> active`,
-   *      reset `failed_login_attempts = 0`, tiêu thụ toàn bộ token `password_reset`/`password_change`.
-   *    - Thu hồi MỌI phiên đăng nhập cũ trong DB (`reason: 'password_reset'`) và ghi Audit Log `PASSWORD_RESET`.
-   * 5. Gửi email cảnh báo bảo mật (kèm thời gian, IP, thiết bị).
+   * Reset password using a one-time random token (Section 4.4):
+   * 1. Enforce IP rate limit BEFORE DB queries or Argon2id hashing.
+   * 2. Verify token is unconsumed and unexpired, and validate new password policy (12-128 chars).
+   * 3. Hash with Argon2id + CURRENT_PEPPER_VERSION outside the transaction.
+   * 4. Inside DB transaction (locking `users FOR UPDATE` -> `verification_tokens FOR UPDATE`):
+   *    - Re-verify token + account status (`active` or `locked`), unlock `locked -> active`,
+   *      reset `failed_login_attempts = 0`, and consume all `password_reset`/`password_change` tokens.
+   *    - Revoke ALL existing sessions in the DB (`reason: 'password_reset'`) and record `PASSWORD_RESET` audit log.
+   * 5. Send a security alert email (with timestamp, IP, and device).
    */
   async resetPassword(
     rawInput: unknown,
@@ -1273,7 +1273,7 @@ export class AuthService {
     const currentTime = this.now();
     const tokenHash = hashTokenSha256(input.token);
 
-    // Tra cứu sơ bộ trước khi băm Argon2id nhằm tránh bị DoS CPU bằng các token giả/hết hạn.
+    // Pre-check token before Argon2id hashing to prevent CPU DoS using forged or expired tokens.
     const candidateToken = await this.repository.findVerificationTokenByHash(
       'password_reset',
       tokenHash,
@@ -1329,15 +1329,15 @@ export class AuthService {
       });
     }
 
-    // Băm mật khẩu mới ngoài DB Transaction để không giữ khóa/kết nối PG trong lúc chạy Argon2id.
+    // Hash the new password outside the DB transaction to avoid holding PG locks/connections during Argon2id.
     const { hash: passwordHash, pepperVersion } = await hashPassword(
       input.newPassword,
       this.pepperProvider,
     );
     const deviceInfo = parseDeviceInfo(context.userAgent);
 
-    // Tuân thủ thứ tự khóa toàn cục (`users FOR UPDATE` -> `verification_tokens FOR UPDATE`
-    // -> `auth_identities` -> `sessions`) để triệt tiêu deadlock và chống replay đồng thời 1 token.
+    // Follow global lock ordering (`users FOR UPDATE` -> `verification_tokens FOR UPDATE`
+    // -> `auth_identities` -> `sessions`) to prevent deadlocks and concurrent replay of the same token.
     const outcome = await this.repository
       .getDb()
       .transaction<ResetPasswordTransactionOutcome>(async (tx) => {
@@ -1479,7 +1479,7 @@ export class AuthService {
         break;
     }
 
-    // Xóa bộ đếm sai `(email + IP)` của IP hiện tại sau khi mở khóa/đặt lại mật khẩu thành công.
+    // Clear the `(email + IP)` failure counter for the current IP after successful unlock/password reset.
     await this.loginProtection
       .clearPair(outcome.email, context.rateLimitIpKey)
       .catch(() => undefined);
@@ -1499,11 +1499,11 @@ export class AuthService {
   }
 
   /**
-   * Phát hành mã OTP 6 chữ số xác nhận đổi mật khẩu cho người dùng đã đăng nhập (Mục 4.5):
-   * - Kiểm tra quyền sở hữu qua `auth.policy.ts` (Deny by default).
-   * - Áp dụng cooldown bắt buộc 60 giây + giới hạn IP & giới hạn giờ theo `user.id`.
-   * - Vô hiệu hóa mọi OTP `password_change` cũ chưa dùng, tạo mã OTP mới (hạn 10 phút, HMAC-SHA256)
-   *   và gửi tới email chủ tài khoản.
+   * Issue a 6-digit OTP to confirm password change for an authenticated user (Section 4.5):
+   * - Enforces ownership via `auth.policy.ts` (deny by default).
+   * - Enforces a mandatory 60-second cooldown + per-IP and hourly per-`user.id` rate limits.
+   * - Invalidates all unconsumed `password_change` OTPs, generates a new OTP (10m TTL, HMAC-SHA256),
+   *   and emails it to the account owner.
    */
   async requestPasswordChangeOtp(
     principal: AuthenticatedPrincipal,
@@ -1524,7 +1524,7 @@ export class AuthService {
       });
     }
 
-    // Kiểm tra cooldown 60 giây trước hạn mức giờ để tránh nhấn lặp làm tiêu hao lượt giờ.
+    // Check the 60-second cooldown before the hourly limit so repeated clicks do not consume hourly quota.
     const cooldownLimit = await this.rateLimiter.consume(
       `change-password-otp:cooldown:${principal.user.id}`,
       AUTH_RATE_LIMITS.changePasswordOtpCooldown,
@@ -1591,7 +1591,7 @@ export class AuthService {
           },
           tx,
         );
-        // Vô hiệu hóa mọi ticket Bước 2 cũ khi người dùng bắt đầu chu kỳ xác thực OTP mới.
+        // Invalidate any existing Step 2 tickets when the user starts a fresh OTP verification cycle.
         await this.repository.consumeAllUnconsumedTokensByPurpose(
           lockedUser.id,
           'password_change_ticket',
@@ -1624,10 +1624,10 @@ export class AuthService {
   }
 
   /**
-   * Bước 1b đổi mật khẩu: xác minh mã OTP `password_change` đã gửi qua email và cấp ticket dùng một lần
-   * (thời hạn 10 phút, gắn chặt với `(userId, session.familyId)` qua SHA-256) để mở khóa Bước 2.
-   * - Gắn với `session.familyId` thay vì `session.id` để nếu Silent Refresh xoay vòng RT giữa Bước 1 và Bước 2
-   *   trên cùng thiết bị thì phiên xác nhận vẫn hợp lệ, nhưng thiết bị khác hoặc tài khoản khác tuyệt đối không dùng được.
+   * Password change Step 1b: verify the emailed `password_change` OTP and issue a single-use ticket
+   * (10m TTL, cryptographically bound to `(userId, session.familyId)` via SHA-256) to unlock Step 2.
+   * - Bound to `session.familyId` rather than `session.id` so Silent Refresh RT rotation between Step 1 and Step 2
+   *   on the same device preserves ticket validity, while strictly rejecting other devices or accounts.
    */
   async verifyPasswordChangeOtp(
     principal: AuthenticatedPrincipal,
@@ -1674,8 +1674,8 @@ export class AuthService {
     const input = parsed.data;
     const currentTime = this.now();
 
-    // Trả về kết quả phân nhánh (không throw trong tx) để việc tăng `attempt_count` / hủy OTP sau 5 lần sai
-    // luôn được COMMIT bền vững xuống PostgreSQL.
+    // Return a discriminated result (do not throw inside tx) so `attempt_count` increments / OTP invalidation after 5 failures
+    // are durably committed to PostgreSQL.
     const outcome = await this.repository
       .getDb()
       .transaction<VerifyPasswordChangeOtpTransactionOutcome>(async (tx) => {
@@ -1735,7 +1735,7 @@ export class AuthService {
           };
         }
 
-        // Tiêu thụ dứt điểm OTP Bước 1 và phát hành ticket 256-bit dùng một lần cho Bước 2.
+        // Permanently consume the Step 1 OTP and issue a single-use 256-bit ticket for Step 2.
         await this.repository.consumeAllUnconsumedTokensByPurpose(
           lockedUser.id,
           'password_change',
@@ -1812,19 +1812,19 @@ export class AuthService {
   }
 
   /**
-   * Bước 2 đổi mật khẩu khi đã đăng nhập (server-enforced 2-step flow):
-   * 1. Rate Limit IP + User chạy TRƯỚC mọi xử lý mật mã/DB nặng.
-   * 2. Bắt buộc phải có ticket dùng một lần hợp lệ từ Bước 1 (`HttpOnly` cookie, gắn với `(userId, session.familyId)`).
-   *    Tuyệt đối không cho phép nhảy thẳng vào Bước 2 khi chưa hoàn tất Bước 1.
-   * 3. Xác thực `currentPassword` và `newPassword`, đảm bảo `newPassword !== currentPassword` và mật khẩu mạnh.
-   * 4. Pre-check ticket trước Argon2id để tránh lãng phí CPU; nếu sai `currentPassword` sẽ tăng bộ đếm sai
-   *    trên ticket (tối đa 5 lần -> tự hủy ticket, bắt xác minh lại Bước 1).
-   * 5. Trong DB Transaction:
-   *    - Khóa `users FOR UPDATE` -> `advisory(familyId)` -> `verification_tokens FOR UPDATE` -> `sessions`.
-   *    - Kiểm tra lại ticket + CAS `password_hash` hiện tại.
-   *    - Cập nhật `password_hash` + `pepper_version` mới, tiêu thụ sạch mọi ticket/OTP/reset token,
-   *      thu hồi mọi phiên thiết bị khác, xoay vòng hoàn toàn phiên hiện tại (chống session fixation).
-   *    - Ghi Audit Log `PASSWORD_CHANGED` và gửi email cảnh báo bảo mật (fail-safe).
+   * Password change Step 2 for authenticated users (server-enforced 2-step flow):
+   * 1. Enforce IP + User rate limits BEFORE any heavy crypto/DB work.
+   * 2. Require a valid single-use ticket from Step 1 (`HttpOnly` cookie, bound to `(userId, session.familyId)`).
+   *    Strictly block skipping directly to Step 2 without completing Step 1.
+   * 3. Validate `currentPassword` and `newPassword`, ensuring `newPassword !== currentPassword` and strong password policy.
+   * 4. Pre-check ticket before Argon2id to avoid wasting CPU; wrong `currentPassword` increments the ticket failure
+   *    counter (max 5 attempts -> auto-invalidates ticket, requiring Step 1 re-verification).
+   * 5. Inside DB transaction:
+   *    - Lock `users FOR UPDATE` -> `advisory(familyId)` -> `verification_tokens FOR UPDATE` -> `sessions`.
+   *    - Re-verify ticket + CAS on current `password_hash`.
+   *    - Update `password_hash` + `pepper_version`, consume all tickets/OTPs/reset tokens,
+   *      revoke all other device sessions, and fully rotate the current session (preventing session fixation).
+   *    - Record `PASSWORD_CHANGED` audit log and send a security alert email (fail-safe).
    */
   async changePassword(
     principal: AuthenticatedPrincipal,
@@ -1860,7 +1860,7 @@ export class AuthService {
       });
     }
 
-    // Chặn tuyệt đối mọi yêu cầu nhảy cóc Bước 1 trước khi chạy Zod/Argon2id.
+    // Strictly reject any attempt to bypass Step 1 before running Zod/Argon2id.
     const normalizedTicket = rawTicket?.trim() ?? '';
     if (normalizedTicket.length < 32 || normalizedTicket.length > 256) {
       throw new AuthDomainError({
@@ -1905,14 +1905,14 @@ export class AuthService {
       });
     }
 
-    // Ràng buộc ticket vào đúng `(purpose, userId, session.familyId)` để chặn dùng chéo user/thiết bị.
+    // Bind ticket to `(purpose, userId, session.familyId)` to prevent cross-user or cross-device reuse.
     const ticketHash = hashScopedTokenSha256(normalizedTicket, {
       purpose: 'password_change_ticket',
       userId: principal.user.id,
       sessionFamilyId: principal.session.familyId,
     });
 
-    // Pre-check ticket trước khi tốn CPU chạy Argon2id.
+    // Pre-check ticket before spending CPU on Argon2id.
     const precheckTime = this.now();
     const candidateTicket = await this.repository.findVerificationTokenByHashForUser(
       principal.user.id,
@@ -1948,7 +1948,7 @@ export class AuthService {
       });
     }
 
-    // Xác minh mật khẩu hiện tại ngoài DB Transaction để không giữ row lock khi chạy Argon2id.
+    // Verify current password outside the DB transaction to avoid holding row locks during Argon2id.
     const currentVerification = await verifyPassword(
       input.currentPassword,
       identity.passwordHash,
@@ -2047,7 +2047,7 @@ export class AuthService {
       });
     }
 
-    // Băm mật khẩu mới bằng Argon2id + CURRENT_PEPPER_VERSION ngoài transaction.
+    // Hash new password with Argon2id + CURRENT_PEPPER_VERSION outside the transaction.
     const { hash: newPasswordHash, pepperVersion } = await hashPassword(
       input.newPassword,
       this.pepperProvider,
@@ -2056,8 +2056,8 @@ export class AuthService {
     const currentTime = this.now();
     const expectedPreviousHash = identity.passwordHash;
 
-    // Quan trọng: trả về kết quả phân nhánh cho các nhánh lỗi ticket trước khi ghi dữ liệu mới
-    // để việc đánh dấu hết hạn/hủy ticket được COMMIT. Mọi lỗi SAU khi đã ghi mật khẩu phải `throw` để ROLLBACK.
+    // Important: return discriminated results for ticket-failure branches prior to writing new state
+    // so ticket expiration/invalidation updates are committed. Any error AFTER updating the password must `throw` to ROLLBACK.
     const outcome = await this.repository
       .getDb()
       .transaction<ChangePasswordTransactionOutcome>(async (tx) => {
@@ -2079,8 +2079,8 @@ export class AuthService {
           return { kind: 'unauthorized' };
         }
 
-        // Tuân thủ thứ tự khóa toàn cục (`users FOR UPDATE` -> `advisory(familyId)` -> `verification_tokens` -> `sessions`)
-        // TRƯỚC khi thực hiện bất kỳ thao tác ghi nào.
+        // Follow global lock ordering (`users FOR UPDATE` -> `advisory(familyId)` -> `verification_tokens` -> `sessions`)
+        // BEFORE performing any writes.
         await this.repository.acquireSessionFamilyLock(currentSession.familyId, tx);
 
         const freshIdentity = await this.repository.findEmailIdentityByUserId(lockedUser.id, tx);
@@ -2146,7 +2146,7 @@ export class AuthService {
           currentTime,
           tx,
         );
-        // Vô hiệu hóa luôn mọi link quên mật khẩu còn tồn đọng khi chủ tài khoản vừa chủ động đổi mật khẩu.
+        // Also invalidate any outstanding password-reset links once the owner proactively changes their password.
         await this.repository.consumeAllUnconsumedTokensByPurpose(
           lockedUser.id,
           'password_reset',
@@ -2154,7 +2154,7 @@ export class AuthService {
           tx,
         );
 
-        // 1. Thu hồi tất cả các phiên trên thiết bị khác.
+        // 1. Revoke all sessions on other devices.
         const revokedOtherSessionsCount = await this.repository.revokeAllUserSessions(
           {
             userId: lockedUser.id,
@@ -2165,8 +2165,8 @@ export class AuthService {
           tx,
         );
 
-        // 2. Xoay vòng hoàn toàn phiên của thiết bị hiện tại (chống session fixation):
-        //    thu hồi phiên cũ để token AT/RT cũ không thể tái sử dụng rồi phát hành phiên + family_id mới.
+        // 2. Fully rotate the current device's session (preventing session fixation):
+        //    revoke the old session so prior AT/RT tokens cannot be reused, then issue a new session + family_id.
         const rotatedOldSession = await this.repository.revokeSessionById(
           currentSession.id,
           lockedUser.id,
@@ -2175,8 +2175,8 @@ export class AuthService {
           tx,
         );
         if (!rotatedOldSession) {
-          // Bắt buộc `throw` để PostgreSQL ROLLBACK toàn bộ cập nhật mật khẩu & thu hồi phiên
-          // thay vì commit nửa vời không cấp được phiên mới cho thiết bị hiện tại.
+          // Must `throw` so PostgreSQL rolls back all password updates & session revocations
+          // rather than half-committing without issuing a replacement session for the current device.
           throw new AuthDomainError({
             status: 401,
             code: 'UNAUTHORIZED',
@@ -2303,7 +2303,7 @@ export class AuthService {
           }
         }
 
-        // Tài khoản chưa xác minh đã quá hạn (>= 24 giờ): cho phép đăng ký đè sạch sẽ (Mục 4.1).
+        // Unverified account has expired (>= 24 hours): allow a clean overwrite registration (Section 4.1).
         const { hash: passwordHash, pepperVersion } = await hashPassword(
           input.password,
           this.pepperProvider,
@@ -2400,16 +2400,16 @@ export class AuthService {
         return;
       }
 
-      // Tài khoản `pending_verification` còn trong hạn (< 24 giờ): TUYỆT ĐỐI không ghi đè mật khẩu
-      // (chống pre-account takeover), chỉ cấp lại OTP mới (nếu hết cooldown) và vô hiệu hóa OTP cũ.
+      // `pending_verification` account still within window (< 24 hours): NEVER overwrite the password
+      // (preventing pre-account takeover); only issue a new OTP (if cooldown elapsed) and invalidate prior OTPs.
       const cooldown = await this.rateLimiter.consume(
         `resend:cooldown:${input.email}`,
         AUTH_RATE_LIMITS.resendVerificationCooldown,
       );
 
       if (!cooldown.allowed) {
-        // Chạy 1 lượt Argon2id giả để cân bằng thời gian phản hồi 202 với luồng tạo tài khoản mới
-        // (Rate Limit IP + Turnstile đã xác thực ở bước trên).
+        // Run a dummy Argon2id pass to equalize 202 response timing with the new-account creation flow
+        // (IP rate limit + Turnstile were already verified above).
         await verifyDummyPassword();
         await this.auditLogService.record({
           userId: existing.user.id,
@@ -2489,7 +2489,7 @@ export class AuthService {
       return;
     }
 
-    // Email đã được đăng ký (active / locked / suspended / deleted): trả lỗi 409 rõ ràng để điều hướng sang Đăng nhập (Mục 4.1).
+    // Email is already registered (active / locked / suspended / deleted): return an explicit 409 to redirect to Login (Section 4.1).
     await this.auditLogService.record({
       userId: existing.user.id,
       action: 'REGISTER',
@@ -2720,9 +2720,9 @@ export class AuthService {
   }
 
   /**
-   * Gửi email cảnh báo bảo mật sau khi giao dịch đặt lại/đổi mật khẩu ĐÃ COMMIT thành công:
-   * nếu dịch vụ SMTP tạm gián đoạn chỉ ghi log cảnh báo an toàn (không chứa dữ liệu nhạy cảm)
-   * để không làm hỏng phản hồi HTTP hoặc làm mất cookie phiên mới vừa cấp cho thiết bị hiện tại.
+   * Send a security alert email after the password reset/change transaction HAS COMMITTED:
+   * if SMTP is temporarily unavailable, only log a redacted warning (no sensitive data)
+   * so we do not fail the HTTP response or drop the newly issued session cookies for the current device.
    */
   private async sendPasswordAlertEmailSafe(
     kind: 'reset' | 'changed',
@@ -2769,9 +2769,9 @@ export class AuthService {
   }
 
   /**
-   * Gửi email cảnh báo bảo mật khi tài khoản chạm mốc 50 lần sai liên tiếp và tự khóa `locked`.
-   * Chạy sau khi DB transaction ĐÃ COMMIT theo cơ chế fail-safe để sự cố SMTP không làm hỏng phản hồi `401`
-   * hay tạo kênh phân biệt trạng thái tài khoản cho kẻ tấn công.
+   * Send a security alert email when an account hits 50 consecutive failures and auto-locks (`locked`).
+   * Runs fail-safe after the DB transaction HAS COMMITTED so SMTP outages cannot break the `401` response
+   * or create a side-channel for attackers to infer account status.
    */
   private async sendAccountLockedAlertEmailSafe(data: {
     readonly toEmail: string;

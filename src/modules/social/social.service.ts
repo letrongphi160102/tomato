@@ -35,8 +35,8 @@ import {
 export const PRIVACY_PENDING_BATCH_SIZE = 100;
 
 /**
- * DTO allowlist cho mỗi dòng trong danh sách Người theo dõi / Đang theo dõi.
- * Tuyệt đối không lộ `id` (UUIDv7), `avatarStorageKey` hay `email`.
+ * Allowlisted DTO for each row in Followers / Following lists.
+ * Never exposes `id` (UUIDv7), `avatarStorageKey`, or `email`.
  */
 export interface SocialUserListItemDto {
   readonly public_id: string;
@@ -45,7 +45,7 @@ export interface SocialUserListItemDto {
   readonly avatarUrl: string | null;
   readonly isPrivate: boolean;
   readonly followStatus: SocialFollowStatus;
-  /** Chỉ `true` khi đối phương đang có `status = 'following'` với người xem. */
+  /** `true` only when the other user has `status = 'following'` toward the viewer. */
   readonly followedBy: boolean;
   readonly isOwnProfile: boolean;
 }
@@ -195,9 +195,9 @@ export class SocialService {
   }
 
   /**
-   * State machine Follow (`none -> requested | following`):
-   * - Idempotent, khóa cặp `{actor, target}` theo `id ASC FOR UPDATE`, cập nhật bộ đếm đồng bộ trong 1 transaction.
-   * - Dùng chung hạn mức 30 lần/giờ/user với Unfollow.
+   * Follow state machine (`none -> requested | following`):
+   * - Idempotent; locks `{actor, target}` in `id ASC FOR UPDATE` order and updates counters atomically in one transaction.
+   * - Shares the 30 actions/hour/user rate limit with Unfollow.
    */
   async followUser(
     actor: AuthenticatedPrincipal,
@@ -267,8 +267,8 @@ export class SocialService {
           };
         }
 
-        // Trạng thái hiện tại là `requested`: nếu target vẫn riêng tư thì idempotent;
-        // nếu target đã chuyển sang công khai thì nâng cấp lên `following` và cộng bộ đếm.
+        // Current state is `requested`: idempotent if target is still private;
+        // if target switched to public, promote to `following` and increment counters.
         if (lockedTarget.isPrivate) {
           return {
             followStatus: 'requested' as const,
@@ -399,7 +399,7 @@ export class SocialService {
   }
 
   /**
-   * Hủy theo dõi hoặc hủy yêu cầu theo dõi đang chờ (`following | requested -> none`, idempotent).
+   * Unfollows or cancels a pending follow request (`following | requested -> none`, idempotent).
    */
   async unfollowUser(
     actor: AuthenticatedPrincipal,
@@ -740,7 +740,7 @@ export class SocialService {
       }
 
       if (this.notificationService) {
-        // Chỉ gỡ yêu cầu khỏi chuông của người từ chối; không gửi thông báo cho người bị từ chối.
+        // Remove the request only from the decliner's notification bell; do not notify the declined requester.
         pendingDispatches.push(
           await this.notificationService.removeFollowRequestNotificationsInTx(tx, {
             recipientId: lockedActor.id,
@@ -999,12 +999,12 @@ export class SocialService {
   }
 
   /**
-   * Chặn người dùng hai chiều:
-   * - Trong cùng 1 transaction (đã khóa `{actor, target}` theo `id ASC FOR UPDATE`):
-   *   1. Chèn bản ghi chặn `blocks(actor, target)` (idempotent).
-   *   2. Xóa mọi `follows` và `follow requests` ở CẢ HAI CHIỀU.
-   *   3. Cập nhật lại đồng bộ `followers_count`/`following_count` cho cả hai bên.
-   *   4. Không gửi bất kỳ thông báo nào cho người bị chặn.
+   * Bidirectional user block:
+   * - Within a single transaction (locking `{actor, target}` in `id ASC FOR UPDATE` order):
+   *   1. Inserts `blocks(actor, target)` idempotently.
+   *   2. Removes all `follows` and `follow requests` in BOTH directions.
+   *   3. Atomically reconciles `followers_count`/`following_count` for both accounts.
+   *   4. Sends zero notifications to the blocked user.
    */
   async blockUser(
     actor: AuthenticatedPrincipal,
@@ -1072,14 +1072,14 @@ export class SocialService {
         tx,
       );
 
-      // Luôn dọn sạch mọi quan hệ follow/request cả hai chiều để đảm bảo bất biến.
+      // Always purge any follow/request records in both directions to preserve invariants.
       const deletedFollows = await this.repository.deleteFollowsBothDirections(
         lockedActor.id,
         lockedTarget.id,
         tx,
       );
 
-      // Ẩn & chuyển trạng thái hội thoại chờ (nếu có) ở phía người chặn.
+      // Hide and transition any pending conversation on the blocker's side.
       if (typeof this.repository.declineDirectConversationOnBlock === 'function') {
         await this.repository.declineDirectConversationOnBlock(
           lockedActor.id,
@@ -1089,7 +1089,7 @@ export class SocialService {
         );
       }
 
-      // Cưỡng chế ngắt tức thì mọi cuộc gọi đang `ringing` hoặc `connected` giữa 2 người dùng.
+      // Immediately terminate any `ringing` or `connected` call between the two users.
       if (this.callSignalingService) {
         const terminatedCalls = await this.callSignalingService.terminateActiveCallsOnBlockInTx(
           tx,
@@ -1104,7 +1104,7 @@ export class SocialService {
         pendingCallDispatches.push(...terminatedCalls);
       }
 
-      // Xóa sạch toàn bộ thông báo hai chiều (bao gồm cả follow_request và message_request) giữa A và B trong DB; im lặng tuyệt đối với B.
+      // Purge all bidirectional notifications (including follow_request and message_request) between A and B in DB; stay silent toward B.
       if (this.notificationService) {
         pendingDispatches.push(
           await this.notificationService.purgeNotificationsOnBlockInTx(tx, {
@@ -1184,9 +1184,9 @@ export class SocialService {
   }
 
   /**
-   * Bỏ chặn tài khoản:
-   * - Luôn cho phép gỡ bản ghi chặn hiện có ngay cả khi tài khoản kia đang `locked`/`suspended` (tránh kẹt danh sách chặn).
-   * - Không bao giờ tự khôi phục quan hệ theo dõi trước đây.
+   * Unblocks an account:
+   * - Always allows removing an existing block even when the other account is `locked`/`suspended` (prevents stuck blocklists).
+   * - Never automatically restores prior follow relationships.
    */
   async unblockUser(
     actor: AuthenticatedPrincipal,
@@ -1292,12 +1292,12 @@ export class SocialService {
   }
 
   /**
-   * Cập nhật cài đặt Quyền riêng tư (`isPrivate`, `showActiveStatus`, `showReadReceipts`):
-   * - Khi chuyển từ Riêng tư -> Công khai:
-   *   1. Giao dịch đầu tiên khóa chính `actor` và đặt `is_private = false` ngay để chấm dứt phát sinh yêu cầu `'requested'` mới.
-   *   2. Sau đó xử lý toàn bộ yêu cầu đang chờ theo từng lô nhỏ (`privacyBatchSize`, mặc định 100 dòng/transaction),
-   *      mỗi lô khóa theo đúng thứ tự `id ASC FOR UPDATE` để tránh lock contention / deadlock.
-   * - Khi tắt `showActiveStatus`: xóa ngay key Redis `presence:{userId}` để ẩn trạng thái tức thì.
+   * Updates privacy settings (`isPrivate`, `showActiveStatus`, `showReadReceipts`):
+   * - When switching Private -> Public:
+   *   1. First transaction locks `actor` and sets `is_private = false` immediately to stop new `'requested'` rows.
+   *   2. Drains pending requests in small batches (`privacyBatchSize`, default 100 rows/transaction),
+   *      locking each batch in `id ASC FOR UPDATE` order to avoid lock contention and deadlocks.
+   * - When disabling `showActiveStatus`: immediately deletes Redis key `presence:{userId}` to hide status right away.
    */
   async updateOwnPrivacySettings(
     actor: AuthenticatedPrincipal,
@@ -1326,7 +1326,7 @@ export class SocialService {
     const acceptPendingRequests = parsed.data.acceptPendingRequests ?? true;
     const currentTime = this.now();
 
-    // Bước 1: Cập nhật các cờ riêng tư nguyên tử trong 1 transaction.
+    // Step 1: Atomically update privacy flags in a single transaction.
     const step1 = await this.repository.getDb().transaction(async (tx) => {
       const lockedUsers = await this.repository.lockUsersInCanonicalOrder([actor.user.id], tx);
       const lockedActor = lockedUsers.get(actor.user.id);
@@ -1406,12 +1406,12 @@ export class SocialService {
       };
     });
 
-    // Nếu người dùng vừa tắt Trạng thái hoạt động -> xóa ngay key Redis `presence:{userId}`.
+    // If the user just disabled Active Status, immediately delete Redis key `presence:{userId}`.
     if (requestedShowActiveStatus === false && this.presenceService) {
       await this.presenceService.clearUserPresence(actor.user.id);
     }
 
-    // Bước 2: Khi chuyển sang chế độ Công khai, xử lý các yêu cầu `'requested'` còn tồn theo từng lô nhỏ.
+    // Step 2: When switching to Public, process remaining `'requested'` rows in small batches.
     let acceptedRequestsCount = 0;
     let latestFollowersCount = step1.followersCount;
 
@@ -1457,7 +1457,7 @@ export class SocialService {
             return { stop: false, accepted: 0, followersCount: lockedActor.followersCount };
           }
 
-          // Khóa lô `[actor.id, ...batchFollowerIds]` theo đúng thứ tự `id ASC FOR UPDATE`.
+          // Lock batch `[actor.id, ...batchFollowerIds]` strictly in `id ASC FOR UPDATE` order.
           const lockedUsers = await this.repository.lockUsersInCanonicalOrder(
             [actor.user.id, ...batchFollowerIds],
             tx,

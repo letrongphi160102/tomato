@@ -20,6 +20,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { authFetch } from '@/lib/auth-client';
 import {
+  translateApiError,
+  translateFieldDetails,
+  translateValidationMessage,
+} from '@/lib/i18n/error-translator';
+import { useI18n } from '@/lib/i18n/locale-context';
+import {
   changePasswordInputSchema,
   verifyPasswordChangeOtpInputSchema,
 } from '@/modules/auth/auth.schemas';
@@ -71,11 +77,16 @@ function formatCountdown(totalSeconds: number): string {
 }
 
 export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProps) {
+  const { messages, t, tCount } = useI18n();
+  const messagesRef = React.useRef(messages);
+  React.useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
   const router = useRouter();
 
   const [phase, setPhase] = React.useState<ChangePasswordPhase>('verify_otp');
 
-  // Giai đoạn xác nhận email qua mã 6 chữ số
+  // Step 1: Email verification via 6-digit code
   const [otpCode, setOtpCode] = React.useState('');
   const [otpRequesting, setOtpRequesting] = React.useState(false);
   const [otpCooldownSeconds, setOtpCooldownSeconds] = React.useState(0);
@@ -84,7 +95,7 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
     readonly text: string;
   } | null>(null);
 
-  // Giai đoạn đặt mật khẩu mới (chỉ mở sau khi server cấp HttpOnly ticket dùng một lần)
+  // Step 2: Set new password (unlocked only after the server issues a single-use HttpOnly ticket)
   const [ticketRemainingSeconds, setTicketRemainingSeconds] = React.useState(0);
   const [currentPassword, setCurrentPassword] = React.useState('');
   const [newPassword, setNewPassword] = React.useState('');
@@ -146,7 +157,7 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
       setTicketRemainingSeconds((prev) => {
         if (prev <= 1) {
           resetToVerification(
-            'Thời gian xác nhận đã hết hạn. Vui lòng yêu cầu mã xác nhận mới qua email.',
+            messagesRef.current.settings.security.changePassword.ticketExpiredNotice,
           );
           return 0;
         }
@@ -194,14 +205,20 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
         setOtpCooldownSeconds(data.cooldownSeconds || DEFAULT_OTP_COOLDOWN_SECONDS);
         setOtpNotice({
           variant: 'success',
-          text: data.message,
+          text: t('settings.security.changePassword.otpSentSuccess'),
         });
         return;
       }
 
       const errorBody = (await response.json().catch(() => ({}))) as ApiErrorPayload;
-      const serverMessage =
-        errorBody.error?.message ?? 'Không thể gửi mã xác nhận. Vui lòng thử lại.';
+      const serverMessage = translateApiError(
+        {
+          code: errorBody.error?.code,
+          message: errorBody.error?.message,
+          fallbackKey: 'settings.security.changePassword.otpSendError',
+        },
+        messages,
+      );
 
       if (response.status === 429 || errorBody.error?.code === 'RATE_LIMITED') {
         const retryHeader = Number(response.headers.get('Retry-After') ?? '60');
@@ -222,7 +239,7 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
     } catch {
       setOtpNotice({
         variant: 'destructive',
-        text: 'Không thể kết nối đến máy chủ. Vui lòng thử lại.',
+        text: t('settings.security.changePassword.networkError'),
       });
     } finally {
       setOtpRequesting(false);
@@ -240,7 +257,9 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
 
     const parsed = verifyPasswordChangeOtpInputSchema.safeParse({ otpCode });
     if (!parsed.success) {
-      const otpError = parsed.error.issues[0]?.message ?? 'Vui lòng nhập đủ 6 chữ số.';
+      const otpError = parsed.error.issues[0]?.message
+        ? translateValidationMessage(parsed.error.issues[0].message, messages)
+        : t('settings.security.changePassword.otpClientRequired');
       setFieldErrors({ otpCode: otpError });
       setStatus('error');
       setBannerMessage(otpError);
@@ -278,8 +297,14 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
 
       const errorBody = (await response.json().catch(() => ({}))) as ApiErrorPayload;
       const serverCode = errorBody.error?.code;
-      const serverMessage =
-        errorBody.error?.message ?? 'Mã xác nhận không đúng hoặc đã hết hạn. Vui lòng thử lại.';
+      const serverMessage = translateApiError(
+        {
+          code: errorBody.error?.code,
+          message: errorBody.error?.message,
+          fallbackKey: 'settings.security.changePassword.verifyFallbackError',
+        },
+        messages,
+      );
 
       if (response.status === 429 || serverCode === 'RATE_LIMITED') {
         const retryHeader = Number(response.headers.get('Retry-After') ?? '60');
@@ -291,18 +316,17 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
         return;
       }
 
+      const translatedDetails = translateFieldDetails(errorBody.error?.details, messages);
       const nextErrors: FieldErrors = {};
-      for (const detail of errorBody.error?.details ?? []) {
-        if (detail.field === 'otpCode' && !nextErrors.otpCode) {
-          nextErrors.otpCode = detail.message;
-        }
+      if (translatedDetails.otpCode) {
+        nextErrors.otpCode = translatedDetails.otpCode;
       }
       setFieldErrors(nextErrors);
       setStatus('error');
       setBannerMessage(serverMessage);
     } catch {
       setStatus('error');
-      setBannerMessage('Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng và thử lại.');
+      setBannerMessage(t('auth.common.networkError'));
     }
   }
 
@@ -316,9 +340,9 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
     setBannerMessage('');
 
     if (newPassword !== confirmPassword) {
-      setFieldErrors({ confirmPassword: 'Xác nhận mật khẩu mới không khớp.' });
+      setFieldErrors({ confirmPassword: t('auth.common.confirmPasswordMismatchField') });
       setStatus('error');
-      setBannerMessage('Mật khẩu xác nhận chưa trùng khớp. Vui lòng kiểm tra lại.');
+      setBannerMessage(t('auth.common.confirmPasswordMismatchBanner'));
       return;
     }
 
@@ -331,12 +355,12 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
       for (const issue of clientParsed.error.issues) {
         const key = issue.path[0] as keyof FieldErrors | undefined;
         if (key && !nextErrors[key]) {
-          nextErrors[key] = issue.message;
+          nextErrors[key] = translateValidationMessage(issue.message, messages);
         }
       }
       setFieldErrors(nextErrors);
       setStatus('error');
-      setBannerMessage('Vui lòng kiểm tra lại các trường thông tin bên dưới.');
+      setBannerMessage(t('settings.security.changePassword.clientCheckFields'));
       return;
     }
 
@@ -371,8 +395,12 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
         setStatus('success');
         setBannerMessage(
           data.revokedOtherSessionsCount > 0
-            ? `${data.message} (${data.revokedOtherSessionsCount} thiết bị khác đã được đăng xuất).`
-            : data.message,
+            ? tCount(
+                'settings.security.changePassword.updateSuccessWithCountOne',
+                'settings.security.changePassword.updateSuccessWithCountOther',
+                data.revokedOtherSessionsCount,
+              )
+            : t('settings.security.changePassword.updateSuccessBody'),
         );
         await onPasswordChanged?.();
         return;
@@ -380,8 +408,14 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
 
       const errorBody = (await response.json().catch(() => ({}))) as ApiErrorPayload;
       const serverCode = errorBody.error?.code;
-      const serverMessage =
-        errorBody.error?.message ?? 'Đổi mật khẩu chưa thành công. Vui lòng thử lại.';
+      const serverMessage = translateApiError(
+        {
+          code: errorBody.error?.code,
+          message: errorBody.error?.message,
+          fallbackKey: 'settings.security.changePassword.updateFallbackError',
+        },
+        messages,
+      );
 
       if (response.status === 429 || serverCode === 'RATE_LIMITED') {
         const retryHeader = Number(response.headers.get('Retry-After') ?? '60');
@@ -393,17 +427,22 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
         return;
       }
 
-      // Nếu ticket hết hạn, không hợp lệ hoặc đã vượt số lần sai mật khẩu hiện tại -> yêu cầu xác nhận email lại.
+      // If the ticket is expired, invalid, or exceeded current-password attempts -> require email re-verification.
       if (response.status === 403) {
         resetToVerification(serverMessage);
         return;
       }
 
+      const translatedDetails = translateFieldDetails(errorBody.error?.details, messages);
       const nextErrors: FieldErrors = {};
-      for (const detail of errorBody.error?.details ?? []) {
-        const key = detail.field as keyof FieldErrors | undefined;
-        if (key && !nextErrors[key]) {
-          nextErrors[key] = detail.message;
+      for (const field of [
+        'otpCode',
+        'currentPassword',
+        'newPassword',
+        'confirmPassword',
+      ] as const) {
+        if (translatedDetails[field]) {
+          nextErrors[field] = translatedDetails[field];
         }
       }
 
@@ -412,7 +451,7 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
       setBannerMessage(serverMessage);
     } catch {
       setStatus('error');
-      setBannerMessage('Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng và thử lại.');
+      setBannerMessage(t('auth.common.networkError'));
     }
   }
 
@@ -425,12 +464,9 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
       <CardHeader className="border-b pb-4">
         <div className="flex items-center gap-2">
           <KeyRound className="size-5 text-primary" aria-hidden="true" />
-          <CardTitle className="text-lg">Đổi mật khẩu</CardTitle>
+          <CardTitle className="text-lg">{t('settings.security.changePassword.title')}</CardTitle>
         </div>
-        <CardDescription>
-          Xác nhận qua email trước khi đặt mật khẩu mới. Sau khi cập nhật, các thiết bị khác sẽ tự
-          động được đăng xuất.
-        </CardDescription>
+        <CardDescription>{t('settings.security.changePassword.description')}</CardDescription>
       </CardHeader>
 
       <CardContent className="space-y-5 pt-5">
@@ -452,7 +488,7 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
             <Alert variant="success">
               <ShieldCheck aria-hidden="true" />
               <div>
-                <AlertTitle>Đã cập nhật mật khẩu</AlertTitle>
+                <AlertTitle>{t('settings.security.changePassword.updateSuccessTitle')}</AlertTitle>
                 <AlertDescription>{bannerMessage}</AlertDescription>
               </div>
             </Alert>
@@ -462,12 +498,17 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
             <Alert variant="warning">
               <Clock aria-hidden="true" />
               <div>
-                <AlertTitle>Vui lòng chờ một lát</AlertTitle>
+                <AlertTitle>{t('auth.common.rateLimitTitle')}</AlertTitle>
                 <AlertDescription>
                   {bannerMessage}
                   {submitRetryAfterSeconds > 0 ? (
                     <span className="mt-1 block font-medium">
-                      Thời gian chờ còn lại: {submitRetryAfterSeconds} giây.
+                      {tCount(
+                        'auth.common.rateLimitRemainingOne',
+                        'auth.common.rateLimitRemainingOther',
+                        submitRetryAfterSeconds,
+                        { seconds: submitRetryAfterSeconds },
+                      )}
                     </span>
                   ) : null}
                 </AlertDescription>
@@ -480,7 +521,9 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
               <AlertCircle aria-hidden="true" />
               <div>
                 <AlertTitle>
-                  {isUpdatingPassword ? 'Đổi mật khẩu chưa thành công' : 'Xác nhận chưa thành công'}
+                  {isUpdatingPassword
+                    ? t('settings.security.changePassword.updateErrorTitle')
+                    : t('settings.security.changePassword.verifyErrorTitle')}
                 </AlertTitle>
                 <AlertDescription>{bannerMessage}</AlertDescription>
               </div>
@@ -492,10 +535,11 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
           <div className="space-y-5">
             <div className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-0.5 text-sm">
-                <p className="font-medium text-foreground">Nhận mã xác nhận qua email</p>
+                <p className="font-medium text-foreground">
+                  {t('settings.security.changePassword.step1Title')}
+                </p>
                 <p className="text-xs text-muted-foreground">
-                  Chúng tôi sẽ gửi mã gồm 6 chữ số có hiệu lực trong 10 phút tới email tài khoản của
-                  bạn.
+                  {t('settings.security.changePassword.step1Description')}
                 </p>
               </div>
 
@@ -510,17 +554,19 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
                 {otpRequesting ? (
                   <>
                     <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                    Đang gửi mã...
+                    {t('settings.security.changePassword.sendingOtpButton')}
                   </>
                 ) : otpCooldownSeconds > 0 ? (
                   <>
                     <Clock className="size-4" aria-hidden="true" />
-                    Gửi lại sau {otpCooldownSeconds}s
+                    {t('settings.security.changePassword.resendOtpCooldown', {
+                      seconds: otpCooldownSeconds,
+                    })}
                   </>
                 ) : (
                   <>
                     <Mail className="size-4" aria-hidden="true" />
-                    Gửi mã xác nhận
+                    {t('settings.security.changePassword.sendOtpButton')}
                   </>
                 )}
               </Button>
@@ -528,7 +574,9 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
 
             <form onSubmit={handleVerifyOtpSubmit} noValidate className="space-y-4">
               <div className="space-y-1.5 sm:max-w-xs">
-                <Label htmlFor="change-otp-code">Mã xác nhận (6 chữ số)</Label>
+                <Label htmlFor="change-otp-code">
+                  {t('settings.security.changePassword.otpLabel')}
+                </Label>
                 <Input
                   id="change-otp-code"
                   name="otpCode"
@@ -561,14 +609,14 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
                   {isSubmitting ? (
                     <>
                       <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                      Đang xác nhận...
+                      {t('settings.security.changePassword.verifyingButton')}
                     </>
                   ) : submitRetryAfterSeconds > 0 ? (
-                    `Thử lại sau ${submitRetryAfterSeconds}s`
+                    t('auth.common.retryInSeconds', { seconds: submitRetryAfterSeconds })
                   ) : (
                     <>
                       <CheckCircle2 className="size-4" aria-hidden="true" />
-                      Xác nhận
+                      {t('settings.security.changePassword.verifyButton')}
                     </>
                   )}
                 </Button>
@@ -583,19 +631,21 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
                 aria-hidden="true"
               />
               <span>
-                Đã xác nhận email. Thời gian còn lại để cập nhật mật khẩu:{' '}
+                {t('settings.security.changePassword.ticketRemainingBanner')}{' '}
                 <strong className="font-mono">{formatCountdown(ticketRemainingSeconds)}</strong>
               </span>
             </div>
 
             <form onSubmit={handleChangePasswordSubmit} noValidate className="space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="change-current-password">Mật khẩu hiện tại</Label>
+                <Label htmlFor="change-current-password">
+                  {t('settings.security.changePassword.currentPasswordLabel')}
+                </Label>
                 <PasswordInput
                   id="change-current-password"
                   name="currentPassword"
                   autoComplete="current-password"
-                  placeholder="Nhập mật khẩu hiện tại"
+                  placeholder={t('settings.security.changePassword.currentPasswordPlaceholder')}
                   value={currentPassword}
                   onChange={(event) => {
                     setCurrentPassword(event.target.value);
@@ -621,12 +671,14 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="change-new-password">Mật khẩu mới</Label>
+                  <Label htmlFor="change-new-password">
+                    {t('settings.security.changePassword.newPasswordLabel')}
+                  </Label>
                   <PasswordInput
                     id="change-new-password"
                     name="newPassword"
                     autoComplete="new-password"
-                    placeholder="Từ 12–128 ký tự, không dấu"
+                    placeholder={t('settings.security.changePassword.newPasswordPlaceholder')}
                     value={newPassword}
                     onChange={(event) => {
                       setNewPassword(event.target.value);
@@ -651,18 +703,20 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
                     </p>
                   ) : (
                     <p id="change-new-password-hint" className="text-xs text-muted-foreground">
-                      12–128 ký tự, không dấu tiếng Việt, không trùng mật khẩu cũ.
+                      {t('settings.security.changePassword.newPasswordHint')}
                     </p>
                   )}
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="change-confirm-password">Xác nhận mật khẩu mới</Label>
+                  <Label htmlFor="change-confirm-password">
+                    {t('settings.security.changePassword.confirmPasswordLabel')}
+                  </Label>
                   <PasswordInput
                     id="change-confirm-password"
                     name="confirmPassword"
                     autoComplete="new-password"
-                    placeholder="Nhập lại mật khẩu mới"
+                    placeholder={t('settings.security.changePassword.confirmPasswordPlaceholder')}
                     value={confirmPassword}
                     onChange={(event) => {
                       setConfirmPassword(event.target.value);
@@ -692,14 +746,14 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
                   {isSubmitting ? (
                     <>
                       <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                      Đang cập nhật mật khẩu...
+                      {t('settings.security.changePassword.updatingButton')}
                     </>
                   ) : submitRetryAfterSeconds > 0 ? (
-                    `Thử lại sau ${submitRetryAfterSeconds}s`
+                    t('auth.common.retryInSeconds', { seconds: submitRetryAfterSeconds })
                   ) : (
                     <>
                       <KeyRound className="size-4" aria-hidden="true" />
-                      Cập nhật mật khẩu
+                      {t('settings.security.changePassword.updateButton')}
                     </>
                   )}
                 </Button>

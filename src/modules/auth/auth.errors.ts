@@ -6,18 +6,18 @@ export interface AuthDomainErrorOptions {
   readonly message: string;
   readonly details?: readonly ApiErrorDetail[];
   readonly retryAfterSeconds?: number;
-  /** Khi `true`, báo cho Frontend tự động hiển thị widget Cloudflare Turnstile. */
+  /** When `true`, signals the frontend to automatically render the Cloudflare Turnstile widget. */
   readonly requireCaptcha?: boolean;
-  /** Khi `true`, Route Handler bắt buộc xóa toàn bộ cookie phiên (ví dụ khi phát hiện Token Reuse). */
+  /** When `true`, instructs the Route Handler to clear all session cookies (e.g., on refresh token reuse detection). */
   readonly clearCookies?: boolean;
-  /** Khi `true`, Route Handler xóa cookie ticket đổi mật khẩu ngắn hạn (`__Host-tomato_pwd_ticket`). */
+  /** When `true`, instructs the Route Handler to clear the short-lived password change ticket cookie (`__Host-tomato_pwd_ticket`). */
   readonly clearPasswordChangeTicket?: boolean;
   readonly cause?: unknown;
 }
 
 /**
- * Lỗi nghiệp vụ có kiểm soát từ tầng `AuthService` / `SessionService` để Route Handler ánh xạ
- * trực tiếp sang HTTP status + JSON Error Contract chuẩn mà không làm lộ lỗi nội bộ.
+ * Controlled domain error thrown by `AuthService` / `SessionService` so Route Handlers can map it
+ * directly to an HTTP status and standard JSON Error Contract without leaking internal details.
  */
 export class AuthDomainError extends Error {
   public readonly status: number;

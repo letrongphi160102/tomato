@@ -82,14 +82,14 @@ function isSensitiveTokenPageRoute(pathname: string): boolean {
 }
 
 /**
- * Next.js 16 Proxy (thay thế `middleware.ts` đã deprecated):
- * - Sinh CSP nonce duy nhất cho mỗi request và chuyển tiếp qua header `x-nonce` cho SSR.
- * - Gắn toàn bộ Security Headers (CSP, X-Content-Type-Options, X-Frame-Options,
- *   Referrer-Policy, Permissions-Policy, và HSTS khi chạy Production HTTPS).
- * - Ép `Referrer-Policy: no-referrer` + `Cache-Control: no-store` cho `/reset-password` để chống rò rỉ token qua Referer/cache.
- * - Gắn phòng thủ `Cache-Control: no-store, max-age=0` cho mọi endpoint `/api/v1/auth/*`, `/api/v1/users/*` và route bảo vệ.
- * - Bảo vệ route `/settings/*` và `/u/*`: chuyển hướng về `/login?next=...` (đã lọc chống Open Redirect)
- *   nếu người dùng hoàn toàn chưa có cả cookie Access Token lẫn Refresh Token.
+ * Next.js 16 Proxy (replaces deprecated `middleware.ts`):
+ * - Generates a unique per-request CSP nonce and forwards it via the `x-nonce` header for SSR.
+ * - Attaches all Security Headers (CSP, X-Content-Type-Options, X-Frame-Options,
+ *   Referrer-Policy, Permissions-Policy, and HSTS on Production HTTPS).
+ * - Forces `Referrer-Policy: no-referrer` + `Cache-Control: no-store` on `/reset-password` to prevent token leakage via Referer/cache.
+ * - Defensively sets `Cache-Control: no-store, max-age=0` on all `/api/v1/auth/*`, `/api/v1/users/*`, and protected routes.
+ * - Guards `/settings/*` and `/u/*`: redirects to `/login?next=...` (sanitized against Open Redirect)
+ *   when neither the Access Token nor Refresh Token cookie is present.
  */
 export function proxy(request: NextRequest): NextResponse {
   const pathname = request.nextUrl.pathname;
@@ -113,7 +113,7 @@ export function proxy(request: NextRequest): NextResponse {
     allowVercelBlob: isVercelBlobStorageEnabledInEnv(),
   });
 
-  // Lọc chặt đường dẫn hiện tại chống Open Redirect trước khi đưa vào `?next=` hoặc header nội bộ.
+  // Strictly sanitize the current path against Open Redirect before embedding in `?next=` or internal headers.
   const safeCurrentPath = sanitizeRedirectPath(`${pathname}${request.nextUrl.search}`, '/');
 
   if (isProtectedRoute) {
@@ -139,7 +139,7 @@ export function proxy(request: NextRequest): NextResponse {
 
   const requestHeaders = new Headers(request.headers);
   if (!isApiRoute) {
-    // Next.js trích xuất nonce từ header Content-Security-Policy trên request để tự động gắn vào script framework.
+    // Next.js extracts the nonce from the request's Content-Security-Policy header to attach it automatically to framework scripts.
     requestHeaders.set('x-nonce', nonce);
     requestHeaders.set('x-tomato-pathname', safeCurrentPath);
     requestHeaders.set('Content-Security-Policy', securityHeaders['Content-Security-Policy'] ?? '');
@@ -166,8 +166,8 @@ export function proxy(request: NextRequest): NextResponse {
 export const config = {
   matcher: [
     /*
-     * Áp dụng cho toàn bộ trang web và API routes, bỏ qua tài nguyên tĩnh không cần chạy proxy.
+     * Applies to all pages and API routes, skipping static assets that do not need proxy handling.
      */
-    '/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|images/|themes/|sitemap.xml|robots.txt).*)',
+    '/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|images/|sitemap.xml|robots.txt).*)',
   ],
 };

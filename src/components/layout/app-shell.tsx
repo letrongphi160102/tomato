@@ -43,7 +43,7 @@ export function AppShell({
             />
             <div className="flex flex-1">
               <AppLeftSidebar />
-              {/* Cột giữ chỗ cố định 72px trên Desktop để chống giật bố cục (Zero Layout Shift) khi Sidebar trượt mở rộng */}
+              {/* Fixed 72px desktop spacer rail to prevent layout shift (Zero Layout Shift) when the sidebar expands on hover */}
               <div className="hidden w-[72px] shrink-0 md:block" aria-hidden="true" />
               <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-20 sm:px-6 md:py-8">
                 {children}

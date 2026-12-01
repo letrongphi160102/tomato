@@ -21,7 +21,7 @@ export const authIdentities = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     provider: authProviderEnum('provider').notNull(),
-    // Lưu định danh đã chuẩn hóa (trim + NFKC + lowercase) để ràng buộc UNIQUE chống trùng tài khoản/race condition.
+    // Store normalized identifier (trim + NFKC + lowercase) so the UNIQUE constraint prevents duplicate accounts and race conditions.
     identifierNormalized: varchar('identifier_normalized', { length: 255 }).notNull(),
     passwordHash: text('password_hash'),
     pepperVersion: smallint('pepper_version').notNull().default(1),

@@ -1,38 +1,65 @@
 'use client';
 
 import * as React from 'react';
-import { Check, Monitor, Moon, Sun } from 'lucide-react';
+import { Check, Globe, Monitor, Moon, Sun } from 'lucide-react';
 
 import { useDisplayPreferences } from '@/components/settings/display-preferences-context';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import type { I18nKey, Locale } from '@/lib/i18n';
+import { useI18n } from '@/lib/i18n/locale-context';
 import type { UiThemeMode } from '@/lib/ui-preferences';
 import { cn } from '@/lib/utils';
 
 interface ThemeOptionCardSpec {
   readonly mode: UiThemeMode;
-  readonly label: string;
-  readonly description: string;
+  readonly labelKey: I18nKey;
+  readonly descriptionKey: I18nKey;
   readonly icon: React.ComponentType<{ readonly className?: string }>;
 }
 
 const THEME_OPTIONS: readonly ThemeOptionCardSpec[] = [
   {
     mode: 'light',
-    label: 'Sáng',
-    description: 'Nền sáng rõ nét, phù hợp khi dùng ban ngày.',
+    labelKey: 'settings.display.themeLightLabel',
+    descriptionKey: 'settings.display.themeLightDescription',
     icon: Sun,
   },
   {
     mode: 'dark',
-    label: 'Tối',
-    description: 'Nền tối dịu mắt, giảm chói trong không gian thiếu sáng.',
+    labelKey: 'settings.display.themeDarkLabel',
+    descriptionKey: 'settings.display.themeDarkDescription',
     icon: Moon,
   },
   {
     mode: 'system',
-    label: 'Tự động',
-    description: 'Tự chuyển Sáng hoặc Tối theo cài đặt thiết bị.',
+    labelKey: 'settings.display.themeSystemLabel',
+    descriptionKey: 'settings.display.themeSystemDescription',
     icon: Monitor,
+  },
+] as const;
+
+interface LanguageOptionCardSpec {
+  readonly locale: Locale;
+  readonly codeBadge: 'VI' | 'EN';
+  readonly nativeLabel: string;
+  readonly sampleGreeting: string;
+  readonly descriptionKey: I18nKey;
+}
+
+const LANGUAGE_OPTIONS: readonly LanguageOptionCardSpec[] = [
+  {
+    locale: 'vi',
+    codeBadge: 'VI',
+    nativeLabel: 'Tiếng Việt',
+    sampleGreeting: 'Xin chào!',
+    descriptionKey: 'settings.display.languageViDescription',
+  },
+  {
+    locale: 'en',
+    codeBadge: 'EN',
+    nativeLabel: 'English',
+    sampleGreeting: 'Hello!',
+    descriptionKey: 'settings.display.languageEnDescription',
   },
 ] as const;
 
@@ -84,8 +111,52 @@ function ThemeMiniPreview({ mode }: { readonly mode: UiThemeMode }) {
   );
 }
 
+function LanguageMiniPreview({
+  codeBadge,
+  sampleGreeting,
+  isSelected,
+}: {
+  readonly codeBadge: 'VI' | 'EN';
+  readonly sampleGreeting: string;
+  readonly isSelected: boolean;
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      className="flex h-16 w-full items-center justify-between overflow-hidden rounded-lg border border-border/80 bg-muted/35 px-3.5 shadow-2xs"
+    >
+      <div className="flex items-center gap-2.5">
+        <span
+          className={cn(
+            'inline-flex h-8 min-w-10 items-center justify-center rounded-lg border px-2 font-mono text-xs font-bold tracking-wider transition-colors',
+            isSelected
+              ? 'border-primary/40 bg-primary text-primary-foreground'
+              : 'border-border bg-background text-foreground',
+          )}
+        >
+          {codeBadge}
+        </span>
+        <span className="text-sm font-medium leading-relaxed text-foreground">
+          {sampleGreeting}
+        </span>
+      </div>
+
+      <div className="flex flex-col items-end gap-1.5">
+        <div className="h-2 w-10 rounded-full bg-muted-foreground/20" />
+        <div
+          className={cn(
+            'h-2 w-6 rounded-full transition-colors',
+            isSelected ? 'bg-primary/70' : 'bg-muted-foreground/30',
+          )}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function DisplaySettingsPanel() {
   const { preferences, resolvedTheme, setThemeMode } = useDisplayPreferences();
+  const { locale, setLocale, t } = useI18n();
 
   const handleThemeKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (
@@ -106,83 +177,170 @@ export function DisplaySettingsPanel() {
     }
   };
 
+  const handleLanguageKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (
+      event.key !== 'ArrowRight' &&
+      event.key !== 'ArrowLeft' &&
+      event.key !== 'ArrowDown' &&
+      event.key !== 'ArrowUp'
+    ) {
+      return;
+    }
+    event.preventDefault();
+    const currentIndex = LANGUAGE_OPTIONS.findIndex((opt) => opt.locale === locale);
+    const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+    const nextIndex = (currentIndex + delta + LANGUAGE_OPTIONS.length) % LANGUAGE_OPTIONS.length;
+    const nextOption = LANGUAGE_OPTIONS[nextIndex];
+    if (nextOption) {
+      void setLocale(nextOption.locale);
+    }
+  };
+
   return (
-    <Card className="shadow-sm">
-      <CardHeader className="border-b pb-4">
-        <CardTitle className="text-lg">Giao diện</CardTitle>
-        <CardDescription>
-          Chọn chế độ màu hiển thị cho toàn bộ Tomato trên trình duyệt này.
-        </CardDescription>
-      </CardHeader>
+    <div className="space-y-6">
+      <Card className="shadow-sm">
+        <CardHeader className="border-b pb-4">
+          <CardTitle className="text-lg">{t('settings.display.themeTitle')}</CardTitle>
+          <CardDescription>{t('settings.display.themeDescription')}</CardDescription>
+        </CardHeader>
 
-      <CardContent className="space-y-4 pt-6">
-        <div
-          role="radiogroup"
-          aria-label="Chế độ màu giao diện"
-          onKeyDown={handleThemeKeyDown}
-          className="grid grid-cols-1 gap-3.5 sm:grid-cols-3"
-        >
-          {THEME_OPTIONS.map((option) => {
-            const isSelected = preferences.theme === option.mode;
-            const Icon = option.icon;
-            return (
-              <button
-                key={option.mode}
-                type="button"
-                role="radio"
-                aria-checked={isSelected}
-                onClick={() => setThemeMode(option.mode)}
-                className={cn(
-                  'group relative flex flex-col rounded-2xl border p-3.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  isSelected
-                    ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
-                    : 'border-border/80 bg-card hover:border-border hover:bg-muted/40',
-                )}
-              >
-                <ThemeMiniPreview mode={option.mode} />
+        <CardContent className="space-y-4 pt-6">
+          <div
+            role="radiogroup"
+            aria-label={t('settings.display.themeRadioGroupAria')}
+            onKeyDown={handleThemeKeyDown}
+            className="grid grid-cols-1 gap-3.5 sm:grid-cols-3"
+          >
+            {THEME_OPTIONS.map((option) => {
+              const isSelected = preferences.theme === option.mode;
+              const Icon = option.icon;
+              return (
+                <button
+                  key={option.mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  onClick={() => setThemeMode(option.mode)}
+                  className={cn(
+                    'group relative flex flex-col rounded-2xl border p-3.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    isSelected
+                      ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
+                      : 'border-border/80 bg-card hover:border-border hover:bg-muted/40',
+                  )}
+                >
+                  <ThemeMiniPreview mode={option.mode} />
 
-                <div className="mt-3 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                    <Icon
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-sm font-semibold leading-relaxed text-foreground">
+                      <Icon
+                        className={cn(
+                          'size-4 shrink-0',
+                          isSelected ? 'text-primary' : 'text-muted-foreground',
+                        )}
+                      />
+                      <span>{t(option.labelKey)}</span>
+                    </span>
+
+                    <span
+                      aria-hidden="true"
                       className={cn(
-                        'size-4',
-                        isSelected ? 'text-primary' : 'text-muted-foreground',
+                        'inline-flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors',
+                        isSelected
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-muted-foreground/35 bg-background',
                       )}
-                    />
-                    <span>{option.label}</span>
-                  </span>
+                    >
+                      {isSelected ? <Check className="size-3" /> : null}
+                    </span>
+                  </div>
 
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      'inline-flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors',
-                      isSelected
-                        ? 'border-primary bg-primary text-primary-foreground'
-                        : 'border-muted-foreground/35 bg-background',
-                    )}
-                  >
-                    {isSelected ? <Check className="size-3" /> : null}
-                  </span>
-                </div>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    {t(option.descriptionKey)}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
 
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  {option.description}
-                </p>
-              </button>
-            );
-          })}
-        </div>
+          {preferences.theme === 'system' ? (
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {t('settings.display.systemFollowingPrefix')}{' '}
+              <strong className="font-semibold text-foreground">
+                {resolvedTheme === 'dark'
+                  ? t('settings.display.themeDarkLabel')
+                  : t('settings.display.themeLightLabel')}
+              </strong>{' '}
+              {t('settings.display.systemFollowingSuffix')}
+            </p>
+          ) : null}
+        </CardContent>
+      </Card>
 
-        {preferences.theme === 'system' ? (
-          <p className="text-xs text-muted-foreground">
-            Đang áp dụng giao diện{' '}
-            <strong className="font-semibold text-foreground">
-              {resolvedTheme === 'dark' ? 'Tối' : 'Sáng'}
-            </strong>{' '}
-            theo cài đặt hiện tại của thiết bị.
-          </p>
-        ) : null}
-      </CardContent>
-    </Card>
+      <Card className="shadow-sm">
+        <CardHeader className="border-b pb-4">
+          <div className="flex items-center gap-2">
+            <Globe className="size-5 text-primary" aria-hidden="true" />
+            <CardTitle className="text-lg">{t('settings.display.languageTitle')}</CardTitle>
+          </div>
+          <CardDescription>{t('settings.display.languageDescription')}</CardDescription>
+        </CardHeader>
+
+        <CardContent className="pt-6">
+          <div
+            role="radiogroup"
+            aria-label={t('settings.display.languageRadioGroupAria')}
+            onKeyDown={handleLanguageKeyDown}
+            className="grid grid-cols-1 gap-3.5 sm:grid-cols-2"
+          >
+            {LANGUAGE_OPTIONS.map((option) => {
+              const isSelected = locale === option.locale;
+              return (
+                <button
+                  key={option.locale}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  onClick={() => void setLocale(option.locale)}
+                  className={cn(
+                    'group relative flex flex-col rounded-2xl border p-3.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    isSelected
+                      ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
+                      : 'border-border/80 bg-card hover:border-border hover:bg-muted/40',
+                  )}
+                >
+                  <LanguageMiniPreview
+                    codeBadge={option.codeBadge}
+                    sampleGreeting={option.sampleGreeting}
+                    isSelected={isSelected}
+                  />
+
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold leading-relaxed text-foreground">
+                      {option.nativeLabel}
+                    </span>
+
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'inline-flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors',
+                        isSelected
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-muted-foreground/35 bg-background',
+                      )}
+                    >
+                      {isSelected ? <Check className="size-3" /> : null}
+                    </span>
+                  </div>
+
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    {t(option.descriptionKey)}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
   );
 }

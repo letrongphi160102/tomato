@@ -9,33 +9,40 @@ import {
   shouldRenderFloatingMessagesWidget,
   useChatUnreadCount,
 } from '@/components/messages/chat-store-context';
+import { useI18n, useT } from '@/lib/i18n/locale-context';
+
+function FloatingWidgetLoadingFallback() {
+  const t = useT();
+  return (
+    <div className="fixed right-4 bottom-16 z-30 md:bottom-5">
+      <div
+        role="status"
+        aria-label={t('messages.launcher.loadingAria')}
+        className="flex h-[520px] max-h-[calc(100vh-5.5rem)] w-[calc(100vw-2rem)] items-center justify-center rounded-2xl border bg-background shadow-2xl sm:w-[368px]"
+      >
+        <Loader2 className="size-5 animate-spin text-primary" aria-hidden="true" />
+      </div>
+    </div>
+  );
+}
 
 const LazyFloatingMessagesWidget = dynamic(
   () =>
     import('@/components/messages/floating-messages-widget').then((m) => m.FloatingMessagesWidget),
   {
     ssr: false,
-    loading: () => (
-      <div className="fixed right-4 bottom-16 z-30 md:bottom-5">
-        <div
-          role="status"
-          aria-label="Đang mở cửa sổ tin nhắn"
-          className="flex h-[520px] max-h-[calc(100vh-5.5rem)] w-[calc(100vw-2rem)] items-center justify-center rounded-2xl border bg-background shadow-2xl sm:w-[368px]"
-        >
-          <Loader2 className="size-5 animate-spin text-primary" aria-hidden="true" />
-        </div>
-      </div>
-    ),
+    loading: () => <FloatingWidgetLoadingFallback />,
   },
 );
 
 /**
- * Cổng khởi chạy siêu nhẹ cho `FloatingMessagesWidget`:
- * - Trả `null` tức thì trên `/messages`, `/settings/*` (0 hook nặng, 0 tải mã JS hộp thoại).
- * - Khi đang thu gọn trên `/` hoặc `/u/[handle]`, chỉ lắng nghe `useChatUnreadCount()` và chỉ nạp
- *   bundle `FloatingMessagesWidget` khi người dùng thực sự bấm mở.
+ * Ultra-lightweight launcher gate for `FloatingMessagesWidget`:
+ * - Immediately returns `null` on `/messages` and `/settings/*` (zero heavy hooks, zero widget JS bundle loaded).
+ * - When collapsed on `/` or `/u/[handle]`, subscribes only to `useChatUnreadCount()` and lazy-loads
+ *   the `FloatingMessagesWidget` bundle only when the user actually clicks to open it.
  */
 export function FloatingMessagesLauncher() {
+  const { t, tCount } = useI18n();
   const pathname = usePathname();
   const unreadConversationsCount = useChatUnreadCount();
   const [isOpen, setIsOpen] = React.useState(false);
@@ -58,15 +65,19 @@ export function FloatingMessagesLauncher() {
         onClick={() => setIsOpen(true)}
         aria-label={
           unreadMessagesCount > 0
-            ? `Mở cửa sổ tin nhắn (${unreadMessagesCount} cuộc trò chuyện chưa đọc)`
-            : 'Mở cửa sổ tin nhắn'
+            ? tCount(
+                'messages.launcher.openUnreadOneAria',
+                'messages.launcher.openUnreadOtherAria',
+                unreadMessagesCount,
+              )
+            : t('messages.launcher.openAria')
         }
-        className="flex items-center gap-2.5 rounded-full border bg-background/95 px-4 py-2.5 text-sm font-semibold text-foreground shadow-lg backdrop-blur-md transition-all hover:bg-muted/80 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex items-center gap-2.5 rounded-full border bg-background px-4 py-2.5 text-sm font-semibold text-foreground shadow-lg transition-all hover:bg-muted/60 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="relative inline-flex items-center justify-center">
           <MessageCircle className="size-5 text-foreground" aria-hidden="true" />
         </span>
-        <span>Tin nhắn</span>
+        <span>{t('messages.launcher.label')}</span>
         {unreadMessagesCount > 0 ? (
           <span
             aria-hidden="true"

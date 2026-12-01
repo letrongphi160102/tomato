@@ -5,8 +5,8 @@ export const REALTIME_PROVIDER_TYPES = ['local', 'ably'] as const;
 export type RealtimeProviderType = (typeof REALTIME_PROVIDER_TYPES)[number];
 
 /**
- * Thời hạn Token Request Realtime khớp chặt với thời hạn Access Token (15 phút = 900.000 ms)
- * để siết vòng đời kết nối và buộc gia hạn qua phiên đã xác thực.
+ * Realtime TokenRequest TTL aligned with the Access Token TTL (15 minutes = 900,000 ms)
+ * to bound connection lifetimes and force renewal through an authenticated session.
  */
 export const REALTIME_TOKEN_TTL_MS = 15 * 60 * 1000;
 
@@ -35,7 +35,7 @@ export const REALTIME_EVENT_NAMES = [
 export type RealtimeEventName = (typeof REALTIME_EVENT_NAMES)[number];
 
 /**
- * DTO allowlist cho Ably TokenRequest (khớp chuẩn `Ably.TokenRequest`, tuyệt đối không chứa secret key).
+ * Allowlisted DTO for Ably TokenRequest (conforms to `Ably.TokenRequest`, never contains secret keys).
  */
 export interface AblyTokenRequestDto {
   readonly keyName: TokenRequest['keyName'];
@@ -49,7 +49,7 @@ export interface AblyTokenRequestDto {
 
 export interface RealtimeSubscribeTokenDto {
   readonly provider: RealtimeProviderType;
-  /** Kênh cá nhân duy nhất mà client được phép subscribe: `user:${actor.publicId}`. */
+  /** The sole private channel the client is permitted to subscribe to: `user:${actor.publicId}`. */
   readonly channel: string;
   readonly expiresAt: string;
   readonly ttlMs: number;
@@ -69,12 +69,12 @@ export type LocalRealtimeListener = (message: LocalRealtimeEventMessage) => void
 export interface RealtimeProvider {
   readonly provider: RealtimeProviderType;
   /**
-   * Cấp Token Request ngắn hạn (15 phút) với quyền DUY NHẤT `subscribe` trên kênh `user:${actorPublicId}`.
-   * Tuyệt đối không cấp `publish`, không wildcard và không đọc kênh của người dùng khác.
+   * Issues a short-lived (15-minute) TokenRequest granting ONLY `subscribe` permission on `user:${actorPublicId}`.
+   * Never grants `publish`, wildcard access, or read access to another user's channel.
    */
   createSubscribeToken(actorPublicId: string): Promise<RealtimeSubscribeTokenDto>;
   /**
-   * Đẩy sự kiện nhẹ từ phía Server tới kênh riêng của 1 người dùng (`user:${recipientPublicId}`).
+   * Publishes a lightweight server-side event to a single user's private channel (`user:${recipientPublicId}`).
    */
   publishToUser<TPayload extends Record<string, unknown>>(
     recipientPublicId: string,
@@ -82,7 +82,7 @@ export interface RealtimeProvider {
     payload: TPayload,
   ): Promise<void>;
   /**
-   * Đăng ký nhận sự kiện nội bộ cho adapter local/SSE và kiểm thử.
+   * Subscribes to internal events for the local/SSE adapter and automated tests.
    */
   subscribeLocal?(userPublicId: string, listener: LocalRealtimeListener): () => void;
 }

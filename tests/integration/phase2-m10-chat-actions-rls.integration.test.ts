@@ -307,7 +307,7 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
     const bob = await seedAndLoginUser('m10_b', 'Bob M10');
     const david = await seedAndLoginUser('m10_d', 'David M10');
 
-    // Đảm bảo role kiểm thử RLS không có BYPASSRLS có quyền trên bảng mới `message_user_deletions` (tuần tự hóa bằng advisory lock).
+    // Ensure the non-BYPASSRLS test role has privileges on the new `message_user_deletions` table (serialized via advisory lock).
     await db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(727012)`);
       await tx.execute(sql`
@@ -328,7 +328,7 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
       );
     });
 
-    // Bob follow Alice để hội thoại A-B vào thẳng `primary`.
+    // Bob follows Alice so the A-B conversation enters `primary` directly.
     const followRes = await followPost(
       new Request(`${origin}/api/v1/social/follow/${alice.publicId}`, {
         method: 'POST',
@@ -338,7 +338,7 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
     );
     expect([200, 201]).toContain(followRes.status);
 
-    // Đăng ký khóa E2EE của Alice và Bob.
+    // Register E2EE keys for Alice and Bob.
     const aliceMat = await getOrCreatePrimaryDeviceKeyMaterial(alice.publicId);
     const bobMat = await getOrCreatePrimaryDeviceKeyMaterial(bob.publicId);
 
@@ -360,7 +360,7 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
       expect(regRes.status).toBe(200);
     }
 
-    // Alice tạo hội thoại với Bob và gửi 4 tin nhắn.
+    // Alice creates a conversation with Bob and sends 4 messages.
     const convRes = await directConversationPost(
       new Request(`${origin}/api/v1/conversations/direct`, {
         method: 'POST',
@@ -417,9 +417,9 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
     const msg3 = await sendFrom(alice, aliceMat, bobMat, 'pg_m10_3', 'Tin 3 - quá 5 phút');
     const msg4 = await sendFrom(alice, aliceMat, bobMat, 'pg_m10_4', 'Tin 4 - xóa 1 phía');
 
-    // 1. Lùi `created_at` trong PostgreSQL thật:
-    //    - msg1 & msg2: `NOW() - 240 seconds` (phút thứ 4) -> sửa & thu hồi THÀNH CÔNG.
-    //    - msg3: `NOW() - 301 seconds` (phút thứ 5 + 1 giây) -> sửa & thu hồi BỊ TỪ CHỐI 403!
+    // 1. Backdate `created_at` in real PostgreSQL:
+    //    - msg1 & msg2: `NOW() - 240 seconds` (4th minute) -> edit & recall SUCCEED.
+    //    - msg3: `NOW() - 301 seconds` (5 minutes + 1 second) -> edit & recall REJECTED with 403.
     await db
       .update(messages)
       .set({ createdAt: sql`NOW() - interval '240 seconds'` })
@@ -469,7 +469,7 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
     );
     expect(recallAt4MinRes.status).toBe(200);
 
-    // Xác nhận trực tiếp trong PostgreSQL: `ciphertext` và `crypto_header` đã là NULL sau khi thu hồi!
+    // Verify directly in PostgreSQL that `ciphertext` and `crypto_header` are NULL after recall.
     const dbMsg2 = await db
       .select()
       .from(messages)
@@ -479,7 +479,7 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
     expect(dbMsg2[0]?.cryptoHeader).toBeNull();
     expect(dbMsg2[0]?.recalledAt).not.toBeNull();
 
-    // Quá 5 phút + 1 giây -> PostgreSQL/Server từ chối cả Sửa lẫn Thu hồi!
+    // Past 5 minutes + 1 second -> PostgreSQL/Server rejects both edit and recall.
     const editEnv3 = await reEncryptEditedDirectMessage({
       conversationPublicId: convId,
       senderPublicId: alice.publicId,
@@ -519,7 +519,7 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
     );
     expect(recallExpiredRes.status).toBe(403);
 
-    // 2. Xóa 1 phía (`DELETE /for-me`) + kiểm chứng PostgreSQL RLS thật trên `message_user_deletions` với `NOBYPASSRLS`!
+    // 2. Delete-for-me (`DELETE /for-me`) + verify real PostgreSQL RLS on `message_user_deletions` with `NOBYPASSRLS`.
     const del4Res = await messageDeleteForMe(
       new Request(`${origin}/api/v1/messages/${msg4.publicId}/for-me`, {
         method: 'DELETE',
@@ -537,8 +537,8 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
       await db.select().from(messages).where(eq(messages.publicId, msg4.publicId)).limit(1)
     )[0]!;
 
-    // Dưới role `tomato_rls_verify_role` (`NOBYPASSRLS`):
-    // - Alice đọc được dòng `message_user_deletions` của chính mình (không đệ quy).
+    // Under role `tomato_rls_verify_role` (`NOBYPASSRLS`):
+    // - Alice can read her own `message_user_deletions` row (non-recursive).
     await withRlsContext(alice.id, async (tx) => {
       await tx.execute(sql`SET LOCAL ROLE tomato_rls_verify_role`);
       const ownRows = await tx
@@ -548,8 +548,8 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
       expect(ownRows).toHaveLength(1);
     });
 
-    // - Bob và David đọc `message_user_deletions` KHÔNG thấy dòng nào của Alice,
-    //   và cố INSERT hộ `user_id = alice.id` bị PostgreSQL RLS chặn lỗi!
+    // - Bob and David see none of Alice's `message_user_deletions` rows,
+    //   and attempting to INSERT on behalf of `user_id = alice.id` fails under PostgreSQL RLS.
     for (const other of [bob, david]) {
       await withRlsContext(other.id, async (tx) => {
         await tx.execute(sql`SET LOCAL ROLE tomato_rls_verify_role`);
@@ -568,7 +568,7 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
       });
     }
 
-    // - Dưới role `tomato_rls_verify_role`, Bob cố UPDATE trực tiếp dòng `messages` của Alice -> 0 dòng bị ảnh hưởng!
+    // - Under role `tomato_rls_verify_role`, Bob attempting to directly UPDATE Alice's `messages` row affects 0 rows.
     await withRlsContext(bob.id, async (tx) => {
       await tx.execute(sql`SET LOCAL ROLE tomato_rls_verify_role`);
       const forgedUpdate = await tx
@@ -579,7 +579,7 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
       expect(forgedUpdate).toHaveLength(0);
     });
 
-    // Alice không thấy msg4 (preview cột trái là msg3); Bob vẫn thấy đủ 4 tin nhắn!
+    // Alice no longer sees msg4 (left-pane preview shows msg3); Bob still sees all 4 messages.
     const [aliceGet4Res, bobListMsgsRes] = await Promise.all([
       messageDetailGet(
         new Request(`${origin}/api/v1/messages/${msg4.publicId}`, {
@@ -597,10 +597,10 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
     expect(aliceGet4Res.status).toBe(404);
     expect(((await bobListMsgsRes.json()) as { items: unknown[] }).items).toHaveLength(4);
 
-    // 3. Điều chỉnh (2): Bob đọc đến tin 1 (`lastReadSeq = 1`), còn tin 2, 3, 4 CHƯA ĐỌC -> unread = 1.
-    //    Sau đó Bob Xóa đoạn chat (`DELETE /conversations/:id`):
-    //    - `unreadConversationsCount` của Bob giảm sạch về 0.
-    //    - `last_read_seq` của Bob KHÔNG tăng lên 4 -> Alice tải lại vẫn chỉ thấy `peerLastReadSeq = 1` (không lộ "Đã xem" giả!).
+    // 3. Adjustment (2): Bob reads up to message 1 (`lastReadSeq = 1`), leaving messages 2, 3, 4 unread -> unread = 1.
+    //    Bob then deletes the conversation (`DELETE /conversations/:id`):
+    //    - Bob's `unreadConversationsCount` drops cleanly to 0.
+    //    - Bob's `last_read_seq` does NOT advance to 4 -> Alice still sees `peerLastReadSeq = 1` on reload (no false "Seen" receipt).
     await readConversationPost(
       new Request(`${origin}/api/v1/conversations/${convId}/read`, {
         method: 'POST',
@@ -625,7 +625,7 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
     expect(bobDeleteConvBody.clearedBeforeSeq).toBe(4);
     expect(bobDeleteConvBody.unreadConversationsCount).toBe(0);
 
-    // Kiểm tra Alice vẫn chỉ thấy `peerLastReadSeq = 1` (KHÔNG phải 4!).
+    // Verify Alice still sees `peerLastReadSeq = 1` (NOT 4).
     const aliceDetailCheck = await conversationDetailGet(
       new Request(`${origin}/api/v1/conversations/${convId}`, {
         headers: createHeaders(alice.jar, alice.ip),
@@ -640,7 +640,7 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
       ).conversation.peerLastReadSeq,
     ).toBe(1);
 
-    // 4. Điều chỉnh (1): Bob mở lại direct (`last_seq === cleared_before_seq = 4`) -> trả về `lastMessage: null` sạch sẽ.
+    // 4. Adjustment (1): Bob reopens the DM (`last_seq === cleared_before_seq = 4`) -> returns `lastMessage: null` cleanly.
     const bobReopenRes = await directConversationPost(
       new Request(`${origin}/api/v1/conversations/direct`, {
         method: 'POST',
@@ -654,7 +654,7 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
         .lastMessage,
     ).toBeNull();
 
-    // Bob xóa lại lần nữa rồi tự chủ động nhắn tin thứ 5 -> `hidden_at` của chính Bob (actorParticipant) tự gỡ `NULL`!
+    // Bob deletes the conversation again and sends message 5 -> Bob's own `hidden_at` (actorParticipant) resets to `NULL`.
     await conversationDelete(
       new Request(`${origin}/api/v1/conversations/${convId}`, {
         method: 'DELETE',
@@ -686,9 +686,9 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
       ),
     ).toEqual([5]);
 
-    // Alice xóa đoạn chat (`cleared_before_seq = 5`), sau đó Bob gửi tin thứ 6 ->
-    // `hidden_at` của Alice (peerParticipant) tự gỡ `NULL`, Alice chỉ thấy tin 6 (`seq > 5`) & unread = 1,
-    // và khi Alice đọc tin 6, Bob nhận `peerLastReadSeq = 6` bình thường!
+    // Alice deletes the conversation (`cleared_before_seq = 5`), then Bob sends message 6 ->
+    // Alice's `hidden_at` (peerParticipant) resets to `NULL`, Alice only sees message 6 (`seq > 5`) with unread = 1,
+    // and once Alice reads message 6, Bob receives `peerLastReadSeq = 6` as expected.
     await conversationDelete(
       new Request(`${origin}/api/v1/conversations/${convId}`, {
         method: 'DELETE',
@@ -725,7 +725,7 @@ describe('Integration M10: PostgreSQL RLS `message_user_deletions` (Non-BYPASSRL
       ),
     ).toEqual([6]);
 
-    // Hồi quy Trạng thái Đã xem đối xứng: Alice đọc tin 6 -> unread về 0, Bob thấy `peerLastReadSeq = 6`.
+    // Symmetric read-receipt regression: Alice reads message 6 -> unread resets to 0, Bob sees `peerLastReadSeq = 6`.
     const aliceRead6Res = await readConversationPost(
       new Request(`${origin}/api/v1/conversations/${convId}/read`, {
         method: 'POST',

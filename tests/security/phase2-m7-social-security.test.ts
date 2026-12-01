@@ -180,7 +180,7 @@ describe('Security M7: Ma trận 5 nhân vật (BOLA/IDOR), CSRF 3 lớp, BOPLA 
 
   function buildRelationshipResolver() {
     return vi.fn(async (actorId: string, targetId: string): Promise<SocialRelationshipSnapshot> => {
-      // User B đã được duyệt theo dõi User A.
+      // User B is an approved follower of User A.
       if (actorId === userB.id && targetId === userA.id) {
         return {
           ...EMPTY_SOCIAL_RELATIONSHIP,
@@ -188,7 +188,7 @@ describe('Security M7: Ma trận 5 nhân vật (BOLA/IDOR), CSRF 3 lớp, BOPLA 
           targetFollowStatus: 'none',
         };
       }
-      // User C bị User A chặn.
+      // User C is blocked by User A.
       if (actorId === userC.id && targetId === userA.id) {
         return {
           ...EMPTY_SOCIAL_RELATIONSHIP,
@@ -201,7 +201,7 @@ describe('Security M7: Ma trận 5 nhân vật (BOLA/IDOR), CSRF 3 lớp, BOPLA 
           blockedByActor: true,
         };
       }
-      // User D là người lạ đối với User A (và A chỉ mới gửi 'requested' tới D — KHÔNG được tính là followedBy!).
+      // User D is a stranger to User A (and A only has a pending 'requested' follow to D -- must NOT count as followedBy!).
       if (actorId === userD.id && targetId === userA.id) {
         return {
           ...EMPTY_SOCIAL_RELATIONSHIP,
@@ -385,7 +385,7 @@ describe('Security M7: Ma trận 5 nhân vật (BOLA/IDOR), CSRF 3 lớp, BOPLA 
       [CSRF_HEADER_NAME]: TEST_CSRF,
     };
 
-    // 1. User C (bị A chặn): xem profile A -> 404, follow A -> 404, xem followers/following A -> 404, block ngược A -> 404.
+    // 1. User C (blocked by A): view A's profile -> 404, follow A -> 404, view A's followers/following -> 404, reverse-block A -> 404.
     setSessionServiceForTesting({
       authenticateAccessToken: vi.fn().mockResolvedValue(makePrincipal(userC)),
     } as unknown as SessionService);
@@ -423,9 +423,9 @@ describe('Security M7: Ma trận 5 nhân vật (BOLA/IDOR), CSRF 3 lớp, BOPLA 
     );
     expect(cBlockBackRes.status).toBe(404);
 
-    // 2. User D (người lạ xem Private User A):
-    // - GET /users/:handleA -> 200 khung tối thiểu (canViewConnections: false, followedBy: false dù A mới 'requested' D!).
-    // - GET /followers & /following -> 404 ĐỒNG NHẤT hoàn toàn với User C bị chặn!
+    // 2. User D (stranger viewing private User A):
+    // - GET /users/:handleA -> 200 minimal shell (canViewConnections: false, followedBy: false even though A has 'requested' D!).
+    // - GET /followers & /following -> uniform 404 identical to blocked User C!
     setSessionServiceForTesting({
       authenticateAccessToken: vi.fn().mockResolvedValue(makePrincipal(userD)),
     } as unknown as SessionService);
@@ -455,7 +455,7 @@ describe('Security M7: Ma trận 5 nhân vật (BOLA/IDOR), CSRF 3 lớp, BOPLA 
     const dFollowersBody = (await dFollowersRes.json()) as {
       error: { code: string; message: string };
     };
-    // Mã lỗi & thông điệp 404 của User D (Private) giống hệt User C (bị chặn).
+    // 404 error code and message for User D (private) must be identical to User C (blocked).
     expect(dFollowersBody.error.code).toBe(cProfileBody.error.code);
     expect(dFollowersBody.error.message).toBe(cProfileBody.error.message);
 
@@ -467,7 +467,7 @@ describe('Security M7: Ma trận 5 nhân vật (BOLA/IDOR), CSRF 3 lớp, BOPLA 
     );
     expect(dFollowingRes.status).toBe(404);
 
-    // 3. User B (follower đã được duyệt): được xem profile đầy đủ & danh sách Followers của User A, DTO không lộ trường nội bộ.
+    // 3. User B (approved follower): can view User A's full profile and Followers list; DTO exposes no internal fields.
     setSessionServiceForTesting({
       authenticateAccessToken: vi.fn().mockResolvedValue(makePrincipal(userB)),
     } as unknown as SessionService);
@@ -496,7 +496,7 @@ describe('Security M7: Ma trận 5 nhân vật (BOLA/IDOR), CSRF 3 lớp, BOPLA 
     expect(bFollowersJson.items[0]).not.toHaveProperty('avatarStorageKey');
     expect(bFollowersJson.items[0]).not.toHaveProperty('email');
 
-    // 4. Chống Mass Assignment (BOPLA) trên PATCH /users/me/privacy & query lạ trên /followers.
+    // 4. Mass Assignment (BOPLA) protection on PATCH /users/me/privacy and unknown query params on /followers.
     const boplaPrivacyRes = await privacyPatch(
       new Request(`${origin}/api/v1/users/me/privacy`, {
         method: 'PATCH',

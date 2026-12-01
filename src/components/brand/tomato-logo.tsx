@@ -6,7 +6,7 @@ const LOGO_WIDTH = 736;
 const LOGO_HEIGHT = 258;
 
 export interface TomatoLogoProps {
-  /** Chiều cao hiển thị: `sm` (TopBar), `md` (Auth header), `lg` (Landing Hero). */
+  /** Display height: `sm` (TopBar), `md` (Auth header), `lg` (Landing Hero). */
   readonly size?: 'sm' | 'md' | 'lg';
   readonly priority?: boolean;
   readonly className?: string;

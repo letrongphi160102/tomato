@@ -1,10 +1,10 @@
 import { config } from 'zod';
 
 /**
- * Cấu hình Zod dùng chung cho cả Server lẫn Client, PHẢI được import TRƯỚC mọi khai báo schema:
- * - `jitless: true` tắt hoàn toàn nhánh tối ưu sinh mã bằng `new Function(...)` của Zod v4.
- * - Nhờ đó Zod không còn "dò thử" `new Function("")` khi khởi tạo `z.object(...)` trên trình duyệt,
- *   tránh bị CSP Production (không có `'unsafe-eval'`) chặn và báo vi phạm trong DevTools.
- * - Kết quả validate giữ nguyên 100%; chỉ bỏ đường tắt tăng tốc vốn đã bị CSP chặn trên trình duyệt.
+ * Shared Zod configuration for both Server and Client; MUST be imported BEFORE any schema declaration:
+ * - `jitless: true` completely disables Zod v4's `new Function(...)` JIT codegen path.
+ * - Prevents Zod from probing `new Function("")` when initializing `z.object(...)` in the browser,
+ *   avoiding Production CSP violations (where `'unsafe-eval'` is disallowed) in DevTools.
+ * - Validation semantics remain 100% identical; only skips the JIT fast path that browser CSP blocks anyway.
  */
 config({ jitless: true });

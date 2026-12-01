@@ -28,7 +28,7 @@ describe('Integration M0: PostgreSQL, Redis Adapter & GET /api/health', () => {
     try {
       expect(await redis.ping()).toBe('PONG');
       expect(await redis.set(testKey, '012345', { ex: 30 })).toBe('OK');
-      // Đảm bảo chuỗi bắt đầu bằng số 0 không bị ép kiểu sang number.
+      // Ensure leading-zero strings are not coerced to numbers.
       expect(await redis.get(testKey)).toBe('012345');
 
       const luaResult = await redis.eval<number>(

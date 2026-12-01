@@ -4,34 +4,36 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { KeyRound, Lock, Monitor } from 'lucide-react';
 
+import { useT } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 
 const SETTINGS_NAV_ITEMS = [
   {
     href: '/settings/privacy',
-    label: 'Quyền riêng tư',
-    description: 'Tài khoản riêng tư, trạng thái hoạt động và danh sách chặn',
+    labelKey: 'settings.nav.privacyLabel',
+    descriptionKey: 'settings.nav.privacyDescription',
     icon: Lock,
   },
   {
     href: '/settings/security',
-    label: 'Mật khẩu & Bảo mật',
-    description: 'Đổi mật khẩu và quản lý thiết bị đăng nhập',
+    labelKey: 'settings.nav.securityLabel',
+    descriptionKey: 'settings.nav.securityDescription',
     icon: KeyRound,
   },
   {
     href: '/settings/display',
-    label: 'Giao diện',
-    description: 'Chế độ hiển thị Sáng, Tối hoặc Tự động theo thiết bị',
+    labelKey: 'settings.nav.displayLabel',
+    descriptionKey: 'settings.nav.displayDescription',
     icon: Monitor,
   },
 ] as const;
 
 export function SettingsSidebarNav() {
   const pathname = usePathname();
+  const t = useT();
 
   return (
-    <nav aria-label="Danh mục cài đặt" className="w-full">
+    <nav aria-label={t('settings.nav.ariaLabel')} className="w-full">
       <ul className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
         {SETTINGS_NAV_ITEMS.map((item) => {
           const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -56,9 +58,9 @@ export function SettingsSidebarNav() {
                   aria-hidden="true"
                 />
                 <div className="min-w-0">
-                  <p className="truncate leading-tight">{item.label}</p>
+                  <p className="truncate leading-tight">{t(item.labelKey)}</p>
                   <p className="hidden truncate text-xs font-normal text-muted-foreground lg:mt-0.5 lg:block">
-                    {item.description}
+                    {t(item.descriptionKey)}
                   </p>
                 </div>
               </Link>

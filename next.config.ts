@@ -2,14 +2,14 @@ import { withSentryConfig } from '@sentry/nextjs/config';
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  // Ẩn header X-Powered-By để giảm lộ dấu vết công nghệ máy chủ.
+  // Suppress X-Powered-By header to reduce server fingerprinting.
   poweredByHeader: false,
 
-  // Bắt buộc giữ nguyên ngoài bundler vì:
-  // - @node-rs/argon2 chứa native Rust binary (.node) sẽ hỏng nếu bị đóng gói bởi bundler.
-  // - sharp chứa native libvips C++ binary bắt buộc chạy ngoài bundler trên Node.js Runtime.
-  // - pino & pino-pretty sử dụng worker thread (thread-stream) cần đường dẫn file gốc trên đĩa.
-  // - nodemailer dùng giao thức socket/TLS thuần Node.js, tránh cảnh báo/lỗi đóng gói trên Turbopack.
+  // Keep native/socket packages external to the Next.js bundler:
+  // - @node-rs/argon2 ships a native Rust addon (.node) that breaks if bundled.
+  // - sharp ships native libvips C++ binaries required at runtime on Node.js.
+  // - pino & pino-pretty spawn worker threads (thread-stream) resolving on-disk file paths.
+  // - nodemailer uses raw Node.js TCP/TLS sockets that trigger bundler warnings on Turbopack.
   serverExternalPackages: [
     '@node-rs/argon2',
     'sharp',
@@ -30,18 +30,18 @@ export default withSentryConfig(nextConfig, {
   authToken: process.env.SENTRY_AUTH_TOKEN,
   silent: !hasSentryUploadAuth,
   telemetry: false,
-  // Chỉ tạo/hoàn tất Sentry release khi có đủ thông tin xác thực (tránh warning khi build không có SENTRY_AUTH_TOKEN).
+  // Only create/finalize Sentry releases when upload credentials are configured.
   release: {
     create: hasSentryUploadAuth,
     finalize: hasSentryUploadAuth,
   },
-  // Chỉ tạo & tải source maps khi có đủ thông tin xác thực Sentry (không làm hỏng build local/CI).
-  // Tự động xóa `.map` sau khi tải lên để không lộ mã nguồn gốc cho trình duyệt.
+  // Only generate/upload source maps when Sentry credentials exist (keeps local/CI builds clean),
+  // and delete `.map` files after upload so original source code is never exposed publicly.
   sourcemaps: {
     disable: !hasSentryUploadAuth,
     deleteSourcemapsAfterUpload: true,
   },
-  // Loại bỏ hoàn toàn mã debug và Session Replay khỏi bundle client.
+  // Strip debug logging and Session Replay code from the client bundle.
   bundleSizeOptimizations: {
     excludeDebugStatements: true,
     excludeReplayShadowDom: true,

@@ -116,7 +116,7 @@ describe('Unit M5: GmailSmtpAdapter, BrevoEmailAdapter & Account Locked Alert Em
       textContent: 'Xin chào',
     });
 
-    // HTTP 401 từ Brevo -> ném EmailDeliveryError, tuyệt đối không lộ API key hay OTP.
+    // HTTP 401 from Brevo -> throw EmailDeliveryError without leaking the API key or OTP.
     fakeFetch.mockResolvedValueOnce(
       new Response(JSON.stringify({ message: 'Key not found' }), { status: 401 }),
     );
@@ -136,7 +136,7 @@ describe('Unit M5: GmailSmtpAdapter, BrevoEmailAdapter & Account Locked Alert Em
       );
     });
 
-    // Lỗi mạng -> ném EmailDeliveryError.
+    // Network failure -> throw EmailDeliveryError.
     fakeFetch.mockRejectedValueOnce(new Error('Network down'));
     await expect(
       adapter.send({

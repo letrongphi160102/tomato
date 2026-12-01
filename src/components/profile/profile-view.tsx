@@ -49,6 +49,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { authFetch } from '@/lib/auth-client';
+import { translateApiError } from '@/lib/i18n/error-translator';
+import { formatLocalizedNumber, formatLocalizedPresenceStatus } from '@/lib/i18n/formatters';
+import { useI18n } from '@/lib/i18n/locale-context';
 import type { PresenceStatusDto } from '@/modules/presence/presence.service';
 import type { UserProfileDto } from '@/modules/profile';
 import type { SocialFollowStatus } from '@/modules/social/social.policy';
@@ -58,11 +61,8 @@ export interface ProfileViewProps {
   readonly initialPendingRequestsCount?: number;
 }
 
-function formatCompactCount(value: number): string {
-  return new Intl.NumberFormat('vi-VN').format(value);
-}
-
 export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }: ProfileViewProps) {
+  const { locale, messages, t } = useI18n();
   const realtime = useRealtimePresence();
   const call = useCall();
   const [profile, setProfile] = React.useState<UserProfileDto>(initialProfile);
@@ -86,6 +86,15 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
   const viewerActiveStatusEnabled = realtime?.activeStatusEnabled ?? true;
   const canDisplayPresence = isMutualFollow && viewerActiveStatusEnabled && !blockedLocally;
   const effectivePresence = canDisplayPresence ? presence : null;
+  const presenceLabel = effectivePresence
+    ? formatLocalizedPresenceStatus(effectivePresence, messages)
+    : null;
+
+  React.useEffect(() => {
+    if (blockedLocally) {
+      document.title = t('profile.unavailableTitle');
+    }
+  }, [blockedLocally, t]);
 
   React.useEffect(() => {
     if (!canDisplayPresence) {
@@ -155,9 +164,18 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
           return;
         }
         const body = (await response.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
+          readonly error?: { readonly code?: string; readonly message?: string };
         } | null;
-        throw new Error(body?.error?.message ?? 'Không thể cập nhật trạng thái theo dõi.');
+        throw new Error(
+          translateApiError(
+            {
+              code: body?.error?.code,
+              message: body?.error?.message,
+              fallbackKey: 'profile.errorFollowUpdate',
+            },
+            messages,
+          ),
+        );
       }
 
       const data = (await response.json()) as {
@@ -176,7 +194,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
     } catch (error) {
       setProfile(previous);
       setActionError(
-        error instanceof Error ? error.message : 'Không thể cập nhật trạng thái theo dõi.',
+        error instanceof Error && error.message ? error.message : t('profile.errorFollowUpdate'),
       );
     } finally {
       setFollowLoading(false);
@@ -192,7 +210,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
       void executeFollowMutation('DELETE');
       return;
     }
-    // Đang theo dõi tài khoản riêng tư -> hiển thị xác nhận nhẹ để tránh bỏ theo dõi nhầm.
+    // Currently following a private account -> prompt for confirmation to prevent accidental unfollows.
     if (profile.isPrivate) {
       setConfirmUnfollowOpen(true);
       return;
@@ -215,9 +233,18 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
 
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as {
-          readonly error?: { readonly message?: string };
+          readonly error?: { readonly code?: string; readonly message?: string };
         } | null;
-        setBlockError(body?.error?.message ?? 'Không thể chặn tài khoản này lúc này.');
+        setBlockError(
+          translateApiError(
+            {
+              code: body?.error?.code,
+              message: body?.error?.message,
+              fallbackKey: 'profile.errorBlockUser',
+            },
+            messages,
+          ),
+        );
         return;
       }
 
@@ -230,7 +257,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
       setConfirmBlockOpen(false);
       setBlockedLocally(true);
     } catch {
-      setBlockError('Không thể kết nối. Vui lòng thử lại.');
+      setBlockError(t('profile.errorNetwork'));
     } finally {
       setBlocking(false);
     }
@@ -244,15 +271,15 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
             <UserX className="size-6" aria-hidden="true" />
           </div>
           <h1 className="mt-4 text-lg font-semibold text-foreground">
-            Trang này hiện không khả dụng
+            {t('profile.unavailableHeading')}
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Liên kết bạn truy cập có thể không đúng hoặc tài khoản này không tồn tại.
+            {t('profile.unavailableDescription')}
           </p>
           <Button asChild size="sm" className="mt-6">
             <Link href="/">
               <ArrowLeft className="size-4" aria-hidden="true" />
-              <span>Quay về trang chủ</span>
+              <span>{t('common.actions.backHome')}</span>
             </Link>
           </Button>
         </div>
@@ -262,18 +289,18 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
 
   const followButtonLabel =
     profile.followStatus === 'following'
-      ? 'Đang theo dõi'
+      ? t('profile.following')
       : profile.followStatus === 'requested'
-        ? 'Đã gửi yêu cầu'
+        ? t('profile.requested')
         : profile.followedBy
-          ? 'Theo dõi lại'
-          : 'Theo dõi';
+          ? t('profile.followBack')
+          : t('profile.follow');
 
   return (
     <>
       <div className="mx-auto max-w-4xl space-y-8">
         <section
-          aria-label="Thông tin trang cá nhân"
+          aria-label={t('profile.sectionAria')}
           className="rounded-2xl border bg-background p-6 shadow-sm sm:p-8"
         >
           <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start sm:gap-10">
@@ -301,7 +328,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                 {profile.isPrivate ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
                     <Lock className="size-3" aria-hidden="true" />
-                    Riêng tư
+                    {t('profile.privateBadge')}
                   </span>
                 ) : null}
 
@@ -310,13 +337,13 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                     <Button asChild variant="outline" size="sm" className="h-8 rounded-lg">
                       <Link href="/settings/profile">
                         <Pencil className="size-3.5" aria-hidden="true" />
-                        <span>Chỉnh sửa hồ sơ</span>
+                        <span>{t('profile.editProfile')}</span>
                       </Link>
                     </Button>
                     <Button asChild variant="outline" size="sm" className="h-8 rounded-lg">
                       <Link href="/settings/privacy">
                         <Shield className="size-3.5" aria-hidden="true" />
-                        <span>Quyền riêng tư</span>
+                        <span>{t('profile.privacy')}</span>
                       </Link>
                     </Button>
                     {pendingRequestsCount > 0 ? (
@@ -328,7 +355,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                         className="h-8 rounded-lg"
                       >
                         <UserPlus className="size-3.5" aria-hidden="true" />
-                        <span>Yêu cầu theo dõi</span>
+                        <span>{t('profile.followRequests')}</span>
                         <span className="ml-0.5 inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">
                           {pendingRequestsCount}
                         </span>
@@ -341,7 +368,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                           type="button"
                           variant="ghost"
                           size="icon"
-                          aria-label="Tùy chọn khác"
+                          aria-label={t('common.actions.moreOptions')}
                           className="size-8 rounded-lg"
                         >
                           <MoreHorizontal className="size-4" aria-hidden="true" />
@@ -350,7 +377,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                       <DropdownMenuContent align="end" className="w-48">
                         <DropdownMenuItem onSelect={() => setShareModalOpen(true)}>
                           <Share2 className="size-4" aria-hidden="true" />
-                          <span>Chia sẻ tài khoản</span>
+                          <span>{t('profile.shareAccount')}</span>
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -382,7 +409,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                         href={`/messages?to=${encodeURIComponent(profile.public_id)}&handle=${encodeURIComponent(profile.handle)}`}
                       >
                         <MessageCircle className="size-3.5" aria-hidden="true" />
-                        <span>Nhắn tin</span>
+                        <span>{t('profile.messageButton')}</span>
                       </Link>
                     </Button>
 
@@ -392,7 +419,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                           type="button"
                           variant="ghost"
                           size="icon"
-                          aria-label="Tùy chọn khác"
+                          aria-label={t('common.actions.moreOptions')}
                           className="size-8 rounded-lg"
                         >
                           <MoreHorizontal className="size-4" aria-hidden="true" />
@@ -401,7 +428,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                       <DropdownMenuContent align="end" className="w-48">
                         <DropdownMenuItem onSelect={() => setShareModalOpen(true)}>
                           <Share2 className="size-4" aria-hidden="true" />
-                          <span>Chia sẻ tài khoản</span>
+                          <span>{t('profile.shareAccount')}</span>
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
@@ -412,7 +439,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                           }}
                         >
                           <Ban className="size-4" aria-hidden="true" />
-                          <span>Chặn</span>
+                          <span>{t('common.actions.block')}</span>
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -435,10 +462,10 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                       className="group flex items-baseline gap-1.5 rounded-md px-1 py-0.5 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <dt className="order-2 text-muted-foreground group-hover:text-foreground">
-                        Người theo dõi
+                        {t('profile.followers')}
                       </dt>
                       <dd className="order-1 text-base font-semibold text-foreground">
-                        {formatCompactCount(profile.followersCount)}
+                        {formatLocalizedNumber(profile.followersCount, locale)}
                       </dd>
                     </button>
                     <button
@@ -447,25 +474,25 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                       className="group flex items-baseline gap-1.5 rounded-md px-1 py-0.5 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <dt className="order-2 text-muted-foreground group-hover:text-foreground">
-                        Đang theo dõi
+                        {t('profile.following')}
                       </dt>
                       <dd className="order-1 text-base font-semibold text-foreground">
-                        {formatCompactCount(profile.followingCount)}
+                        {formatLocalizedNumber(profile.followingCount, locale)}
                       </dd>
                     </button>
                   </>
                 ) : (
                   <>
                     <div className="flex items-baseline gap-1.5">
-                      <dt className="order-2 text-muted-foreground">Người theo dõi</dt>
+                      <dt className="order-2 text-muted-foreground">{t('profile.followers')}</dt>
                       <dd className="order-1 text-base font-semibold text-foreground">
-                        {formatCompactCount(profile.followersCount)}
+                        {formatLocalizedNumber(profile.followersCount, locale)}
                       </dd>
                     </div>
                     <div className="flex items-baseline gap-1.5">
-                      <dt className="order-2 text-muted-foreground">Đang theo dõi</dt>
+                      <dt className="order-2 text-muted-foreground">{t('profile.following')}</dt>
                       <dd className="order-1 text-base font-semibold text-foreground">
-                        {formatCompactCount(profile.followingCount)}
+                        {formatLocalizedNumber(profile.followingCount, locale)}
                       </dd>
                     </div>
                   </>
@@ -477,12 +504,12 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                   <p className="text-sm font-semibold text-foreground sm:text-base">
                     {profile.fullName}
                   </p>
-                  {effectivePresence ? (
+                  {effectivePresence && presenceLabel ? (
                     <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                       {effectivePresence.isOnline ? (
                         <span aria-hidden="true" className="size-2 rounded-full bg-emerald-500" />
                       ) : null}
-                      <span>{effectivePresence.label}</span>
+                      <span>{presenceLabel}</span>
                     </span>
                   ) : null}
                 </div>
@@ -491,9 +518,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                     {profile.bio}
                   </p>
                 ) : profile.isOwnProfile ? (
-                  <p className="text-sm text-muted-foreground">
-                    Thêm một vài dòng giới thiệu về bản thân bạn.
-                  </p>
+                  <p className="text-sm text-muted-foreground">{t('profile.emptyOwnBio')}</p>
                 ) : null}
               </div>
             </div>
@@ -501,25 +526,25 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
         </section>
 
         {profile.isPrivate && !profile.canViewConnections ? (
-          <section aria-label="Tài khoản riêng tư">
+          <section aria-label={t('profile.privateAccountAria')}>
             <div className="rounded-2xl border bg-background px-6 py-14 text-center shadow-sm">
               <div className="mx-auto flex size-14 items-center justify-center rounded-full border-2 border-border bg-muted/40 text-foreground">
                 <Lock className="size-6" aria-hidden="true" />
               </div>
               <h2 className="mt-4 text-base font-semibold text-foreground">
-                Đây là tài khoản riêng tư
+                {t('profile.privateAccountTitle')}
               </h2>
               <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted-foreground">
-                Hãy theo dõi tài khoản này để xem hoạt động và kết nối với họ trên Tomato.
+                {t('profile.privateAccountDescription')}
               </p>
             </div>
           </section>
         ) : (
-          <section aria-label="Bài viết" className="space-y-4">
+          <section aria-label={t('profile.postsSectionAria')} className="space-y-4">
             <div className="flex items-center justify-center border-t pt-3">
               <div className="inline-flex items-center gap-2 border-t-2 border-foreground pt-2 text-xs font-semibold uppercase tracking-wider text-foreground">
                 <Grid3X3 className="size-3.5" aria-hidden="true" />
-                <span>Bài viết</span>
+                <span>{t('profile.postsTab')}</span>
               </div>
             </div>
 
@@ -527,11 +552,11 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
               <div className="mx-auto flex size-14 items-center justify-center rounded-full border bg-muted/40 text-muted-foreground">
                 <Camera className="size-6" aria-hidden="true" />
               </div>
-              <h2 className="mt-4 text-base font-semibold text-foreground">Chưa có bài viết nào</h2>
+              <h2 className="mt-4 text-base font-semibold text-foreground">
+                {t('profile.postsEmptyTitle')}
+              </h2>
               <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted-foreground">
-                {profile.isOwnProfile
-                  ? 'Khi bạn chia sẻ ảnh và khoảnh khắc trên Tomato, chúng sẽ xuất hiện tại đây.'
-                  : 'Trang cá nhân này chưa chia sẻ bài viết nào.'}
+                {profile.isOwnProfile ? t('profile.postsEmptyOwn') : t('profile.postsEmptyOther')}
               </p>
             </div>
           </section>
@@ -570,9 +595,9 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
 
       <ConfirmDialog
         open={confirmUnfollowOpen}
-        title={`Bỏ theo dõi @${profile.handle}?`}
-        description="Nếu đổi ý sau này, bạn sẽ cần gửi lại yêu cầu theo dõi tài khoản riêng tư này."
-        confirmLabel="Bỏ theo dõi"
+        title={t('profile.confirmUnfollow.title', { handle: profile.handle })}
+        description={t('profile.confirmUnfollow.description')}
+        confirmLabel={t('profile.confirmUnfollow.confirm')}
         destructive
         loading={followLoading}
         onClose={() => setConfirmUnfollowOpen(false)}
@@ -587,9 +612,9 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
 
       <ConfirmDialog
         open={confirmBlockOpen}
-        title={`Chặn @${profile.handle}?`}
-        description="Người này sẽ không thể tìm thấy trang cá nhân hay kết nối với bạn trên Tomato. Họ sẽ không nhận được thông báo khi bị chặn."
-        confirmLabel="Chặn"
+        title={t('profile.confirmBlock.title', { handle: profile.handle })}
+        description={t('profile.confirmBlock.description')}
+        confirmLabel={t('profile.confirmBlock.confirm')}
         destructive
         loading={blocking}
         errorMessage={blockError}

@@ -17,7 +17,7 @@ export const blocks = pgTable(
   },
   (table) => [
     uniqueIndex('uq_blocks_blocker_blocked').on(table.blockerId, table.blockedId),
-    // Index đảo chiều cho phép kiểm tra chặn hai chiều (A -> B hoặc B -> A) trong O(log n).
+    // Reverse index enabling bidirectional block lookups (A -> B or B -> A) in O(log n).
     index('idx_blocks_blocked_blocker').on(table.blockedId, table.blockerId),
     index('idx_blocks_blocker_created').on(table.blockerId, table.createdAt.desc()),
     check('chk_blocks_no_self_block', sql`${table.blockerId} <> ${table.blockedId}`),

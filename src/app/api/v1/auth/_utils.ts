@@ -14,7 +14,7 @@ import {
 import { AuthDomainError } from '@/modules/auth/auth.errors';
 import { AUTH_MESSAGES } from '@/modules/auth/auth.messages';
 
-const MAX_AUTH_JSON_BODY_BYTES = 16 * 1024; // 16 KiB đủ cho mọi form Auth, chặn DoS payload lớn.
+const MAX_AUTH_JSON_BODY_BYTES = 16 * 1024; // 16 KiB is sufficient for all Auth forms while blocking oversized-payload DoS.
 
 async function readBoundedTextBody(request: Request): Promise<string> {
   const contentLengthHeader = request.headers.get('content-length');
@@ -29,8 +29,8 @@ async function readBoundedTextBody(request: Request): Promise<string> {
     }
   }
 
-  // Đọc theo luồng có giới hạn byte để chặn tấn công làm cạn RAM bằng Transfer-Encoding: chunked
-  // không khai báo Content-Length.
+  // Read from a byte-capped stream to prevent memory-exhaustion attacks via chunked Transfer-Encoding
+  // with an omitted Content-Length.
   if (request.body) {
     const reader = request.body.getReader();
     const chunks: Uint8Array[] = [];
@@ -94,7 +94,7 @@ async function readBoundedTextBody(request: Request): Promise<string> {
 }
 
 /**
- * Đọc và phân tích thân JSON bắt buộc của yêu cầu Auth với giới hạn dung lượng nghiêm ngặt.
+ * Read and parse a required Auth JSON request body under a strict byte-size limit.
  */
 export async function parseAuthJsonBody(request: Request): Promise<unknown> {
   const rawText = await readBoundedTextBody(request);
@@ -118,7 +118,7 @@ export async function parseAuthJsonBody(request: Request): Promise<unknown> {
 }
 
 /**
- * Đọc và phân tích thân JSON tùy chọn (cho phép rỗng -> `{}` ví dụ `POST /sessions/revoke-all`).
+ * Read and parse an optional JSON request body (treats an empty body as `{}`, e.g. `POST /sessions/revoke-all`).
  */
 export async function parseOptionalAuthJsonBody(request: Request): Promise<unknown> {
   const rawText = await readBoundedTextBody(request);
@@ -138,8 +138,8 @@ export async function parseOptionalAuthJsonBody(request: Request): Promise<unkno
 }
 
 /**
- * Ánh xạ mọi ngoại lệ từ tầng nghiệp vụ Auth/Session sang HTTP Error Response chuẩn hóa
- * kèm `Cache-Control: no-store, max-age=0` và xóa cookie nếu lỗi bảo mật yêu cầu.
+ * Map Auth/Session domain exceptions to standardized HTTP Error Responses
+ * with `Cache-Control: no-store, max-age=0`, clearing cookies when required by security errors.
  */
 export function handleAuthRouteError(
   error: unknown,
@@ -190,8 +190,8 @@ export function handleAuthRouteError(
     'Lỗi không mong đợi tại Auth API endpoint',
   );
 
-  // Chỉ báo cáo lỗi hệ thống 500 thực sự lên Sentry (không gửi lỗi nghiệp vụ 4xx như sai mật khẩu/rate limit).
-  // Mọi PII/cookie/token đều đã đi qua bộ lọc `beforeSend` trong `sentry.server.config.ts`.
+  // Only report genuine 500 server errors to Sentry (skip expected 4xx domain errors like wrong password or rate limits).
+  // All PII, cookies, and tokens are scrubbed via `beforeSend` in `sentry.server.config.ts`.
   if (process.env.SENTRY_DSN) {
     Sentry.withScope((scope) => {
       scope.setTag('component', 'auth-api');

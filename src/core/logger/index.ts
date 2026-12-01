@@ -2,8 +2,8 @@ import 'server-only';
 
 import pino, { type DestinationStream, type Logger, type LoggerOptions } from 'pino';
 
-// Pino sử dụng fast-redact (không hỗ trợ recursive wildcard `**`),
-// vì vậy phải liệt kê tường minh các trường nhạy cảm ở nhiều tầng lồng nhau và header HTTP.
+// Pino uses fast-redact (which does not support recursive `**` wildcards),
+// so sensitive fields across nested depths and HTTP headers must be listed explicitly.
 const SENSITIVE_KEYS = [
   'password',
   'currentPassword',

@@ -54,6 +54,8 @@ import { useRealtimePresence } from '@/components/realtime/realtime-presence-con
 import { ConfirmDialog } from '@/components/social/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { formatLocalizedPresenceStatus } from '@/lib/i18n/formatters';
+import { useI18n } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 import type { ConversationSummaryDto } from '@/modules/chat';
 
@@ -89,6 +91,7 @@ export function FloatingMessagesWidget({
   defaultOpen = false,
   onCloseWidget,
 }: FloatingMessagesWidgetProps = {}) {
+  const { locale, messages: i18nMessages, t, tCount } = useI18n();
   const pathname = usePathname();
   const router = useRouter();
   const realtime = useRealtimePresence();
@@ -201,7 +204,7 @@ export function FloatingMessagesWidget({
   const loadConversations = chatStore?.loadConversations;
   const refreshOwnE2eeStatus = chatStore?.refreshOwnE2eeStatus;
 
-  // Đồng bộ ngữ cảnh auto-read của cửa sổ nổi với `ChatStoreProvider`.
+  // Sync the floating widget's auto-read context with `ChatStoreProvider`.
   React.useEffect(() => {
     if (!setFloatingViewportConversation) {
       return;
@@ -216,7 +219,7 @@ export function FloatingMessagesWidget({
     };
   }, [activeMiniConversation, isAllowedOnCurrentRoute, isOpen, setFloatingViewportConversation]);
 
-  // Khi mở cửa sổ nổi, làm mới danh sách hội thoại theo tab hiện tại và đảm bảo khóa E2EE cá nhân đã sẵn sàng.
+  // When opening the floating widget, refresh conversations for the active tab and ensure own E2EE keys are ready.
   React.useEffect(() => {
     if (!isOpen || !isAllowedOnCurrentRoute) {
       return;
@@ -236,7 +239,7 @@ export function FloatingMessagesWidget({
     refreshOwnE2eeStatus,
   ]);
 
-  // Scroll Anchoring khi tải tin nhắn cũ (`beforeSeq`) + Cuộn thông minh xuống đáy khi mở/mở lại đoạn chat hoặc gửi/nhận tin mới.
+  // Scroll anchoring when loading older messages (`beforeSeq`) + smart scroll-to-bottom on chat open/reopen or new sent/received messages.
   React.useLayoutEffect(() => {
     const container = messagesContainerRef.current;
     const convId = activeMiniConversation?.public_id ?? null;
@@ -312,7 +315,7 @@ export function FloatingMessagesWidget({
     }
   }, [activeMiniConversation, chatStore, hasOlderMessages, loadingOlderMessages, messages.length]);
 
-  // Khi nhận sự kiện xóa hội thoại từ tab khác, tự động đặt lại `activeMiniConvId = null` để không bị kẹt ID cũ.
+  // When a conversation is deleted from another tab, automatically reset `activeMiniConvId = null` to avoid a stale ID.
   const subscribeChatEvents = realtime?.subscribeChatEvents;
   React.useEffect(() => {
     if (!subscribeChatEvents) {
@@ -332,8 +335,8 @@ export function FloatingMessagesWidget({
     });
   }, [subscribeChatEvents]);
 
-  // Suy dẫn trực tiếp tin nhắn đang chỉnh sửa: tự động đóng `MessageEditBanner` ngay lập tức (0 cascading render)
-  // khi đổi/đóng đoạn chat hoặc khi tin bị thu hồi / xóa 1 phía từ tab khác / đạt giới hạn sửa.
+  // Derive the message currently being edited directly: immediately dismiss `MessageEditBanner` (zero cascading renders)
+  // when switching/closing chats or when the message is recalled, self-deleted in another tab, or hits the edit limit.
   const editingMessage = React.useMemo<DecryptedMessageViewItem | null>(() => {
     if (!editingTarget || !activeMiniConversation) {
       return null;
@@ -396,7 +399,7 @@ export function FloatingMessagesWidget({
     }, 3000);
   }, []);
 
-  // Nhịp cập nhật đồng hồ nhẹ (10 giây/lần) CHỈ khi cửa sổ nổi đang mở đoạn chat có tin của mình trong 5 phút.
+  // Lightweight clock tick (every 10s) ONLY while the floating widget has an open chat containing own messages within the 5-minute window.
   const hasOwnRecentMessage = React.useMemo(
     () =>
       isOpen && Boolean(activeMiniConversation) && messages.some((m) => canRecallMessage(m, nowMs)),
@@ -446,8 +449,15 @@ export function FloatingMessagesWidget({
   const hiddenUndecryptedCount = messages.length - visibleMessages.length;
 
   const clusteredMessages = React.useMemo(
-    () => buildClusteredMessageEntries(visibleMessages, effectivePeerLastReadSeq),
-    [effectivePeerLastReadSeq, visibleMessages],
+    () =>
+      buildClusteredMessageEntries(
+        visibleMessages,
+        effectivePeerLastReadSeq,
+        undefined,
+        locale,
+        i18nMessages,
+      ),
+    [effectivePeerLastReadSeq, i18nMessages, locale, visibleMessages],
   );
 
   const hasOpenChildOverlay = Boolean(
@@ -578,16 +588,18 @@ export function FloatingMessagesWidget({
         emoji,
       });
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : 'Không thể thả cảm xúc lúc này.');
+      setChatError(
+        error instanceof Error && error.message ? error.message : t('messages.errors.reactMessage'),
+      );
     }
   }
 
   async function handleCopyMessage(item: DecryptedMessageViewItem) {
     try {
       await navigator.clipboard.writeText(item.plaintext);
-      showTransientNotice('Đã sao chép tin nhắn');
+      showTransientNotice(t('messages.toasts.copiedMessage'));
     } catch {
-      setChatError('Trình duyệt không cho phép sao chép vào bộ nhớ tạm.');
+      setChatError(t('messages.toasts.clipboardDenied'));
     }
   }
 
@@ -602,7 +614,7 @@ export function FloatingMessagesWidget({
           conversationPublicId: activeMiniConversation.public_id,
           messagePublicId: item.dto.public_id,
         });
-        showTransientNotice('Đã gỡ ghim tin nhắn');
+        showTransientNotice(t('messages.toasts.unpinnedMessage'));
         return;
       }
 
@@ -611,7 +623,7 @@ export function FloatingMessagesWidget({
         messagePublicId: item.dto.public_id,
       });
       if (outcome.ok) {
-        showTransientNotice('Đã ghim tin nhắn');
+        showTransientNotice(t('messages.toasts.pinnedMessage'));
         return;
       }
 
@@ -630,7 +642,9 @@ export function FloatingMessagesWidget({
         setPinnedListOpen(true);
       }
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : 'Không thể cập nhật ghim tin nhắn.');
+      setChatError(
+        error instanceof Error && error.message ? error.message : t('messages.errors.pinMessage'),
+      );
     }
   }
 
@@ -648,7 +662,7 @@ export function FloatingMessagesWidget({
       });
       if (outcome.ok) {
         setConfirmReplaceHiddenPinTarget(null);
-        showTransientNotice('Đã gỡ ghim tin cũ và ghim tin nhắn mới');
+        showTransientNotice(t('messages.toasts.replacedHiddenPin'));
       } else {
         setDialogError(outcome.message);
       }
@@ -668,10 +682,16 @@ export function FloatingMessagesWidget({
         conversationPublicId: conv.public_id,
         pinned: nextPinned,
       });
-      showTransientNotice(nextPinned ? 'Đã ghim đoạn chat' : 'Đã bỏ ghim đoạn chat');
+      showTransientNotice(
+        nextPinned
+          ? t('messages.toasts.pinnedConversation')
+          : t('messages.toasts.unpinnedConversation'),
+      );
     } catch (error) {
       setChatError(
-        error instanceof Error ? error.message : 'Không thể cập nhật ghim đoạn chat lúc này.',
+        error instanceof Error && error.message
+          ? error.message
+          : t('messages.errors.pinConversation'),
       );
     }
   }
@@ -687,10 +707,16 @@ export function FloatingMessagesWidget({
         conversationPublicId: conv.public_id,
         muted: nextMuted,
       });
-      showTransientNotice(nextMuted ? 'Đã tắt thông báo đoạn chat' : 'Đã bật thông báo đoạn chat');
+      showTransientNotice(
+        nextMuted
+          ? t('messages.toasts.mutedConversation')
+          : t('messages.toasts.unmutedConversation'),
+      );
     } catch (error) {
       setChatError(
-        error instanceof Error ? error.message : 'Không thể cập nhật thông báo đoạn chat lúc này.',
+        error instanceof Error && error.message
+          ? error.message
+          : t('messages.errors.muteConversation'),
       );
     }
   }
@@ -750,7 +776,9 @@ export function FloatingMessagesWidget({
       setTapSelectedMsg(null);
     } catch (error) {
       setDialogError(
-        error instanceof Error ? error.message : 'Không thể thu hồi tin nhắn lúc này.',
+        error instanceof Error && error.message
+          ? error.message
+          : t('messages.errors.recallMessage'),
       );
     } finally {
       setActionBusy(false);
@@ -772,7 +800,11 @@ export function FloatingMessagesWidget({
         messagePublicId: item.dto.public_id,
       });
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : 'Không thể xóa tin nhắn lúc này.');
+      setChatError(
+        error instanceof Error && error.message
+          ? error.message
+          : t('messages.errors.deleteMessage'),
+      );
     }
   }
 
@@ -805,7 +837,9 @@ export function FloatingMessagesWidget({
         return true;
       } catch (error) {
         setChatError(
-          error instanceof Error ? error.message : 'Không thể chỉnh sửa tin nhắn lúc này.',
+          error instanceof Error && error.message
+            ? error.message
+            : t('messages.errors.editMessage'),
         );
         return false;
       } finally {
@@ -813,7 +847,9 @@ export function FloatingMessagesWidget({
       }
     }
 
-    const replyPayload = replyingMessage ? buildReplyPayloadFromMessage(replyingMessage) : null;
+    const replyPayload = replyingMessage
+      ? buildReplyPayloadFromMessage(replyingMessage, i18nMessages)
+      : null;
     setReplyingTarget(null);
     setChatError(null);
     try {
@@ -825,7 +861,7 @@ export function FloatingMessagesWidget({
       return true;
     } catch (error) {
       setChatError(
-        error instanceof Error ? error.message : 'Không thể gửi tin nhắn. Vui lòng thử lại.',
+        error instanceof Error && error.message ? error.message : t('messages.errors.sendMessage'),
       );
       return true;
     }
@@ -843,7 +879,11 @@ export function FloatingMessagesWidget({
         retryClientMsgId: clientMsgId,
       });
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : 'Không thể gửi lại tin nhắn lúc này.');
+      setChatError(
+        error instanceof Error && error.message
+          ? error.message
+          : t('messages.errors.retrySendMessage'),
+      );
     }
   }
 
@@ -856,7 +896,11 @@ export function FloatingMessagesWidget({
     try {
       await chatStore.acceptSelectedPendingConversation(activeMiniConversation.public_id);
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : 'Không thể chấp nhận cuộc trò chuyện.');
+      setChatError(
+        error instanceof Error && error.message
+          ? error.message
+          : t('messages.errors.acceptConversation'),
+      );
     } finally {
       setActionBusy(false);
     }
@@ -872,7 +916,11 @@ export function FloatingMessagesWidget({
       await chatStore.declineSelectedPendingConversation(activeMiniConversation.public_id);
       setActiveMiniConvId(null);
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : 'Không thể xóa yêu cầu tin nhắn.');
+      setChatError(
+        error instanceof Error && error.message
+          ? error.message
+          : t('messages.errors.declineConversation'),
+      );
     } finally {
       setActionBusy(false);
     }
@@ -901,15 +949,19 @@ export function FloatingMessagesWidget({
             onClick={() => setIsOpen(true)}
             aria-label={
               unreadMessagesCount > 0
-                ? `Mở cửa sổ tin nhắn (${unreadMessagesCount} cuộc trò chuyện chưa đọc)`
-                : 'Mở cửa sổ tin nhắn'
+                ? tCount(
+                    'messages.launcher.openUnreadOneAria',
+                    'messages.launcher.openUnreadOtherAria',
+                    unreadMessagesCount,
+                  )
+                : t('messages.launcher.openAria')
             }
             className="flex items-center gap-2.5 rounded-full border bg-background px-4 py-2.5 text-sm font-semibold text-foreground shadow-lg transition-all hover:bg-muted/60 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="relative inline-flex items-center justify-center">
               <MessageCircle className="size-5 text-foreground" aria-hidden="true" />
             </span>
-            <span>Tin nhắn</span>
+            <span>{t('messages.launcher.label')}</span>
             {unreadMessagesCount > 0 ? (
               <span
                 aria-hidden="true"
@@ -922,19 +974,21 @@ export function FloatingMessagesWidget({
         ) : (
           <section
             role="dialog"
-            aria-label="Cửa sổ tin nhắn thu gọn"
+            aria-label={t('messages.launcher.dialogAria')}
             className="flex h-[520px] max-h-[calc(100dvh-5.5rem)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl sm:w-[368px]"
           >
             {needsMandatoryPinCreate && currentUserPublicId ? (
               <>
                 <header className="flex items-center justify-between border-b px-4 py-3">
-                  <h2 className="text-sm font-bold text-foreground">Tin nhắn</h2>
+                  <h2 className="text-sm font-bold text-foreground">
+                    {t('messages.launcher.label')}
+                  </h2>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    aria-label="Đóng cửa sổ tin nhắn"
-                    title="Đóng"
+                    aria-label={t('messages.launcher.closeAria')}
+                    title={t('common.actions.close')}
                     onClick={handleCloseWidget}
                     className="size-8 rounded-full text-muted-foreground hover:text-foreground"
                   >
@@ -951,10 +1005,12 @@ export function FloatingMessagesWidget({
               </>
             ) : !activeMiniConversation ? (
               <>
-                {/* Header Màn hình Danh sách hội thoại */}
+                {/* Conversation list screen header */}
                 <header className="flex items-center justify-between border-b px-4 py-3">
                   <div className="flex items-center gap-2">
-                    <h2 className="text-sm font-bold text-foreground">Tin nhắn</h2>
+                    <h2 className="text-sm font-bold text-foreground">
+                      {t('messages.launcher.label')}
+                    </h2>
                     {unreadMessagesCount > 0 ? (
                       <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold leading-none text-destructive-foreground">
                         {unreadMessagesBadgeText}
@@ -967,8 +1023,8 @@ export function FloatingMessagesWidget({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label="Mở toàn màn hình tin nhắn"
-                      title="Mở toàn màn hình"
+                      aria-label={t('messages.launcher.expandAria')}
+                      title={t('messages.launcher.expandTitle')}
                       onClick={handleExpandToFullMessages}
                       className="size-8 rounded-full text-muted-foreground hover:text-foreground"
                     >
@@ -979,8 +1035,8 @@ export function FloatingMessagesWidget({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label="Đóng cửa sổ tin nhắn"
-                      title="Đóng"
+                      aria-label={t('messages.launcher.closeAria')}
+                      title={t('common.actions.close')}
                       onClick={handleCloseWidget}
                       className="size-8 rounded-full text-muted-foreground hover:text-foreground"
                     >
@@ -989,10 +1045,10 @@ export function FloatingMessagesWidget({
                   </div>
                 </header>
 
-                {/* 2 Tab: Chính & Tin nhắn đang chờ */}
+                {/* Two tabs: Primary and Message requests */}
                 <div
                   role="tablist"
-                  aria-label="Phân loại hộp thư thu gọn"
+                  aria-label={t('messages.inbox.compactTabsAria')}
                   className="grid grid-cols-2 border-b"
                 >
                   <button
@@ -1007,7 +1063,7 @@ export function FloatingMessagesWidget({
                         : 'border-transparent text-muted-foreground hover:text-foreground',
                     )}
                   >
-                    Chính
+                    {t('messages.inbox.tabPrimary')}
                   </button>
 
                   <button
@@ -1022,7 +1078,7 @@ export function FloatingMessagesWidget({
                         : 'border-transparent text-muted-foreground hover:text-foreground',
                     )}
                   >
-                    <span>Tin nhắn đang chờ</span>
+                    <span>{t('messages.inbox.tabPending')}</span>
                     {pendingCount > 0 ? (
                       <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-none text-primary-foreground">
                         {pendingCount > 99 ? '99+' : pendingCount}
@@ -1034,7 +1090,7 @@ export function FloatingMessagesWidget({
                 {needsPinRestore ? (
                   <div className="flex items-center justify-between gap-2 border-b bg-primary/5 px-3 py-2">
                     <p className="text-[11px] leading-snug text-foreground">
-                      Nhập mã PIN để đồng bộ các tin nhắn trước đây
+                      {t('messages.thread.pinRestoreBanner')}
                     </p>
                     <Button
                       type="button"
@@ -1043,7 +1099,7 @@ export function FloatingMessagesWidget({
                       onClick={() => setPinModalMode('restore')}
                       className="h-6 shrink-0 rounded-lg px-2 text-[11px]"
                     >
-                      Nhập mã PIN
+                      {t('messages.thread.enterPinButton')}
                     </Button>
                   </div>
                 ) : null}
@@ -1067,10 +1123,14 @@ export function FloatingMessagesWidget({
                   </p>
                 ) : null}
 
-                {/* Danh sách hội thoại */}
+                {/* Conversation list */}
                 <div className="relative flex-1 overflow-y-auto">
                   {loadingConversations ? (
-                    <ul role="status" aria-label="Đang tải hộp thư" className="divide-y pb-14">
+                    <ul
+                      role="status"
+                      aria-label={t('messages.inbox.loadingInboxAria')}
+                      className="divide-y pb-14"
+                    >
                       {Array.from({ length: 5 }, (_, idx) => (
                         <li key={idx} className="flex h-[58px] items-center gap-3 px-3.5 py-2.5">
                           <span className="size-8 shrink-0 animate-pulse rounded-full bg-muted" />
@@ -1091,8 +1151,8 @@ export function FloatingMessagesWidget({
                       </div>
                       <p className="mt-2.5 text-xs font-medium text-foreground">
                         {activeTab === 'primary'
-                          ? 'Chưa có cuộc trò chuyện nào'
-                          : 'Không có tin nhắn đang chờ'}
+                          ? t('messages.inbox.emptyPrimaryTitle')
+                          : t('messages.inbox.emptyPendingTitle')}
                       </p>
                       {activeTab === 'primary' ? (
                         <Button
@@ -1101,7 +1161,7 @@ export function FloatingMessagesWidget({
                           onClick={() => setNewMessageModalOpen(true)}
                           className="mt-3 h-7 rounded-lg px-3 text-xs"
                         >
-                          Gửi tin nhắn
+                          {t('messages.inbox.sendMessageButton')}
                         </Button>
                       ) : null}
                     </div>
@@ -1116,7 +1176,8 @@ export function FloatingMessagesWidget({
                         const peerPres = canShowDot
                           ? (presences[conv.peer.public_id.toLowerCase()] ?? null)
                           : null;
-                        const previewText = previewsByConvId[conv.public_id] ?? 'Tin nhắn mới';
+                        const previewText =
+                          previewsByConvId[conv.public_id] ?? t('messages.inbox.defaultPreview');
 
                         return (
                           <li
@@ -1136,7 +1197,7 @@ export function FloatingMessagesWidget({
                                 />
                                 {peerPres?.isOnline ? (
                                   <span
-                                    aria-label="Đang hoạt động"
+                                    aria-label={t('common.presence.activeNow')}
                                     className="absolute right-0 bottom-0 size-2.5 rounded-full bg-emerald-500 ring-2 ring-background"
                                   />
                                 ) : null}
@@ -1155,13 +1216,13 @@ export function FloatingMessagesWidget({
                                     </p>
                                     {conv.myState.isPinned ? (
                                       <Pin
-                                        aria-label="Đoạn chat đã ghim"
+                                        aria-label={t('messages.inbox.pinnedConvIconAria')}
                                         className="size-2.5 shrink-0 text-primary"
                                       />
                                     ) : null}
                                     {conv.myState.isMuted ? (
                                       <BellOff
-                                        aria-label="Đã tắt thông báo"
+                                        aria-label={t('messages.inbox.mutedConvIconAria')}
                                         className="size-2.5 shrink-0 text-muted-foreground"
                                       />
                                     ) : null}
@@ -1176,6 +1237,9 @@ export function FloatingMessagesWidget({
                                   >
                                     {formatConversationShortTimeVi(
                                       conv.lastMessageAt ?? conv.createdAt,
+                                      undefined,
+                                      locale,
+                                      i18nMessages,
                                     )}
                                   </span>
                                 </div>
@@ -1193,7 +1257,7 @@ export function FloatingMessagesWidget({
 
                               {isUnread ? (
                                 <span
-                                  aria-label="Tin nhắn chưa đọc"
+                                  aria-label={t('messages.inbox.unreadMessageDotAria')}
                                   className={cn(
                                     'size-2 shrink-0 rounded-full',
                                     conv.myState.isMuted ? 'bg-muted-foreground/45' : 'bg-primary',
@@ -1220,12 +1284,12 @@ export function FloatingMessagesWidget({
                     </ul>
                   )}
 
-                  {/* Nút nổi soạn Tin nhắn mới góc dưới phải trong cửa sổ */}
+                  {/* Floating compose-new-message button at bottom-right of widget */}
                   <Button
                     type="button"
                     size="icon"
-                    aria-label="Soạn tin nhắn mới"
-                    title="Tin nhắn mới"
+                    aria-label={t('messages.inbox.newMessageButtonAria')}
+                    title={t('messages.inbox.newMessageButtonTitle')}
                     onClick={() => setNewMessageModalOpen(true)}
                     className="absolute right-3.5 bottom-3.5 size-10 rounded-full shadow-md"
                   >
@@ -1235,14 +1299,14 @@ export function FloatingMessagesWidget({
               </>
             ) : (
               <>
-                {/* Header Màn hình Trò chuyện thu gọn */}
+                {/* Compact chat view header */}
                 <header className="flex items-center justify-between border-b px-3 py-2.5">
                   <div className="flex min-w-0 items-center gap-2">
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label="Quay lại danh sách tin nhắn"
+                      aria-label={t('messages.inbox.backToMessagesListAria')}
                       onClick={() => {
                         setChatError(null);
                         setActiveMiniConvId(null);
@@ -1277,7 +1341,7 @@ export function FloatingMessagesWidget({
                         </p>
                         <p className="truncate text-[10px] text-muted-foreground">
                           {selectedPeerPresence
-                            ? selectedPeerPresence.label
+                            ? formatLocalizedPresenceStatus(selectedPeerPresence, i18nMessages)
                             : `@${activeMiniConversation.peer.handle}`}
                         </p>
                       </div>
@@ -1289,8 +1353,8 @@ export function FloatingMessagesWidget({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label="Mở toàn màn hình tin nhắn"
-                      title="Mở toàn màn hình"
+                      aria-label={t('messages.launcher.expandAria')}
+                      title={t('messages.launcher.expandTitle')}
                       onClick={handleExpandToFullMessages}
                       className="size-8 rounded-full text-muted-foreground hover:text-foreground"
                     >
@@ -1301,8 +1365,8 @@ export function FloatingMessagesWidget({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label="Đóng cửa sổ tin nhắn"
-                      title="Đóng"
+                      aria-label={t('messages.launcher.closeAria')}
+                      title={t('common.actions.close')}
                       onClick={handleCloseWidget}
                       className="size-8 rounded-full text-muted-foreground hover:text-foreground"
                     >
@@ -1311,7 +1375,7 @@ export function FloatingMessagesWidget({
                   </div>
                 </header>
 
-                {/* Thanh tin nhắn đã ghim thu gọn (đồng bộ 100% với /messages) */}
+                {/* Compact pinned messages bar (100% synced with /messages) */}
                 {!isViewingPendingRequest && !activeMiniConversation.isAwaitingPeerAcceptance ? (
                   <PinnedMessagesBar
                     pinnedState={activePinnedState}
@@ -1330,13 +1394,13 @@ export function FloatingMessagesWidget({
                         conversationPublicId: activeMiniConversation.public_id,
                         messagePublicId: msgId,
                       });
-                      showTransientNotice('Đã gỡ ghim tin nhắn');
+                      showTransientNotice(t('messages.toasts.unpinnedMessage'));
                     }}
                     onRequestPinRestore={() => setPinModalMode('restore')}
                   />
                 ) : null}
 
-                {/* Lịch sử tin nhắn thu gọn */}
+                {/* Compact message history */}
                 <div
                   ref={messagesContainerRef}
                   onScroll={handleMessagesScroll}
@@ -1345,7 +1409,7 @@ export function FloatingMessagesWidget({
                   {loadingOlderMessages ? (
                     <div className="mb-2 flex items-center justify-center py-1">
                       <Loader2
-                        aria-label="Đang tải tin nhắn cũ hơn"
+                        aria-label={t('messages.thread.loadingOlderAria')}
                         className="size-3.5 animate-spin text-muted-foreground"
                       />
                     </div>
@@ -1367,7 +1431,7 @@ export function FloatingMessagesWidget({
                       </p>
                       <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-muted/60 px-2.5 py-0.5 text-[10px] text-muted-foreground">
                         <Lock className="size-2.5" aria-hidden="true" />
-                        <span>Tin nhắn được bảo vệ riêng tư</span>
+                        <span>{t('messages.thread.privateProtectionBadge')}</span>
                       </div>
                     </div>
                   ) : null}
@@ -1375,7 +1439,7 @@ export function FloatingMessagesWidget({
                   {loadingInitialMessages ? (
                     <div className="flex items-center justify-center py-8">
                       <Loader2
-                        aria-label="Đang đồng bộ tin nhắn"
+                        aria-label={t('messages.thread.syncingMessagesAria')}
                         className="size-4 animate-spin text-muted-foreground"
                       />
                     </div>
@@ -1394,7 +1458,7 @@ export function FloatingMessagesWidget({
                         className="h-7 gap-1 rounded-lg px-2.5 text-xs"
                       >
                         <RotateCcw className="size-3" aria-hidden="true" />
-                        <span>Thử lại</span>
+                        <span>{t('common.actions.retry')}</span>
                       </Button>
                     </div>
                   ) : (
@@ -1406,7 +1470,7 @@ export function FloatingMessagesWidget({
                               className="size-3.5 shrink-0 text-primary"
                               aria-hidden="true"
                             />
-                            <span>Nhập mã PIN để đồng bộ các tin nhắn trước đây</span>
+                            <span>{t('messages.thread.pinRestoreBanner')}</span>
                           </div>
                           <Button
                             type="button"
@@ -1415,12 +1479,12 @@ export function FloatingMessagesWidget({
                             onClick={() => setPinModalMode('restore')}
                             className="h-6 shrink-0 rounded-lg px-2 text-[11px]"
                           >
-                            Nhập mã PIN
+                            {t('messages.thread.enterPinButton')}
                           </Button>
                         </div>
                       ) : pinSyncState === 'synced' && hiddenUndecryptedCount > 0 ? (
                         <p className="mb-3 text-center text-[10px] text-muted-foreground">
-                          Một số tin nhắn cũ hơn không khả dụng trên thiết bị này.
+                          {t('messages.thread.someOlderUnavailable')}
                         </p>
                       ) : null}
 
@@ -1496,10 +1560,9 @@ export function FloatingMessagesWidget({
                 {isViewingPendingRequest ? (
                   <div className="border-t bg-muted/30 p-3 text-center">
                     <p className="text-[11px] leading-relaxed text-muted-foreground">
-                      <span className="font-semibold text-foreground">
-                        @{activeMiniConversation.peer.handle}
-                      </span>{' '}
-                      muốn gửi tin nhắn cho bạn.
+                      {t('messages.thread.pendingIncomingCompact', {
+                        handle: activeMiniConversation.peer.handle,
+                      })}
                     </p>
                     <div className="mt-2 flex items-center justify-center gap-2">
                       <Button
@@ -1510,7 +1573,7 @@ export function FloatingMessagesWidget({
                         className="h-7 rounded-lg px-3 text-xs"
                       >
                         <Check className="size-3" aria-hidden="true" />
-                        <span>Chấp nhận</span>
+                        <span>{t('common.actions.accept')}</span>
                       </Button>
 
                       <Button
@@ -1522,7 +1585,7 @@ export function FloatingMessagesWidget({
                         className="h-7 rounded-lg px-3 text-xs"
                       >
                         <Trash2 className="size-3" aria-hidden="true" />
-                        <span>Xóa</span>
+                        <span>{t('common.actions.delete')}</span>
                       </Button>
                     </div>
                   </div>
@@ -1531,18 +1594,23 @@ export function FloatingMessagesWidget({
                     {activeMiniConversation.isAwaitingPeerAcceptance ? (
                       <div className="mb-1.5 flex items-center justify-between rounded-lg bg-muted/60 px-2.5 py-1 text-[10px] text-muted-foreground">
                         <span className="truncate">
-                          Đang chờ @{activeMiniConversation.peer.handle} chấp nhận
+                          {t('messages.thread.awaitingAcceptanceCompact', {
+                            handle: activeMiniConversation.peer.handle,
+                          })}
                         </span>
                         <span className="shrink-0 font-semibold text-foreground">
-                          Còn {activeMiniConversation.myState.pendingMessagesRemaining}/3 tin
+                          {t('messages.thread.pendingRemaining', {
+                            count: activeMiniConversation.myState.pendingMessagesRemaining,
+                          })}
                         </span>
                       </div>
                     ) : null}
 
                     {recipientHasZeroKeys ? (
                       <div className="rounded-xl border border-dashed bg-muted/40 px-3 py-2 text-center text-[11px] text-muted-foreground">
-                        @{activeMiniConversation.peer.handle} chưa kích hoạt hộp thư trên thiết bị
-                        nào.
+                        {t('messages.thread.recipientNotReadyCompact', {
+                          handle: activeMiniConversation.peer.handle,
+                        })}
                       </div>
                     ) : (
                       <ChatComposerWithMedia
@@ -1557,13 +1625,13 @@ export function FloatingMessagesWidget({
                           replyingMessage
                             ? {
                                 recipientLabel: replyingMessage.dto.isOwnMessage
-                                  ? 'chính mình'
+                                  ? t('common.yourself')
                                   : activeMiniConversation.peer.fullName,
                                 previewText:
                                   replyingMessage.dto.messageType === 'image'
-                                    ? 'Hình ảnh'
+                                    ? t('messages.previews.imageShort')
                                     : replyingMessage.dto.messageType === 'voice'
-                                      ? 'Tin nhắn thoại'
+                                      ? t('messages.previews.voice')
                                       : replyingMessage.plaintext,
                               }
                             : null
@@ -1577,7 +1645,7 @@ export function FloatingMessagesWidget({
                             return;
                           }
                           const replyPayload = replyingMessage
-                            ? buildReplyPayloadFromMessage(replyingMessage)
+                            ? buildReplyPayloadFromMessage(replyingMessage, i18nMessages)
                             : null;
                           setReplyingTarget(null);
                           scrollTrackerRef.current.isNearBottom = true;
@@ -1592,7 +1660,7 @@ export function FloatingMessagesWidget({
                             return;
                           }
                           const replyPayload = replyingMessage
-                            ? buildReplyPayloadFromMessage(replyingMessage)
+                            ? buildReplyPayloadFromMessage(replyingMessage, i18nMessages)
                             : null;
                           setReplyingTarget(null);
                           scrollTrackerRef.current.isNearBottom = true;
@@ -1646,9 +1714,9 @@ export function FloatingMessagesWidget({
 
       <ConfirmDialog
         open={confirmRecallTarget !== null}
-        title="Thu hồi tin nhắn?"
-        description="Tin nhắn này sẽ bị thu hồi với mọi người trong cuộc trò chuyện. Bạn không thể hoàn tác thao tác này."
-        confirmLabel="Thu hồi"
+        title={t('messages.dialogs.recallTitle')}
+        description={t('messages.dialogs.recallDescription')}
+        confirmLabel={t('messages.dialogs.recallConfirm')}
         destructive
         loading={actionBusy}
         errorMessage={confirmRecallTarget ? dialogError : null}
@@ -1663,9 +1731,13 @@ export function FloatingMessagesWidget({
 
       <ConfirmDialog
         open={confirmReplaceHiddenPinTarget !== null}
-        title="Danh sách tin nhắn đã ghim đã đầy"
-        description={`Cuộc trò chuyện đang có tối đa 5 tin nhắn được ghim (bao gồm ${confirmReplaceHiddenPinTarget?.hiddenPinnedCount ?? 1} tin cũ không còn hiển thị ở phía bạn). Bạn có muốn gỡ ghim tin cũ nhất để ghim tin nhắn này không?`}
-        confirmLabel="Gỡ tin cũ và ghim"
+        title={t('messages.dialogs.replaceHiddenPinTitle')}
+        description={tCount(
+          'messages.dialogs.replaceHiddenPinDescriptionOne',
+          'messages.dialogs.replaceHiddenPinDescriptionOther',
+          confirmReplaceHiddenPinTarget?.hiddenPinnedCount ?? 1,
+        )}
+        confirmLabel={t('messages.dialogs.replaceHiddenPinConfirm')}
         loading={actionBusy}
         errorMessage={confirmReplaceHiddenPinTarget ? dialogError : null}
         onClose={() => {
@@ -1693,8 +1765,10 @@ export function FloatingMessagesWidget({
           if (result.succeeded.length > 0 && result.failed.length === 0) {
             showTransientNotice(
               result.succeeded.length === 1
-                ? `Đã chuyển tiếp tới ${result.succeeded[0]!.target.fullName}`
-                : `Đã chuyển tiếp tới ${result.succeeded.length} người`,
+                ? t('messages.toasts.forwardedOne', {
+                    name: result.succeeded[0]!.target.fullName,
+                  })
+                : t('messages.toasts.forwardedMany', { count: result.succeeded.length }),
             );
           }
           return result;

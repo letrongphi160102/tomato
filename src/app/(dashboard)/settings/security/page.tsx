@@ -1,8 +1,6 @@
 import type { Metadata } from 'next';
 
-import { ChangePasswordCard } from '@/components/settings/change-password-card';
-import { MessagePinCard } from '@/components/settings/message-pin-card';
-import { SecuritySessionsPanel } from '@/components/settings/security-sessions-panel';
+import { SecuritySettingsSections } from '@/components/settings/security-settings-sections';
 
 export const metadata: Metadata = {
   title: 'Mật khẩu & Bảo mật — Tomato',
@@ -12,17 +10,5 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 export default function SecuritySettingsPage() {
-  return (
-    <div className="space-y-8">
-      <ChangePasswordCard />
-
-      <section id="message-pin" aria-label="Mã PIN tin nhắn">
-        <MessagePinCard />
-      </section>
-
-      <section id="devices" aria-label="Thiết bị đăng nhập">
-        <SecuritySessionsPanel />
-      </section>
-    </div>
-  );
+  return <SecuritySettingsSections />;
 }

@@ -45,8 +45,8 @@ export function useRealtimePresence(): RealtimePresenceContextValue | null {
 }
 
 // ============================================================================
-// Bộ nhớ đệm RAM cấp phiên cho Thông báo & Hiện diện (Chỉ lưu trong JS Heap RAM)
-// Tuyệt đối không dùng localStorage/sessionStorage — xóa sạch ngay khi đăng xuất.
+// Session-scoped in-memory cache for Notifications & Presence (JS heap RAM only)
+// Never touch localStorage/sessionStorage - wiped immediately on logout.
 // ============================================================================
 
 export interface UserRealtimeNotificationRamCache {

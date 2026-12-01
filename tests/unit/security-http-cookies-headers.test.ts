@@ -60,7 +60,7 @@ describe('Security Headers, Cookies & HTTP Error Response', () => {
     expect(devHttpHeaders['Strict-Transport-Security']).toBeUndefined();
     expect(devHttpHeaders['Content-Security-Policy']).not.toContain('upgrade-insecure-requests');
 
-    // API Auth route luôn có Cache-Control: no-store, max-age=0 và CSP khóa chặt default-src 'none'.
+    // Auth API routes always set Cache-Control: no-store, max-age=0 and a strict CSP of default-src 'none'.
     const authApiHeaders = buildSecurityHeaders({
       nonce,
       isProduction: true,
@@ -140,7 +140,7 @@ describe('Security Headers, Cookies & HTTP Error Response', () => {
     expect(clearedHeaders.every((c) => c.includes('Max-Age=0'))).toBe(true);
     expect(clearedHeaders.some((c) => c.startsWith('__Host-tomato_pwd_ticket='))).toBe(true);
 
-    // Cookie ticket Bước 1 đổi mật khẩu: HttpOnly, Path=/, SameSite=Lax, Max-Age=600, prefix __Host- ở prod.
+    // Password-change Step 1 ticket cookie: HttpOnly, Path=/, SameSite=Lax, Max-Age=600, with __Host- prefix in prod.
     expect(getPasswordChangeTicketCookieName(true)).toBe('__Host-tomato_pwd_ticket');
     expect(getPasswordChangeTicketCookieName(false)).toBe('tomato_pwd_ticket');
 
@@ -240,7 +240,7 @@ describe('Security Headers, Cookies & HTTP Error Response', () => {
     expect(withSentry).toContain(
       "connect-src 'self' https://challenges.cloudflare.com https://o123456.ingest.us.sentry.io",
     );
-    // Không bao giờ mở wildcard hoặc lộ public key của DSN trong header CSP.
+    // Never allow wildcards or leak the DSN public key in the CSP header.
     expect(withSentry).not.toContain('publickey');
     expect(withSentry).not.toContain('https: ');
 
@@ -263,7 +263,7 @@ describe('Security Headers, Cookies & HTTP Error Response', () => {
       isApiRoute: false,
     });
 
-    // 1. script-src tuyệt đối không có 'unsafe-inline' hay 'unsafe-eval'.
+    // 1. script-src must never include 'unsafe-inline' or 'unsafe-eval'.
     const scriptDirective = csp
       .split('; ')
       .find((directive) => directive.startsWith('script-src '));
@@ -273,14 +273,14 @@ describe('Security Headers, Cookies & HTTP Error Response', () => {
     expect(scriptDirective).not.toContain("'unsafe-inline'");
     expect(scriptDirective).not.toContain("'unsafe-eval'");
 
-    // 2. style-src & style-src-elem khóa chặt theo nonce/'self'; chỉ mở style-src-attr cho thuộc tính inline động (pan/zoom).
+    // 2. Lock style-src & style-src-elem to nonce/'self'; only allow style-src-attr for dynamic inline attributes (pan/zoom).
     expect(csp).toContain(`style-src 'self' 'nonce-${nonce}' https://challenges.cloudflare.com`);
     expect(csp).toContain(
       `style-src-elem 'self' 'nonce-${nonce}' https://challenges.cloudflare.com`,
     );
     expect(csp).toContain("style-src-attr 'unsafe-inline'");
 
-    // 3. img-src giữ blob: (xem trước ảnh crop cục bộ) và chỉ mở đúng domain ảnh đại diện Vercel Blob.
+    // 3. Keep blob: in img-src (for local crop previews) and allow only the Vercel Blob avatar domain.
     expect(csp).toContain("img-src 'self' data: blob: https://*.public.blob.vercel-storage.com");
     expect(csp).not.toContain('img-src https:');
 

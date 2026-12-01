@@ -6,8 +6,8 @@ export const auditLogs = pgTable(
   'audit_logs',
   {
     id: uuid('id').primaryKey(),
-    // Dùng ON DELETE SET NULL thay vì CASCADE để bảo toàn bằng chứng điều tra bảo mật
-    // ngay cả khi tài khoản rác chưa xác minh bị dọn dẹp cứng khỏi bảng users.
+    // Use ON DELETE SET NULL instead of CASCADE to preserve forensic audit trails
+    // even when unverified spam accounts are hard-deleted from the users table.
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
     action: varchar('action', { length: 64 }).notNull(),
     ipAddress: inet('ip_address'),

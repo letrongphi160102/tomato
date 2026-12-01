@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { Check, Link2, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { useT } from '@/lib/i18n/locale-context';
 import { buildProfileShareUrl } from '@/lib/profile-share';
 import { cn } from '@/lib/utils';
 
@@ -13,14 +14,6 @@ export interface ShareProfileOption {
   readonly label: string;
   readonly activeLabel?: string;
 }
-
-const SHARE_PROFILE_OPTIONS: readonly ShareProfileOption[] = [
-  {
-    id: 'copy-link',
-    label: 'Sao chép liên kết',
-    activeLabel: 'Đã sao chép liên kết',
-  },
-];
 
 export interface ShareProfileModalProps {
   readonly open: boolean;
@@ -34,7 +27,7 @@ async function copyTextWithSafeFallback(text: string): Promise<boolean> {
       await navigator.clipboard.writeText(text);
       return true;
     } catch {
-      // Tiếp tục thử fallback an toàn bên dưới nếu trình duyệt chặn Clipboard API.
+      // Fall through to the safe fallback below if the browser blocks the Clipboard API.
     }
   }
 
@@ -59,10 +52,22 @@ async function copyTextWithSafeFallback(text: string): Promise<boolean> {
 }
 
 export function ShareProfileModal({ open, handle, onClose }: ShareProfileModalProps) {
+  const t = useT();
   const titleId = React.useId();
   const [copied, setCopied] = React.useState(false);
   const [copyError, setCopyError] = React.useState<string | null>(null);
   const resetTimerRef = React.useRef<number | null>(null);
+
+  const shareOptions = React.useMemo<readonly ShareProfileOption[]>(
+    () => [
+      {
+        id: 'copy-link',
+        label: t('profile.shareModal.copyLink'),
+        activeLabel: t('profile.shareModal.copiedLink'),
+      },
+    ],
+    [t],
+  );
 
   const handleDismiss = React.useCallback(() => {
     if (resetTimerRef.current !== null) {
@@ -102,7 +107,7 @@ export function ShareProfileModal({ open, handle, onClose }: ShareProfileModalPr
     const ok = await copyTextWithSafeFallback(shareUrl);
 
     if (!ok) {
-      setCopyError('Không thể sao chép liên kết lúc này. Vui lòng thử lại.');
+      setCopyError(t('profile.shareModal.copyError'));
       return;
     }
 
@@ -114,7 +119,7 @@ export function ShareProfileModal({ open, handle, onClose }: ShareProfileModalPr
       setCopied(false);
       resetTimerRef.current = null;
     }, 2500);
-  }, [handle]);
+  }, [handle, t]);
 
   function handleOptionClick(optionId: ShareProfileOption['id']) {
     if (optionId === 'copy-link') {
@@ -141,13 +146,13 @@ export function ShareProfileModal({ open, handle, onClose }: ShareProfileModalPr
       <div className="w-full max-w-sm overflow-hidden rounded-2xl border bg-background shadow-2xl">
         <div className="relative flex items-center justify-center border-b px-4 py-3.5">
           <h2 id={titleId} className="text-sm font-semibold text-foreground">
-            Chia sẻ trang cá nhân
+            {t('profile.shareModal.title')}
           </h2>
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="Đóng hộp thoại chia sẻ"
+            aria-label={t('profile.shareModal.closeAria')}
             onClick={handleDismiss}
             className="absolute right-2.5 size-8 rounded-full text-muted-foreground hover:text-foreground"
           >
@@ -157,7 +162,7 @@ export function ShareProfileModal({ open, handle, onClose }: ShareProfileModalPr
 
         <div className="p-2.5">
           <ul className="space-y-1">
-            {SHARE_PROFILE_OPTIONS.map((option) => {
+            {shareOptions.map((option) => {
               const isCopyOptionActive = option.id === 'copy-link' && copied;
               return (
                 <li key={option.id}>

@@ -1,9 +1,9 @@
 import type { Breadcrumb, ErrorEvent } from '@sentry/nextjs';
 
 /**
- * Cấu hình thu thập dữ liệu tối thiểu cho Sentry SDK v11 (Defense-in-Depth lớp 1):
- * tắt thu thập tự động cookie, header, HTTP body, query params, tham số DB và biến cục bộ stack frame
- * ngay từ nguồn, trước khi sự kiện tiếp tục đi qua bộ lọc `beforeSend` / `beforeBreadcrumb` (lớp 2).
+ * Minimal data-collection configuration for Sentry SDK v11 (Defense-in-Depth layer 1):
+ * disables automatic capture of cookies, headers, HTTP bodies, query params, DB parameters, and stack-frame local variables
+ * at the source, before events pass through the `beforeSend` / `beforeBreadcrumb` scrubbers (layer 2).
  */
 export const SENTRY_PRIVACY_DATA_COLLECTION = {
   userInfo: false,
@@ -19,7 +19,7 @@ const REDACTED = '[REDACTED]';
 const MAX_SCRUB_DEPTH = 6;
 const MAX_ARRAY_ITEMS = 50;
 
-// Danh sách mẫu tên khóa nhạy cảm bắt buộc loại bỏ/che hoàn toàn trước khi gửi sự kiện sang Sentry.
+// Sensitive key name patterns that must be stripped or redacted before sending events to Sentry.
 const SENSITIVE_KEY_PATTERN =
   /(password|passwd|pwd|pass|token|otp|ticket|secret|pepper|cookie|set-cookie|authorization|proxy-authorization|csrf|hash|private[_-]?key|api[_-]?key|api-key|credential|credentials|email|e-mail|phone|dateofbirth|date_of_birth|dob|fullname|full_name|ip_address|ipaddress|x-forwarded-for|x-real-ip|x-vercel-forwarded-for|cf-connecting-ip|dsn|database_url|redis_url|^mac$|ciphertext|crypto[_-]?header|wrapped[_-]?key|encrypted[_-]?key[_-]?blob|kdf[_-]?salt|recovery[_-]?pin|current[_-]?pin|new[_-]?pin|confirm[_-]?pin|^pin$|bootstrap[_-]?key[_-]?pair|private[_-]?jwk|file[_-]?key|file[_-]?iv|client[_-]?token|thumbnail[_-]?data[_-]?url|^sdp$|ice[_-]?servers?|secret[_-]?key|metered[_-]?secret[_-]?key|metered[_-]?turn[_-]?api[_-]?key|ice[_-]?candidate|^candidate$|turn[_-]?password)/i;
 
@@ -37,16 +37,16 @@ const SENSITIVE_HEADER_KEYS = new Set([
   'cf-connecting-ip',
 ]);
 
-// Phòng thủ chiều sâu: lọc chuỗi chứa JWT, Bearer, Argon2 hash, cookie phiên TOMATO,
-// connection string DB/Redis, tham số truy vấn Drizzle (`params: ...`), xác thực SMTP,
-// JSON/header nhạy cảm, query param nhạy cảm (ví dụ `/reset-password?token=...`) và email PII.
+// Defense-in-depth: scrub strings containing JWTs, Bearer tokens, Argon2 hashes, TOMATO session cookies,
+// DB/Redis connection strings, Drizzle query parameters (`params: ...`), SMTP credentials,
+// sensitive JSON/headers, sensitive query params (e.g. `/reset-password?token=...`), and PII emails.
 const BEARER_REGEX = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
 const THIRD_PARTY_WEBVIEW_NOISE_REGEX =
   /\b(?:zaloJSV2|WeixinJSBridge|__gCrWeb|fb_xd_fragment)\s+is\s+not\s+defined\b/i;
 
 /**
- * Phát hiện các lỗi ReferenceError ngoại lai do In-App WebView của ứng dụng bên thứ ba
- * (như Zalo WebView `zaloJSV2 is not defined`, WeChat `WeixinJSBridge`) tự tiêm script vào trang.
+ * Detects foreign ReferenceErrors caused by third-party In-App WebViews
+ * (e.g. Zalo WebView `zaloJSV2 is not defined`, WeChat `WeixinJSBridge`) injecting scripts into the page.
  */
 export function isThirdPartyBrowserNoiseEvent(event: ErrorEvent): boolean {
   if (typeof event.message === 'string' && THIRD_PARTY_WEBVIEW_NOISE_REGEX.test(event.message)) {
@@ -77,8 +77,8 @@ const SENSITIVE_QUERY_PARAM_REGEX =
 const EMAIL_ADDRESS_REGEX = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 
 /**
- * Trích xuất đúng `origin` HTTPS của Sentry ingest từ DSN để thêm chọn lọc vào CSP `connect-src`,
- * tránh mở rộng wildcard `https:` gây suy giảm lớp bảo vệ XSS exfiltration.
+ * Extracts the exact HTTPS Sentry ingest `origin` from the DSN to selectively allowlist it in CSP `connect-src`,
+ * avoiding broad `https:` wildcards that weaken XSS exfiltration protection.
  */
 export function extractSentryIngestOrigin(rawDsn?: string | null): string | null {
   if (!rawDsn) {
@@ -100,7 +100,7 @@ export function extractSentryIngestOrigin(rawDsn?: string | null): string | null
 }
 
 /**
- * Che mọi mẩu dữ liệu nhạy cảm & PII xuất hiện trong chuỗi tự do (URL, message, stack message, JSON string).
+ * Redacts sensitive data and PII appearing in free-form strings (URLs, messages, stack messages, JSON strings).
  */
 export function scrubSensitiveString(raw: string): string {
   return raw
@@ -123,7 +123,7 @@ function scrubValueInternal(value: unknown, depth: number, seen: WeakSet<object>
   }
 
   if (typeof value === 'string') {
-    // Nếu body là JSON string (ví dụ `event.request.data`), thử phân tích để redact từng khóa nhạy cảm.
+    // If the body is a JSON string (e.g. `event.request.data`), attempt to parse it and redact sensitive keys individually.
     const trimmed = value.trim();
     if (
       depth <= 2 &&
@@ -135,7 +135,7 @@ function scrubValueInternal(value: unknown, depth: number, seen: WeakSet<object>
         const scrubbed = scrubValueInternal(parsed, depth + 1, seen);
         return JSON.stringify(scrubbed);
       } catch {
-        // Không phải JSON hợp lệ — rơi xuống lọc theo biểu thức chuỗi.
+        // Not valid JSON -- fall back to string pattern scrubbing.
       }
     }
     return scrubSensitiveString(value);
@@ -195,8 +195,8 @@ function scrubHeadersRecord(headers: Record<string, string>): Record<string, str
 }
 
 /**
- * Bộ lọc `beforeBreadcrumb` dùng chung cho Client, Server và Edge:
- * ngăn URL mang reset token, header auth hay payload nhạy cảm lọt vào lịch sử breadcrumb.
+ * Shared `beforeBreadcrumb` scrubber for Client, Server, and Edge:
+ * prevents URLs carrying reset tokens, auth headers, or sensitive payloads from leaking into breadcrumb history.
  */
 export function scrubSentryBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
   const next: Breadcrumb = { ...breadcrumb };
@@ -213,10 +213,10 @@ export function scrubSentryBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
 }
 
 /**
- * Bộ lọc `beforeSend` dùng chung cho Client, Server và Edge (M5):
- * - Xóa hoàn toàn `request.cookies` và che mọi header xác thực/IP (`Cookie`, `Authorization`, `X-CSRF-Token`, `X-Forwarded-For`).
- * - Lọc sạch token trong URL/query string (`/reset-password?token=...`), mật khẩu/OTP trong `request.data`, `extra`, `contexts`, `tags`.
- * - Xóa toàn bộ PII người dùng (`user.email`, `user.ip_address`, `user.username`, `user.name`).
+ * Shared `beforeSend` scrubber for Client, Server, and Edge (M5):
+ * - Strips `request.cookies` completely and redacts all auth/IP headers (`Cookie`, `Authorization`, `X-CSRF-Token`, `X-Forwarded-For`).
+ * - Scrubs tokens from URLs/query strings (`/reset-password?token=...`) and passwords/OTPs from `request.data`, `extra`, `contexts`, and `tags`.
+ * - Strips all user PII (`user.email`, `user.ip_address`, `user.username`, `user.name`).
  */
 export function scrubSentryEvent(event: ErrorEvent): ErrorEvent {
   const scrubbed: ErrorEvent = { ...event };

@@ -39,8 +39,8 @@ const FORBIDDEN_PAYLOAD_KEYS = new Set([
 const EMAIL_VALUE_REGEX = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/;
 
 /**
- * Chuẩn hóa `public_id` (UUIDv4 công khai) và dựng tên kênh cá nhân `user:{publicId}`.
- * Fail-closed: từ chối mọi định dạng không phải UUIDv4 (chặn UUIDv7 nội bộ, wildcard `*`, dấu `:`...).
+ * Normalizes `public_id` (public UUIDv4) and builds the private channel name `user:{publicId}`.
+ * Fail-closed: rejects any non-UUIDv4 input (blocking internal UUIDv7, `*` wildcards, `:` delimiters, etc.).
  */
 export function normalizeRealtimeUserPublicId(rawPublicId: string): string {
   const trimmed = rawPublicId.trim().toLowerCase();
@@ -55,8 +55,8 @@ export function buildUserRealtimeChannel(userPublicId: string): string {
 }
 
 /**
- * Khóa quyền Ably tối thiểu (Principle of Least Privilege):
- * chỉ cấp duy nhất quyền `subscribe` trên chính xác 1 kênh `user:{publicId}`.
+ * Enforces Principle of Least Privilege for Ably capabilities:
+ * grants strictly `subscribe`-only access to the single channel `user:{publicId}`.
  */
 export function buildSubscribeOnlyCapability(channel: string): string {
   if (!/^user:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(channel)) {
@@ -92,8 +92,8 @@ function assertValueHasNoForbiddenFields(value: unknown, depth: number): void {
 }
 
 /**
- * Phòng thủ chiều sâu trước khi publish lên Ably/SSE:
- * chặn tuyệt đối việc vô tình đẩy khóa nội bộ `id` (UUIDv7), email, token hay PII ra kênh Realtime.
+ * Defense-in-depth guard before publishing to Ably/SSE:
+ * strictly blocks accidental emission of internal `id` keys (UUIDv7), emails, tokens, or PII onto Realtime channels.
  */
 export function assertRealtimePayloadSafe(payload: Record<string, unknown>): void {
   assertValueHasNoForbiddenFields(payload, 0);

@@ -1,7 +1,11 @@
+'use client';
+
 import Image from 'next/image';
 import type { ReactNode } from 'react';
 
+import { AuthLanguageSwitcher } from '@/components/auth/auth-language-switcher';
 import { TomatoLogo } from '@/components/brand/tomato-logo';
+import { useT } from '@/lib/i18n/locale-context';
 
 const HOMELAND_WIDTH = 700;
 const HOMELAND_HEIGHT = 525;
@@ -11,11 +15,17 @@ export interface LoginSplitLayoutProps {
 }
 
 export function LoginSplitLayout({ children }: LoginSplitLayoutProps) {
+  const t = useT();
+
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative min-h-screen bg-background">
+      <div className="absolute top-4 right-4 z-10 sm:top-6 sm:right-6">
+        <AuthLanguageSwitcher />
+      </div>
+
       <div className="grid min-h-screen lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <section
-          aria-label="Giới thiệu Tomato"
+          aria-label={t('common.brandIntroAria')}
           className="hidden flex-col justify-between border-r border-border/70 bg-background px-10 py-10 lg:flex xl:px-16"
         >
           <div>
@@ -26,7 +36,7 @@ export function LoginSplitLayout({ children }: LoginSplitLayoutProps) {
             <div className="w-full max-w-xl">
               <Image
                 src="/images/brand/homeland.png"
-                alt="Kết nối và khám phá cùng nhau trên Tomato"
+                alt={t('common.brandIllustrationAlt')}
                 width={HOMELAND_WIDTH}
                 height={HOMELAND_HEIGHT}
                 priority
@@ -38,7 +48,8 @@ export function LoginSplitLayout({ children }: LoginSplitLayoutProps) {
 
             <div className="max-w-xl text-center">
               <h1 className="text-3xl font-bold tracking-tight text-foreground xl:text-4xl">
-                Kết nối và <span className="text-primary">khám phá cùng nhau.</span>
+                {t('common.brandHeroLead')}{' '}
+                <span className="text-primary">{t('common.brandHeroHighlight')}</span>
               </h1>
             </div>
           </div>
@@ -49,7 +60,7 @@ export function LoginSplitLayout({ children }: LoginSplitLayoutProps) {
         <main className="flex flex-col items-center justify-center px-4 py-10 sm:px-8 lg:px-12">
           <div className="mb-6 flex flex-col items-center gap-2 text-center lg:hidden">
             <TomatoLogo size="md" priority />
-            <p className="text-sm text-muted-foreground">Kết nối và khám phá cùng nhau</p>
+            <p className="text-sm text-muted-foreground">{t('common.brandTagline')}</p>
           </div>
 
           <div className="w-full max-w-md">{children}</div>

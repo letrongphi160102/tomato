@@ -1,6 +1,6 @@
 'use client';
 
-/* eslint-disable @next/next/no-img-element -- Xem trước ảnh đã cắt cục bộ từ object URL */
+/* eslint-disable @next/next/no-img-element -- Local cropped image preview rendered from a blob object URL */
 
 import * as React from 'react';
 import Cropper, { type Area, type Point } from 'react-easy-crop';
@@ -8,6 +8,7 @@ import 'react-easy-crop/react-easy-crop.css';
 import { Loader2, X, ZoomIn, ZoomOut } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { useT } from '@/lib/i18n/locale-context';
 
 export interface AvatarCropModalProps {
   readonly open: boolean;
@@ -37,7 +38,7 @@ function loadImageElement(src: string): Promise<HTMLImageElement> {
       if (cachedDecodedAvatarImage?.src === src) {
         cachedDecodedAvatarImage = null;
       }
-      reject(new Error('Không thể đọc ảnh đã chọn.'));
+      reject(new Error('Failed to load selected image.'));
     };
     img.src = src;
   });
@@ -59,7 +60,7 @@ async function renderCroppedBlob(
   if (!ctx) {
     canvas.width = 0;
     canvas.height = 0;
-    throw new Error('Trình duyệt không hỗ trợ xử lý ảnh.');
+    throw new Error('Browser canvas 2D context is unavailable.');
   }
 
   ctx.imageSmoothingEnabled = true;
@@ -79,11 +80,11 @@ async function renderCroppedBlob(
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (blob) => {
-        // Giải phóng ngay bộ nhớ đệm bitmap của <canvas> sau khi xuất JPEG.
+        // Release the <canvas> backing bitmap memory immediately after exporting JPEG.
         canvas.width = 0;
         canvas.height = 0;
         if (!blob) {
-          reject(new Error('Không thể tạo ảnh sau khi cắt.'));
+          reject(new Error('Failed to generate cropped image blob.'));
           return;
         }
         resolve(blob);
@@ -109,6 +110,7 @@ function AvatarCropDialogBody({
   onClose,
   onConfirm,
 }: AvatarCropDialogBodyProps) {
+  const t = useT();
   const [crop, setCrop] = React.useState<Point>({ x: 0, y: 0 });
   const [zoom, setZoom] = React.useState<number>(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = React.useState<Area | null>(null);
@@ -142,7 +144,7 @@ function AvatarCropDialogBody({
         setPreviewUrl(createdUrl);
       })
       .catch(() => {
-        // Bỏ qua lỗi cập nhật ảnh xem trước tạm thời.
+        // Ignore transient preview update errors.
       });
 
     return () => {
@@ -162,7 +164,7 @@ function AvatarCropDialogBody({
       const croppedBlob = await renderCroppedBlob(imageSrc, croppedAreaPixels, CROP_OUTPUT_PX);
       await onConfirm(croppedBlob);
     } catch {
-      setLocalError('Không thể xử lý ảnh này. Vui lòng thử chọn một ảnh khác.');
+      setLocalError(t('profile.avatarCrop.errorProcess'));
     }
   }
 
@@ -180,17 +182,15 @@ function AvatarCropDialogBody({
         <div className="flex items-center justify-between border-b px-5 py-4">
           <div>
             <h2 id="avatar-crop-title" className="text-base font-semibold text-foreground">
-              Căn chỉnh ảnh đại diện
+              {t('profile.avatarCrop.title')}
             </h2>
-            <p className="text-xs text-muted-foreground">
-              Kéo ảnh để căn giữa và dùng thanh trượt để phóng to hoặc thu nhỏ.
-            </p>
+            <p className="text-xs text-muted-foreground">{t('profile.avatarCrop.description')}</p>
           </div>
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="Đóng hộp thoại"
+            aria-label={t('common.actions.closeDialog')}
             disabled={saving}
             onClick={onClose}
             className="size-8 rounded-full"
@@ -209,7 +209,7 @@ function AvatarCropDialogBody({
             showGrid={false}
             minZoom={1}
             maxZoom={3}
-            // Đã import CSS tĩnh `react-easy-crop/react-easy-crop.css` ('self'); tắt tiêm thẻ `<style>` động để tuân thủ chặt CSP `style-src-elem`.
+            // Static `react-easy-crop/react-easy-crop.css` ('self') is already imported; disable runtime `<style>` injection to comply with strict `style-src-elem` CSP.
             disableAutomaticStylesInjection
             onCropChange={setCrop}
             onZoomChange={setZoom}
@@ -225,7 +225,7 @@ function AvatarCropDialogBody({
                 id="avatar-crop-zoom"
                 name="avatarZoom"
                 type="range"
-                aria-label="Mức thu phóng ảnh đại diện"
+                aria-label={t('profile.avatarCrop.zoomAria')}
                 min={1}
                 max={3}
                 step={0.05}
@@ -239,10 +239,12 @@ function AvatarCropDialogBody({
 
             {activePreviewUrl ? (
               <div className="flex shrink-0 items-center gap-2 border-l pl-4">
-                <span className="text-xs text-muted-foreground">Xem trước</span>
+                <span className="text-xs text-muted-foreground">
+                  {t('profile.avatarCrop.previewLabel')}
+                </span>
                 <img
                   src={activePreviewUrl}
-                  alt="Xem trước ảnh đại diện"
+                  alt={t('profile.avatarCrop.previewAlt')}
                   className="size-11 rounded-full object-cover ring-2 ring-border"
                 />
               </div>
@@ -257,7 +259,7 @@ function AvatarCropDialogBody({
 
           <div className="flex items-center justify-end gap-2.5 pt-1">
             <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
-              Hủy
+              {t('common.actions.cancel')}
             </Button>
             <Button
               type="button"
@@ -267,10 +269,10 @@ function AvatarCropDialogBody({
               {saving ? (
                 <>
                   <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                  <span>Đang lưu ảnh...</span>
+                  <span>{t('profile.avatarCrop.saving')}</span>
                 </>
               ) : (
-                <span>Lưu ảnh</span>
+                <span>{t('profile.avatarCrop.save')}</span>
               )}
             </Button>
           </div>

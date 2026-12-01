@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/nextjs';
 
 export async function register(): Promise<void> {
-  // 1. Kiểm tra fail-fast biến môi trường ngay khi Node.js server khởi động (không ép secrets lúc `next build`).
+  // 1. Fail-fast environment variable validation on Node.js server startup (without requiring secrets during `next build`).
   if (
     process.env.NEXT_RUNTIME === 'nodejs' &&
     process.env.NEXT_PHASE !== 'phase-production-build'
@@ -10,9 +10,9 @@ export async function register(): Promise<void> {
     try {
       getEnv();
     } catch (error) {
-      // Next.js có thể bắt lỗi từ register() nhưng vẫn để tiến trình HTTP tiếp tục lắng nghe.
-      // Bắt buộc dừng tiến trình ngay lập tức để đảm bảo fail-fast tuyệt đối khi sai cấu hình.
-      // Chỉ in message nếu là EnvValidationError (đã đảm bảo chỉ gồm tên biến, không có giá trị secret).
+      // Next.js may catch errors thrown by register() yet leave the HTTP server listening.
+      // Terminate the process immediately to guarantee strict fail-fast behavior on misconfiguration.
+      // Only print the message for EnvValidationError (guaranteed to contain variable names only, never secret values).
       console.error(
         error instanceof EnvValidationError
           ? error.message

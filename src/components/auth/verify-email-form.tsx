@@ -22,6 +22,8 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { translateApiError, translateFieldDetails, translateValidationMessage } from '@/lib/i18n';
+import { useI18n } from '@/lib/i18n/locale-context';
 import { verifyEmailInputSchema } from '@/modules/auth/auth.schemas';
 
 interface ApiErrorPayload {
@@ -30,11 +32,6 @@ interface ApiErrorPayload {
     readonly message?: string;
     readonly details?: readonly { readonly field?: string; readonly message: string }[];
   };
-}
-
-interface VerifySuccessPayload {
-  readonly verified: true;
-  readonly message: string;
 }
 
 interface ResendSuccessPayload {
@@ -50,6 +47,7 @@ const DEFAULT_COOLDOWN_SECONDS = 60;
 const getServerPendingHint = () => null;
 
 export function VerifyEmailForm() {
+  const { messages, t, tCount } = useI18n();
   const pendingHint = React.useSyncExternalStore(
     subscribePendingVerificationHint,
     loadPendingVerificationHint,
@@ -72,7 +70,13 @@ export function VerifyEmailForm() {
   } | null>(null);
 
   const email = pendingHint?.email ?? '';
-  const initialNotice = pendingHint?.notice ?? '';
+  const initialNotice = pendingHint?.notice
+    ? translateValidationMessage(
+        pendingHint.notice,
+        messages,
+        pendingHint.sentAt > 0 ? 'auth.register.successMessage' : 'errors.api.EMAIL_NOT_VERIFIED',
+      )
+    : '';
 
   const hintCooldownEndsAt =
     pendingHint && pendingHint.sentAt > 0
@@ -132,12 +136,12 @@ export function VerifyEmailForm() {
       const nextErrors: FieldErrors = {};
       for (const issue of parsed.error.issues) {
         if (issue.path[0] === 'otpCode' && !nextErrors.otpCode) {
-          nextErrors.otpCode = issue.message;
+          nextErrors.otpCode = translateValidationMessage(issue.message, messages);
         }
       }
       setFieldErrors(nextErrors);
       setStatus('error');
-      setBannerMessage('Vui lòng nhập đầy đủ mã xác minh gồm 6 chữ số.');
+      setBannerMessage(t('auth.verifyEmail.clientMissingOtp'));
       return;
     }
 
@@ -153,18 +157,16 @@ export function VerifyEmailForm() {
       });
 
       if (response.ok) {
-        const data = (await response.json()) as VerifySuccessPayload;
+        await response.json().catch(() => null);
         clearPendingVerificationHint();
         setStatus('success');
-        setBannerMessage(data.message);
+        setBannerMessage(t('auth.verifyEmail.successDescription'));
         setResendNotice(null);
         return;
       }
 
       const errorBody = (await response.json().catch(() => ({}))) as ApiErrorPayload;
       const serverCode = errorBody.error?.code;
-      const serverMessage =
-        errorBody.error?.message ?? 'Xác minh chưa thành công. Vui lòng kiểm tra lại mã xác nhận.';
 
       if (response.status === 429 || serverCode === 'RATE_LIMITED') {
         const retryHeader = Number(response.headers.get('Retry-After') ?? '60');
@@ -172,23 +174,35 @@ export function VerifyEmailForm() {
           Number.isFinite(retryHeader) && retryHeader > 0 ? Math.ceil(retryHeader) : 60;
         setVerifyRetryAfter(waitSeconds);
         setStatus('rate_limited');
-        setBannerMessage(serverMessage);
+        setBannerMessage(
+          translateApiError(
+            {
+              code: 'RATE_LIMITED',
+              message: errorBody.error?.message,
+              retryAfterSeconds: waitSeconds,
+            },
+            messages,
+          ),
+        );
         return;
       }
 
-      const nextErrors: FieldErrors = {};
-      for (const detail of errorBody.error?.details ?? []) {
-        if (detail.field === 'otpCode' && !nextErrors.otpCode) {
-          nextErrors.otpCode = detail.message;
-        }
-      }
-
+      const nextErrors = translateFieldDetails<'otpCode'>(errorBody.error?.details, messages);
       setFieldErrors(nextErrors);
       setStatus('error');
-      setBannerMessage(serverMessage);
+      setBannerMessage(
+        translateApiError(
+          {
+            code: serverCode,
+            message: errorBody.error?.message,
+            fallbackKey: 'auth.verifyEmail.fallbackVerifyError',
+          },
+          messages,
+        ),
+      );
     } catch {
       setStatus('error');
-      setBannerMessage('Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng và thử lại.');
+      setBannerMessage(t('auth.common.networkError'));
     }
   }
 
@@ -219,14 +233,12 @@ export function VerifyEmailForm() {
           sentAt: now,
           notice: data.message,
         });
-        setResendNotice({ variant: 'success', text: data.message });
+        setResendNotice({ variant: 'success', text: t('auth.verifyEmail.resendSuccess') });
         setOtpCode('');
         return;
       }
 
       const errorBody = (await response.json().catch(() => ({}))) as ApiErrorPayload;
-      const serverMessage =
-        errorBody.error?.message ?? 'Không thể gửi lại mã xác minh. Vui lòng thử lại.';
 
       if (response.status === 429 || errorBody.error?.code === 'RATE_LIMITED') {
         const retryHeader = Number(response.headers.get('Retry-After') ?? '60');
@@ -235,18 +247,36 @@ export function VerifyEmailForm() {
         const now = Date.now();
         setClockNowMs(now);
         setManualCooldownEndsAt(now + waitSeconds * 1000);
+        const translated = translateApiError(
+          {
+            code: 'RATE_LIMITED',
+            message: errorBody.error?.message,
+            retryAfterSeconds: waitSeconds,
+          },
+          messages,
+        );
         setResendNotice({
           variant: 'warning',
-          text: `${serverMessage} (chờ ${waitSeconds} giây)`,
+          text: translated,
         });
         return;
       }
 
-      setResendNotice({ variant: 'destructive', text: serverMessage });
+      setResendNotice({
+        variant: 'destructive',
+        text: translateApiError(
+          {
+            code: errorBody.error?.code,
+            message: errorBody.error?.message,
+            fallbackKey: 'auth.verifyEmail.fallbackResendError',
+          },
+          messages,
+        ),
+      });
     } catch {
       setResendNotice({
         variant: 'destructive',
-        text: 'Không thể kết nối đến máy chủ khi gửi lại mã.',
+        text: t('auth.verifyEmail.resendNetworkError'),
       });
     } finally {
       setResendLoading(false);
@@ -260,25 +290,23 @@ export function VerifyEmailForm() {
           <div className="mb-2 flex size-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
             <MailCheck className="size-6" aria-hidden="true" />
           </div>
-          <CardTitle>Xác minh email thành công</CardTitle>
-          <CardDescription>{bannerMessage}</CardDescription>
+          <CardTitle>{t('auth.verifyEmail.successHeading')}</CardTitle>
+          <CardDescription>{t('auth.verifyEmail.successDescription')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <Alert variant="success" aria-live="polite">
             <CheckCircle2 aria-hidden="true" />
             <div>
-              <AlertTitle>Tài khoản đã sẵn sàng sử dụng</AlertTitle>
-              <AlertDescription>
-                Địa chỉ email của bạn đã được xác nhận. Bạn có thể đăng nhập ngay bây giờ.
-              </AlertDescription>
+              <AlertTitle>{t('auth.verifyEmail.successAlertTitle')}</AlertTitle>
+              <AlertDescription>{t('auth.verifyEmail.successAlertBody')}</AlertDescription>
             </div>
           </Alert>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Button asChild className="w-full px-3">
-              <Link href="/login">Đăng nhập ngay</Link>
+              <Link href="/login">{t('auth.verifyEmail.loginNow')}</Link>
             </Button>
             <Button asChild variant="outline" className="w-full px-3">
-              <Link href="/">Về trang chủ Tomato</Link>
+              <Link href="/">{t('auth.verifyEmail.goHome')}</Link>
             </Button>
           </div>
         </CardContent>
@@ -290,18 +318,15 @@ export function VerifyEmailForm() {
     return (
       <Card className="w-full shadow-md">
         <CardHeader className="space-y-1">
-          <CardTitle>Xác minh địa chỉ email</CardTitle>
-          <CardDescription>
-            Chưa có địa chỉ email đang chờ xác nhận. Vui lòng đăng nhập hoặc đăng ký tài khoản để
-            nhận mã xác nhận.
-          </CardDescription>
+          <CardTitle>{t('auth.verifyEmail.heading')}</CardTitle>
+          <CardDescription>{t('auth.verifyEmail.emptyDescription')}</CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Button asChild className="w-full px-3">
-            <Link href="/login">Đăng nhập</Link>
+            <Link href="/login">{t('auth.login.submit')}</Link>
           </Button>
           <Button asChild variant="outline" className="w-full px-3">
-            <Link href="/register">Đăng ký tài khoản</Link>
+            <Link href="/register">{t('auth.register.submit')}</Link>
           </Button>
         </CardContent>
       </Card>
@@ -313,18 +338,19 @@ export function VerifyEmailForm() {
   return (
     <Card className="w-full shadow-md">
       <CardHeader className="space-y-1">
-        <CardTitle>Xác minh địa chỉ email</CardTitle>
+        <CardTitle>{t('auth.verifyEmail.heading')}</CardTitle>
         <CardDescription>
           {pendingHint.sentAt > 0 ? (
             <>
-              Nhập mã xác nhận gồm 6 chữ số đã được gửi tới{' '}
-              <span className="font-medium text-foreground">{email}</span>. Mã có hiệu lực trong 15
-              phút.
+              {t('auth.verifyEmail.sentDescriptionPrefix')}{' '}
+              <span className="font-medium text-foreground">{email}</span>
+              {t('auth.verifyEmail.sentDescriptionSuffix')}
             </>
           ) : (
             <>
-              Nhập mã xác nhận gồm 6 chữ số cho{' '}
-              <span className="font-medium text-foreground">{email}</span> hoặc bấm gửi lại mã mới.
+              {t('auth.verifyEmail.pendingDescriptionPrefix')}{' '}
+              <span className="font-medium text-foreground">{email}</span>
+              {t('auth.verifyEmail.pendingDescriptionSuffix')}
             </>
           )}
         </CardDescription>
@@ -341,7 +367,9 @@ export function VerifyEmailForm() {
               )}
               <div>
                 <AlertTitle>
-                  {pendingHint.sentAt > 0 ? 'Kiểm tra hộp thư của bạn' : 'Email chưa được xác minh'}
+                  {pendingHint.sentAt > 0
+                    ? t('auth.verifyEmail.initialNoticeTitleSent')
+                    : t('auth.verifyEmail.initialNoticeTitleUnverified')}
                 </AlertTitle>
                 <AlertDescription>{initialNotice}</AlertDescription>
               </div>
@@ -352,12 +380,17 @@ export function VerifyEmailForm() {
             <Alert variant="warning">
               <Clock aria-hidden="true" />
               <div>
-                <AlertTitle>Vui lòng chờ một lát</AlertTitle>
+                <AlertTitle>{t('auth.common.rateLimitTitle')}</AlertTitle>
                 <AlertDescription>
                   {bannerMessage}
                   {verifyRetryAfter > 0 ? (
                     <span className="mt-1 block font-medium">
-                      Thời gian chờ còn lại: {verifyRetryAfter} giây.
+                      {tCount(
+                        'auth.common.rateLimitRemainingOne',
+                        'auth.common.rateLimitRemainingOther',
+                        verifyRetryAfter,
+                        { seconds: verifyRetryAfter },
+                      )}
                     </span>
                   ) : null}
                 </AlertDescription>
@@ -369,7 +402,7 @@ export function VerifyEmailForm() {
             <Alert variant="destructive">
               <AlertCircle aria-hidden="true" />
               <div>
-                <AlertTitle>Xác minh chưa thành công</AlertTitle>
+                <AlertTitle>{t('auth.verifyEmail.errorTitle')}</AlertTitle>
                 <AlertDescription>{bannerMessage}</AlertDescription>
               </div>
             </Alert>
@@ -391,7 +424,7 @@ export function VerifyEmailForm() {
 
         <form onSubmit={handleVerifySubmit} noValidate className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="otpCode">Mã xác nhận (6 chữ số)</Label>
+            <Label htmlFor="otpCode">{t('auth.verifyEmail.otpLabel')}</Label>
             <Input
               id="otpCode"
               name="otpCode"
@@ -402,7 +435,6 @@ export function VerifyEmailForm() {
               maxLength={6}
               value={otpCode}
               onChange={(event) => {
-                // Tự động lọc chỉ giữ chữ số để hỗ trợ dán trực tiếp từ email (ví dụ "123 456").
                 const digitsOnly = event.target.value.replace(/\D/g, '').slice(0, 6);
                 setOtpCode(digitsOnly);
                 clearFieldError('otpCode');
@@ -429,18 +461,18 @@ export function VerifyEmailForm() {
             {isSubmitting ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                Đang xác minh...
+                {t('auth.verifyEmail.submitting')}
               </>
             ) : verifyRetryAfter > 0 ? (
-              `Thử lại sau ${verifyRetryAfter}s`
+              t('auth.common.retryInSeconds', { seconds: verifyRetryAfter })
             ) : (
-              'Xác minh email'
+              t('auth.verifyEmail.submit')
             )}
           </Button>
         </form>
 
         <div className="mt-5 flex flex-col items-center gap-2 border-t pt-4">
-          <p className="text-xs text-muted-foreground">Chưa nhận được email hoặc mã đã hết hạn?</p>
+          <p className="text-xs text-muted-foreground">{t('auth.verifyEmail.resendPrompt')}</p>
           <Button
             type="button"
             variant="outline"
@@ -451,17 +483,17 @@ export function VerifyEmailForm() {
             {resendLoading ? (
               <>
                 <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                Đang gửi lại mã...
+                {t('auth.verifyEmail.resendingButton')}
               </>
             ) : resendCooldown > 0 ? (
               <>
                 <Clock className="size-3.5" aria-hidden="true" />
-                Gửi lại mã sau {resendCooldown}s
+                {t('auth.verifyEmail.resendCooldownButton', { seconds: resendCooldown })}
               </>
             ) : (
               <>
                 <RotateCw className="size-3.5" aria-hidden="true" />
-                Gửi lại mã xác minh
+                {t('auth.verifyEmail.resendButton')}
               </>
             )}
           </Button>
@@ -470,7 +502,7 @@ export function VerifyEmailForm() {
 
       <CardFooter className="flex justify-center border-t pt-4 text-sm text-muted-foreground">
         <Link href="/login" className="font-medium text-primary hover:underline">
-          Quay lại trang Đăng nhập
+          {t('auth.common.backToLoginPage')}
         </Link>
       </CardFooter>
     </Card>

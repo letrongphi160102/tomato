@@ -10,7 +10,7 @@ import type {
 export const TURNSTILE_VERIFY_ENDPOINT =
   'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
-// 3 khóa bí mật thử nghiệm công khai chính thức của Cloudflare Turnstile (chỉ cho phép ở dev/test).
+// Cloudflare Turnstile's 3 official public dummy secret keys (allowed only in dev/test).
 export const CLOUDFLARE_DUMMY_SECRET_ALWAYS_PASS = '1x0000000000000000000000000000000AA';
 export const CLOUDFLARE_DUMMY_SECRET_ALWAYS_FAIL = '2x0000000000000000000000000000000AA';
 export const CLOUDFLARE_DUMMY_SECRET_ALREADY_SPENT = '3x0000000000000000000000000000000AA';
@@ -29,13 +29,13 @@ export interface TurnstileAdapterOptions {
   readonly nodeEnv: 'development' | 'test' | 'production';
   readonly endpoint?: string;
   readonly timeoutMs?: number;
-  /** Cho phép inject hàm `fetch` trong unit test để kiểm thử trọn vẹn xử lý HTTP/timeout. */
+  /** Allows injecting a custom `fetch` implementation in unit tests to exercise HTTP and timeout handling. */
   readonly fetchImpl?: typeof fetch;
 }
 
 /**
- * Adapter xác thực Cloudflare Turnstile phía máy chủ theo nguyên tắc Fail-Closed:
- * mọi lỗi mạng, timeout, HTTP != 200 hoặc phản hồi sai định dạng đều bị từ chối.
+ * Server-side Cloudflare Turnstile verification adapter (fail-closed):
+ * rejects on any network error, timeout, non-200 HTTP status, or malformed payload.
  */
 export class TurnstileAdapter implements CaptchaProvider {
   public readonly provider = 'turnstile' as const;
@@ -63,9 +63,9 @@ export class TurnstileAdapter implements CaptchaProvider {
       return { success: false, errorCodes: ['missing-input-response'] };
     }
 
-    // Trong môi trường test tự động (NODE_ENV=test) không inject fetch riêng: mô phỏng đúng
-    // hợp đồng 3 dummy secret key chính thức của Cloudflare để integration test không phụ thuộc
-    // internet ra ngoài. Tuyệt đối KHÔNG bao giờ chạy nhánh này ở development hay production.
+    // In automated tests (NODE_ENV=test) without an injected fetch: emulate Cloudflare's
+    // 3 official dummy secret keys offline so integration tests never require outbound internet.
+    // NEVER execute this branch in development or production.
     if (this.nodeEnv === 'test' && !this.fetchImpl) {
       const dummyResult = this.evaluateOfficialDummySecret(this.secretKey);
       if (dummyResult) {
@@ -135,7 +135,7 @@ export class TurnstileAdapter implements CaptchaProvider {
         typeof error === 'object' && error !== null
           ? (error as { readonly code?: unknown; readonly name?: unknown })
           : null;
-      // Không bao giờ log captchaToken hay TURNSTILE_SECRET_KEY.
+      // Never log captchaToken or TURNSTILE_SECRET_KEY.
       logger.error(
         {
           component: 'captcha',

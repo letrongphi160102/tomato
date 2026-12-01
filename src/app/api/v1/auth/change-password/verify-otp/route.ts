@@ -12,7 +12,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  // Bước 1b đổi mật khẩu (đã đăng nhập): bắt buộc đủ 3 lớp CSRF (Origin + Sec-Fetch-Site + Double-Submit).
+  // Password change Step 1b (authenticated): enforce all 3 CSRF layers (Origin + Sec-Fetch-Site + Double-Submit).
   const csrfBlocked = enforceCsrfAndOrigin(request);
   if (csrfBlocked) {
     return csrfBlocked;
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
       { status: 200 },
     );
 
-    // Gửi ticket dùng một lần sống ngắn (10 phút) qua HttpOnly cookie để chống XSS đánh cắp ticket.
+    // Deliver the short-lived (10-minute) single-use ticket via an HttpOnly cookie to prevent XSS theft.
     setPasswordChangeTicketCookie(response, result.ticket);
     return response;
   } catch (error) {

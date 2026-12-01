@@ -315,14 +315,14 @@ describe('Integration M6: Đổi mật khẩu 2 bước (kèm Silent Refresh gi�
       'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Safari/604.1',
     );
 
-    // Bước 1a: gửi OTP
+    // Step 1a: send OTP
     const reqOtpRes = await changePasswordOtpPost(
       makePost('/api/v1/auth/change-password/request-otp', { jar: jarA, ip: ipA }),
     );
     expect(reqOtpRes.status).toBe(200);
     const otpCode = extractSixDigitOtp(emailCapture.getLatestFor(email)!.text);
 
-    // Bước 1b: xác minh OTP -> nhận HttpOnly ticket cookie gắn với family_id của Thiết bị A
+    // Step 1b: verify OTP -> receive HttpOnly ticket cookie bound to Device A's family_id
     const verifyRes = await verifyChangePasswordOtpPost(
       makePost('/api/v1/auth/change-password/verify-otp', {
         body: { otpCode },
@@ -335,7 +335,7 @@ describe('Integration M6: Đổi mật khẩu 2 bước (kèm Silent Refresh gi�
     const ticketFromDeviceA = jarA.pwdTicket;
     expect(ticketFromDeviceA).toBeTruthy();
 
-    // Thiết bị B cố đánh cắp ticket của Thiết bị A để đổi mật khẩu -> bị chặn 403 TOKEN_INVALID!
+    // Device B attempts to hijack Device A's ticket to change the password -> rejected with 403 TOKEN_INVALID
     const crossDeviceRes = await changePasswordPost(
       makePost('/api/v1/auth/change-password', {
         body: { currentPassword: oldPassword, newPassword },
@@ -348,16 +348,16 @@ describe('Integration M6: Đổi mật khẩu 2 bước (kèm Silent Refresh gi�
       'TOKEN_INVALID',
     );
 
-    // Giả lập Silent Refresh xảy ra giữa Bước 1 và Bước 2 trên Thiết bị A (xoay vòng session.id trong cùng family_id).
+    // Simulate a silent refresh occurring between Step 1 and Step 2 on Device A (rotates session.id within the same family_id).
     currentClock = new Date(currentClock.getTime() + 2 * 60 * 1000);
     const refreshRes = await refreshPost(makePost('/api/v1/auth/refresh', { jar: jarA, ip: ipA }));
     expect(refreshRes.status).toBe(200);
-    // Đảm bảo refresh vẫn gắn cookie RT bền vững (Max-Age > 1 ngày).
+    // Ensure refresh still sets a persistent RT cookie (Max-Age > 1 day).
     const rtSetCookie = refreshRes.headers.getSetCookie().find((c) => c.startsWith('tomato_rt='));
     expect(rtSetCookie).toMatch(/Max-Age=\d{6,}/i);
     jarA = extractCookies(refreshRes, jarA);
 
-    // Bước 2 trên Thiết bị A với AT/RT vừa xoay vòng + ticket Bước 1 -> VẪN THÀNH CÔNG 200!
+    // Step 2 on Device A with the newly rotated AT/RT + Step 1 ticket -> still succeeds with 200
     const changeRes = await changePasswordPost(
       makePost('/api/v1/auth/change-password', {
         body: { currentPassword: oldPassword, newPassword },
@@ -369,7 +369,7 @@ describe('Integration M6: Đổi mật khẩu 2 bước (kèm Silent Refresh gi�
     const jarAAfterChange = extractCookies(changeRes, jarA);
     expect(jarAAfterChange.pwdTicket).toBeUndefined();
 
-    // Tái sử dụng ticket cũ sau khi đã đổi mật khẩu -> bị từ chối 403 TOKEN_INVALID.
+    // Reusing the old ticket after the password change -> rejected with 403 TOKEN_INVALID.
     const replayRes = await changePasswordPost(
       makePost('/api/v1/auth/change-password', {
         body: { currentPassword: newPassword, newPassword: 'third safe passphrase 2028!' },
@@ -401,7 +401,7 @@ describe('Integration M6: Đổi mật khẩu 2 bước (kèm Silent Refresh gi�
     expect(verifyRes.status).toBe(200);
     jar = extractCookies(verifyRes, jar);
 
-    // 4 lần đầu sai mật khẩu hiện tại -> 400 INVALID_CREDENTIALS.
+    // First 4 wrong current-password attempts -> 400 INVALID_CREDENTIALS.
     for (let i = 1; i < PASSWORD_CHANGE_TICKET_MAX_ATTEMPTS; i += 1) {
       const wrongRes = await changePasswordPost(
         makePost('/api/v1/auth/change-password', {
@@ -416,7 +416,7 @@ describe('Integration M6: Đổi mật khẩu 2 bước (kèm Silent Refresh gi�
       expect(wrongRes.status).toBe(400);
     }
 
-    // Lần thứ 5 sai -> 403 TOKEN_INVALID và hủy ticket + xóa cookie.
+    // 5th wrong attempt -> 403 TOKEN_INVALID, revoking the ticket and clearing the cookie.
     const fifthRes = await changePasswordPost(
       makePost('/api/v1/auth/change-password', {
         body: {
@@ -444,7 +444,7 @@ describe('Integration M6: Đổi mật khẩu 2 bước (kèm Silent Refresh gi�
     const ip2 = nextTestIp();
     const ip3 = nextTestIp();
 
-    // Đăng nhập 3 thiết bị
+    // Sign in on 3 devices
     let device1 = await loginDevice(
       email,
       password,
@@ -466,7 +466,7 @@ describe('Integration M6: Đổi mật khẩu 2 bước (kèm Silent Refresh gi�
     expect(device2.at).toBeTruthy();
     expect(device3.at).toBeTruthy();
 
-    // Xoay vòng Refresh Token 3 lần liên tiếp trên Thiết bị 1 -> tạo 3 bản ghi token_rotated trong DB.
+    // Rotate the Refresh Token 3 times in a row on Device 1 -> creates 3 token_rotated records in DB.
     for (let i = 0; i < 3; i += 1) {
       currentClock = new Date(currentClock.getTime() + 60 * 1000);
       const r = await refreshPost(makePost('/api/v1/auth/refresh', { jar: device1, ip: ip1 }));
@@ -474,9 +474,9 @@ describe('Integration M6: Đổi mật khẩu 2 bước (kèm Silent Refresh gi�
       device1 = extractCookies(r, device1);
     }
 
-    // Tua đồng hồ thêm 20 phút (> 15p Online threshold và > 15p hạn AT):
-    // Thiết bị 1 thực hiện Silent Refresh để nhận AT mới và cập nhật hoạt động gần nhất,
-    // sau đó kiểm tra `/me` thành công 200 trong khi Thiết bị 2 & 3 trở thành Ngoại tuyến (offline).
+    // Advance the clock by 20 minutes (> 15m online threshold and > 15m AT expiry):
+    // Device 1 performs a silent refresh to obtain a new AT and update its last activity,
+    // then verifies `/me` returns 200 while Devices 2 & 3 transition to offline.
     currentClock = new Date(currentClock.getTime() + SESSION_ONLINE_THRESHOLD_MS + 5 * 60 * 1000);
     const expiredAtMe = await meGet(makeGet('/api/v1/auth/me', device1, ip1));
     expect(expiredAtMe.status).toBe(401);
@@ -490,8 +490,8 @@ describe('Integration M6: Đổi mật khẩu 2 bước (kèm Silent Refresh gi�
     const me1 = await meGet(makeGet('/api/v1/auth/me', device1, ip1));
     expect(me1.status).toBe(200);
 
-    // Gọi GET /sessions -> phải gom đúng còn đúng 3 thiết bị (KHÔNG lộ các dòng token_rotated),
-    // Thiết bị 1 Online, Thiết bị 2 & 3 Offline, history = [].
+    // Call GET /sessions -> must collapse to exactly 3 devices (never exposing token_rotated rows),
+    // with Device 1 online, Devices 2 & 3 offline, and history = [].
     const list1Res = await sessionsGet(makeGet('/api/v1/auth/sessions', device1, ip1));
     expect(list1Res.status).toBe(200);
     const list1 = (await list1Res.json()) as {
@@ -518,7 +518,7 @@ describe('Integration M6: Đổi mật khẩu 2 bước (kèm Silent Refresh gi�
     expect(safariSession?.activityStatus).toBe('offline');
     expect(firefoxSession?.activityStatus).toBe('offline');
 
-    // Đăng xuất từ xa Thiết bị 2 (Safari) và đặt hết hạn Thiết bị 3 (Firefox) trong DB.
+    // Remotely sign out Device 2 (Safari) and expire Device 3 (Firefox) in the DB.
     const revokeSafariRes = await deleteSessionRoute(
       makeDelete(`/api/v1/auth/sessions/${safariSession!.public_id}`, device1, ip1),
       { params: Promise.resolve({ sessionPublicId: safariSession!.public_id }) },
@@ -531,7 +531,7 @@ describe('Integration M6: Đổi mật khẩu 2 bước (kèm Silent Refresh gi�
       .set({ expiresAt: new Date(currentClock.getTime() - 60_000) })
       .where(eq(sessions.publicId, firefoxSession!.public_id));
 
-    // Gọi lại GET /sessions: chỉ còn Thiết bị 1 trong `sessions`, Thiết bị 2 & 3 nằm sạch trong `history`!
+    // Call GET /sessions again: only Device 1 remains in `sessions`, while Devices 2 & 3 move cleanly to `history`.
     const list2Res = await sessionsGet(makeGet('/api/v1/auth/sessions', device1, ip1));
     expect(list2Res.status).toBe(200);
     const list2 = (await list2Res.json()) as {
@@ -553,13 +553,13 @@ describe('Integration M6: Đổi mật khẩu 2 bước (kèm Silent Refresh gi�
       list2.history.find((h) => h.public_id === firefoxSession!.public_id)?.historyStatus,
     ).toBe('expired');
 
-    // Không bao giờ lộ internal UUIDv7 hay familyId trong cả sessions lẫn history.
+    // Never expose internal UUIDv7 or familyId in either sessions or history.
     const serialized = JSON.stringify(list2);
     expect(serialized).not.toContain(seeded.userId);
     expect(serialized).not.toContain('familyId');
     expect(serialized).not.toContain('refreshTokenHash');
 
-    // Cố gọi DELETE trên mục đã ở trong lịch sử (đã đăng xuất hoặc đã hết hạn) -> trả 404 NOT_FOUND.
+    // Attempting DELETE on an item already in history (signed out or expired) -> returns 404 NOT_FOUND.
     const deleteLoggedOutRes = await deleteSessionRoute(
       makeDelete(`/api/v1/auth/sessions/${safariSession!.public_id}`, device1, ip1),
       { params: Promise.resolve({ sessionPublicId: safariSession!.public_id }) },

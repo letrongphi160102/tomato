@@ -10,8 +10,8 @@ import {
 } from '@/core/redis';
 
 /**
- * Giả lập tối giản Redis client hỗ trợ đúng 2 Lua script của LoginBruteForceGuard
- * để kiểm thử đơn vị thuần túy không phụ thuộc Docker.
+ * Minimal Redis client mock supporting the 2 Lua scripts of LoginBruteForceGuard
+ * for pure unit testing without a Docker dependency.
  */
 function createInMemoryBruteForceRedis(now: () => number): RedisClient {
   const store = new Map<string, { value: string; expiresAtMs?: number }>();
@@ -170,7 +170,7 @@ describe('Unit M5: LoginBruteForceGuard — Exponential Backoff (1s->2s->4s->8s)
     const attackerIp = '203.0.113.99';
     const ownerIp = '198.51.100.10';
 
-    // Lần sai 1 & 2: chưa backoff, chưa đòi Turnstile.
+    // Failed attempts 1 & 2: no backoff and no Turnstile challenge yet.
     expect(await guard.recordPairFailure(email, attackerIp)).toEqual({
       failureCount: 1,
       backoffSeconds: 0,
@@ -183,7 +183,7 @@ describe('Unit M5: LoginBruteForceGuard — Exponential Backoff (1s->2s->4s->8s)
     });
     expect((await guard.checkPair(email, attackerIp)).backoffRemainingMs).toBe(0);
 
-    // Lần sai 3: kích hoạt backoff 1s.
+    // Failed attempt 3: triggers a 1s backoff.
     expect(await guard.recordPairFailure(email, attackerIp)).toEqual({
       failureCount: 3,
       backoffSeconds: 1,
@@ -194,7 +194,7 @@ describe('Unit M5: LoginBruteForceGuard — Exponential Backoff (1s->2s->4s->8s)
     expect(after3.retryAfterSeconds).toBe(1);
     expect(after3.requireCaptcha).toBe(false);
 
-    // Sau 1001ms: hết backoff -> lần sai 4 kích hoạt backoff 2s.
+    // After 1001ms: backoff expired -> failed attempt 4 triggers a 2s backoff.
     clockMs += 1001;
     expect((await guard.checkPair(email, attackerIp)).backoffRemainingMs).toBe(0);
     expect(await guard.recordPairFailure(email, attackerIp)).toEqual({
@@ -204,7 +204,7 @@ describe('Unit M5: LoginBruteForceGuard — Exponential Backoff (1s->2s->4s->8s)
     });
     expect((await guard.checkPair(email, attackerIp)).retryAfterSeconds).toBe(2);
 
-    // Sau 2001ms: lần sai 5 kích hoạt backoff 4s VÀ bật requireCaptcha = true.
+    // After 2001ms: failed attempt 5 triggers a 4s backoff AND sets requireCaptcha = true.
     clockMs += 2001;
     expect(await guard.recordPairFailure(email, attackerIp)).toEqual({
       failureCount: 5,
@@ -215,7 +215,7 @@ describe('Unit M5: LoginBruteForceGuard — Exponential Backoff (1s->2s->4s->8s)
     expect(after5.retryAfterSeconds).toBe(4);
     expect(after5.requireCaptcha).toBe(true);
 
-    // Sau 4001ms: lần sai 6 kích hoạt backoff 8s (và giữ trần 8s).
+    // After 4001ms: failed attempt 6 triggers an 8s backoff (capped at 8s).
     clockMs += 4001;
     expect(await guard.recordPairFailure(email, attackerIp)).toEqual({
       failureCount: 6,
@@ -224,7 +224,7 @@ describe('Unit M5: LoginBruteForceGuard — Exponential Backoff (1s->2s->4s->8s)
     });
     expect((await guard.checkPair(email, attackerIp)).retryAfterSeconds).toBe(8);
 
-    // Chống DoS tài khoản chủ: IP chủ tài khoản hoàn toàn không bị chậm hay ép Turnstile!
+    // Account-owner DoS protection: the owner's IP is never throttled or forced into Turnstile.
     expect(await guard.checkPair(email, ownerIp)).toEqual({
       failureCount: 0,
       backoffRemainingMs: 0,
@@ -232,7 +232,7 @@ describe('Unit M5: LoginBruteForceGuard — Exponential Backoff (1s->2s->4s->8s)
       requireCaptcha: false,
     });
 
-    // Khi đăng nhập thành công (clearPair) -> đặt lại trạng thái về 0.
+    // On successful login (clearPair) -> resets failure state back to 0.
     await guard.clearPair(email, attackerIp);
     expect(await guard.checkPair(email, attackerIp)).toEqual({
       failureCount: 0,

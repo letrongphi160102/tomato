@@ -7,9 +7,9 @@ import { getDb, type Database, type DatabaseTransaction } from '@/core/db';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Thiết lập biến phiên giao dịch cục bộ (`SET LOCAL app.current_user_id`) cho PostgreSQL RLS.
- * Tham số thứ 3 của `set_config(..., true)` đảm bảo giá trị chỉ tồn tại trong phạm vi transaction hiện tại
- * và tự động được xóa khi COMMIT/ROLLBACK, ngăn rò rỉ định danh giữa các kết nối trong Pool.
+ * Sets the transaction-local session variable (`SET LOCAL app.current_user_id`) for PostgreSQL RLS.
+ * Passing `true` as the third argument to `set_config(..., true)` scopes the setting to the current transaction
+ * and clears it automatically on COMMIT/ROLLBACK, preventing identity leaks across pooled connections.
  */
 export async function applyRlsSessionContext(
   tx: DatabaseTransaction,
@@ -23,8 +23,8 @@ export async function applyRlsSessionContext(
 }
 
 /**
- * Chạy một khối lệnh bên trong PostgreSQL Transaction đã gắn ngữ cảnh RLS (`app.current_user_id`).
- * Lớp phòng thủ thứ hai song song với Policy ReBAC (`chat.policy.ts`).
+ * Executes a callback inside a PostgreSQL transaction bound to the RLS context (`app.current_user_id`).
+ * Serves as defense-in-depth alongside application-layer ReBAC policies (`chat.policy.ts`).
  */
 export async function withRlsContext<T>(
   actorUserId: string,

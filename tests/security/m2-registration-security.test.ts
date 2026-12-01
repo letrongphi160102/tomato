@@ -47,8 +47,8 @@ describe('Security M2: CSRF/Origin Guard, Anti-Enumeration, Rate-Limit-First & P
   let allowedOrigin = 'http://127.0.0.1:3000';
 
   beforeAll(() => {
-    // Đảm bảo test luôn chạy độc lập cả trên CI (ALLOWED_ORIGINS=http://127.0.0.1:3000),
-    // máy local có `.env.local` (http://localhost:3000) và môi trường sạch không có `.env.local`.
+    // Ensure tests run independently across CI (ALLOWED_ORIGINS=http://127.0.0.1:3000),
+    // local machines with `.env.local` (http://localhost:3000), and clean environments without `.env.local`.
     for (const [key, fallbackValue] of Object.entries(FALLBACK_TEST_ENV)) {
       if (!process.env[key]) {
         process.env[key] = fallbackValue;
@@ -78,7 +78,7 @@ describe('Security M2: CSRF/Origin Guard, Anti-Enumeration, Rate-Limit-First & P
     ];
 
     for (const { url, handler } of endpoints) {
-      // 1. Thiếu Origin
+      // 1. Missing Origin
       const noOriginRes = await handler(
         new Request(url, {
           method: 'POST',
@@ -137,7 +137,7 @@ describe('Security M2: CSRF/Origin Guard, Anti-Enumeration, Rate-Limit-First & P
     expect(largeRes.status).toBe(413);
     expect(largeRes.headers.get('Cache-Control')).toBe(AUTH_CACHE_CONTROL_HEADER);
 
-    // Chặn cả streaming body > 16 KiB không có header Content-Length (ngăn cạn RAM).
+    // Also block streaming bodies > 16 KiB without a Content-Length header to prevent RAM exhaustion.
     const chunkedStream = new ReadableStream<Uint8Array>({
       start(controller) {
         const encoder = new TextEncoder();
@@ -229,7 +229,7 @@ describe('Security M2: CSRF/Origin Guard, Anti-Enumeration, Rate-Limit-First & P
         },
         body: JSON.stringify({
           email: 'rate-limited@example.com',
-          password: 'short', // Cố tình sai để xác nhận Rate Limit chặn trước cả Zod!
+          password: 'short', // Intentionally invalid to confirm rate limiting triggers before Zod validation.
         }),
       }),
     );
@@ -382,8 +382,8 @@ describe('Security M2: CSRF/Origin Guard, Anti-Enumeration, Rate-Limit-First & P
     expect(verifyRuntime).toBe('nodejs');
     expect(resendRuntime).toBe('nodejs');
 
-    // Trên Vercel, header `x-vercel-forwarded-for` / `x-real-ip` / `x-forwarded-for` do proxy ghi đè
-    // phải thắng header `cf-connecting-ip` có thể bị client giả mạo.
+    // On Vercel, proxy-overwritten `x-vercel-forwarded-for` / `x-real-ip` / `x-forwarded-for` headers
+    // must take precedence over client-spoofable `cf-connecting-ip`.
     const spoofedReq = new Request(`${allowedOrigin}/api/v1/auth/register`, {
       method: 'POST',
       headers: {
@@ -455,7 +455,7 @@ describe('Security M2: CSRF/Origin Guard, Anti-Enumeration, Rate-Limit-First & P
           },
         }),
         findUserByUsername: vi.fn().mockResolvedValue(null),
-        // Giả lập user gốc đã xác minh thành `active` trong lúc Argon2id đang tính toán.
+        // Simulate the original user completing verification to `active` while Argon2id is running.
         overwriteExpiredPendingUserWithOtp: vi.fn().mockResolvedValue('not_pending'),
       } as unknown as AuthRepository,
       emailProvider: { provider: 'memory', send: sendSpy },
@@ -553,14 +553,14 @@ describe('Security M2: CSRF/Origin Guard, Anti-Enumeration, Rate-Limit-First & P
       userAgent: 'Vitest',
     };
 
-    // 1. Email không tồn tại vẫn tuân thủ sàn thời gian phản hồi tối thiểu (>= 60ms).
+    // 1. Non-existent email still enforces the minimum response time floor (>= 60ms).
     const startMissing = Date.now();
     const missingRes = await service.resendVerification({ email: 'missing@example.com' }, ctx);
     const missingElapsed = Date.now() - startMissing;
     expect(missingRes.message).toBe(AUTH_MESSAGES.resendAccepted);
     expect(missingElapsed).toBeGreaterThanOrEqual(50);
 
-    // 2. Email pending_verification gặp lỗi SMTP vẫn trả phản hồi trung tính giống hệt email không tồn tại.
+    // 2. A pending_verification email encountering an SMTP error still returns the same neutral response as a non-existent email.
     const smtpFailRes = await service.resendVerification(
       { email: 'pending-smtp-fail@example.com' },
       ctx,
@@ -714,8 +714,8 @@ describe('Security M2: CSRF/Origin Guard, Anti-Enumeration, Rate-Limit-First & P
       deletedAt: null,
     };
 
-    // Lần gọi 1 (trước khi request A commit): trả null.
-    // Lần gọi 2 (ngay sau khi findUserByUsername thấy user vừa được request A commit): trả user + identity cùng email.
+    // Call 1 (before request A commits): returns null.
+    // Call 2 (right after findUserByUsername sees the user committed by request A): returns user + identity with the same email.
     const findEmailSpy = vi
       .fn()
       .mockResolvedValueOnce(null)

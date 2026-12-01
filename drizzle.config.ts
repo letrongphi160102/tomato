@@ -3,8 +3,8 @@ import { defineConfig } from 'drizzle-kit';
 
 import { normalizePostgresConnectionString } from './src/core/db/connection-string';
 
-// Tận dụng API native của Node 24 để nạp .env.local khi chạy CLI local
-// mà không ghi đè biến môi trường đã được truyền sẵn từ CI/CD hoặc Production.
+// Use Node 24's native env loader to read .env.local during local CLI runs
+// without overriding environment variables already injected by CI/CD or Production.
 if (!process.env.DATABASE_URL && existsSync('.env.local')) {
   process.loadEnvFile('.env.local');
 }

@@ -1,9 +1,9 @@
 /**
- * Bộ từ điển thông báo Tiếng Việt tự nhiên cho phân hệ Kết nối, Riêng tư & Chặn.
- * Tuyệt đối không chứa thuật ngữ kỹ thuật hay nhãn tiến độ.
+ * Natural Vietnamese user-facing message dictionary for the Social Graph, Privacy & Blocking module.
+ * Must never contain technical jargon or milestone labels.
  */
 export const SOCIAL_MESSAGES = Object.freeze({
-  // Dùng cùng một thông điệp với Profile để không phân biệt giữa không tồn tại, bị chặn hay không có quyền.
+  // Reuse the same message as Profile to avoid distinguishing non-existent, blocked, and unauthorized targets.
   notFound: 'Không tìm thấy người dùng được yêu cầu.',
   cannotFollowSelf: 'Bạn không thể tự theo dõi chính mình.',
   cannotBlockSelf: 'Bạn không thể chặn chính mình.',

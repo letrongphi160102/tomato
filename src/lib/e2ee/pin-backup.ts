@@ -83,16 +83,16 @@ async function derivePinAesKey(
 }
 
 /**
- * Tạo bản sao lưu khóa mã hóa bằng Mã PIN 6 chữ số:
- * 1. Sinh cặp khóa sao lưu trong RAM với `extractable: true` chỉ trong khoảnh khắc đóng gói.
- * 2. Xuất JWK, mã hóa bằng `PBKDF2-SHA256` (600.000 vòng) + `AES-256-GCM` kèm AAD `userPublicId|keyFingerprint`.
- * 3. Lập tức import lại vào IndexedDB với `extractable: false` và xóa sạch khóa riêng JWK khỏi RAM.
+ * Create a 6-digit PIN-encrypted key backup:
+ * 1. Generate the backup key pair in memory with `extractable: true` strictly for packaging.
+ * 2. Export the JWK and encrypt it with `PBKDF2-SHA256` (600,000 iterations) + `AES-256-GCM` bound to AAD `userPublicId|keyFingerprint`.
+ * 3. Immediately re-import into IndexedDB with `extractable: false` and scrub the private JWK from memory.
  */
 export async function createPinProtectedKeyBackup(params: {
   readonly userPublicId: string;
   readonly pin: string;
   readonly iterations?: number;
-  /** Mặc định `true`. Truyền `false` khi muốn chờ Server xác nhận (ví dụ Quên PIN) rồi mới ghi đè slot `backup` trong IndexedDB. */
+  /** Defaults to `true`. Pass `false` to wait for server confirmation (e.g., Forgot PIN flow) before overwriting the `backup` slot in IndexedDB. */
   readonly persistLocally?: boolean;
 }): Promise<CreatePinBackupResult> {
   assertValidSixDigitPin(params.pin);
@@ -107,7 +107,7 @@ export async function createPinProtectedKeyBackup(params: {
   const cryptoObj = getWebCrypto();
   const subtle = cryptoObj.subtle;
 
-  // Bước 1: Sinh cặp khóa sao lưu tạm trong RAM với extractable: true để xuất JWK mã hóa.
+  // Step 1: Generate a temporary in-memory backup key pair with extractable: true to export the JWK for encryption.
   const [tempIdentityPair, tempSigningPair] = await Promise.all([
     subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']),
     subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']),
@@ -139,7 +139,7 @@ export async function createPinProtectedKeyBackup(params: {
     signingPublicJwk,
   };
 
-  // Bước 2: Mã hóa bằng PBKDF2-SHA256 + AES-256-GCM.
+  // Step 2: Encrypt with PBKDF2-SHA256 + AES-256-GCM.
   const saltBytes = randomBytes(16);
   const ivBytes = randomBytes(12);
   const pinAesKey = await derivePinAesKey(params.pin, saltBytes, iterations);
@@ -158,7 +158,7 @@ export async function createPinProtectedKeyBackup(params: {
   );
   plaintextBytes.fill(0);
 
-  // Bước 3: Lập tức import lại khóa riêng với `extractable: false` và lưu vào IndexedDB.
+  // Step 3: Immediately re-import the private keys with `extractable: false` and persist to IndexedDB.
   const [nonExtractableIdentityPriv, nonExtractableSigningPriv] = await Promise.all([
     subtle.importKey(
       'jwk',
@@ -188,7 +188,7 @@ export async function createPinProtectedKeyBackup(params: {
     ),
   ]);
 
-  // Bước 4: Xóa sạch thành phần khóa bí mật `d` khỏi các object JWK trong RAM.
+  // Step 4: Scrub the private key component `d` from the in-memory JWK objects.
   rawIdPriv.d = '';
   rawSigPriv.d = '';
   cleartextBundle.identityPrivateJwk.d = '';
@@ -233,8 +233,8 @@ export async function createPinProtectedKeyBackup(params: {
 }
 
 /**
- * Giải mã bản sao lưu bằng Mã PIN 6 chữ số trên thiết bị mới và nạp thẳng vào IndexedDB
- * dưới dạng `CryptoKey` với `extractable: false`.
+ * Decrypt the key backup using the 6-digit PIN on a new device and import it directly into IndexedDB
+ * as non-extractable `CryptoKey` instances (`extractable: false`).
  */
 export async function restorePinProtectedKeyBackup(params: {
   readonly userPublicId: string;
@@ -356,11 +356,11 @@ export async function restorePinProtectedKeyBackup(params: {
 }
 
 /**
- * Đổi mã PIN 6 chữ số KHÔNG cần email và KHÔNG mất bất kỳ tin nhắn nào:
- * 1. Giải mã bản sao lưu hiện tại trong RAM bằng `currentPin` (xác thực PIN cũ qua thẻ xác thực AES-GCM).
- * 2. GIỮ NGUYÊN cặp khóa đồng bộ gốc (`keyFingerprint`, khóa riêng ECDH & ECDSA gốc).
- * 3. Sinh `kdfSalt` mới (16 bytes) + `iv` mới (12 bytes), mã hóa lại bằng `PBKDF2-SHA256` (>= 600.000 vòng) + `AES-256-GCM` từ `newPin`.
- * 4. Xóa sạch toàn bộ thành phần khóa bí mật JWK `d` và buffer plaintext khỏi RAM ngay lập tức.
+ * Rotate the 6-digit PIN without email verification and without losing message history:
+ * 1. Decrypt the current backup in memory using `currentPin` (authenticating the old PIN via the AES-GCM auth tag).
+ * 2. Preserve the original synced key pair (`keyFingerprint` and original ECDH & ECDSA private keys).
+ * 3. Generate a fresh `kdfSalt` (16 bytes) and `iv` (12 bytes), then re-encrypt with `PBKDF2-SHA256` (>= 600,000 iterations) + `AES-256-GCM` derived from `newPin`.
+ * 4. Immediately scrub all JWK private components `d` and plaintext buffers from memory.
  */
 export async function reEncryptPinProtectedKeyBackup(params: {
   readonly userPublicId: string;
@@ -455,7 +455,7 @@ export async function reEncryptPinProtectedKeyBackup(params: {
       signingPublicJwk,
     };
 
-    // Sinh muối và IV hoàn toàn mới, mã hóa lại cặp khóa gốc bằng mã PIN mới.
+    // Generate a fresh salt and IV, then re-encrypt the original key pair with the new PIN.
     const newSaltBytes = randomBytes(16);
     const newIvBytes = randomBytes(12);
     const newPinAesKey = await derivePinAesKey(params.newPin, newSaltBytes, iterations);

@@ -13,11 +13,11 @@ import { messages } from './messages';
 import { users } from './users';
 
 /**
- * Bảng cảm xúc (reactions) cho từng dòng tin nhắn (M13):
- * - Mỗi người dùng có tối đa 1 biểu tượng cảm xúc trên mỗi tin nhắn (`PRIMARY KEY (message_id, user_id)`).
- * - Khóa ngoại kép `(conversation_id, message_id) REFERENCES messages(conversation_id, id) ON DELETE CASCADE`
- *   chặn tuyệt đối tham chiếu chéo giữa 2 hội thoại ngay tại tầng PostgreSQL.
- * - Bật PostgreSQL RLS dựa trực tiếp trên `conversation_id` (không đệ quy).
+ * Per-message reactions table (M13):
+ * - At most one reaction per user per message (`PRIMARY KEY (message_id, user_id)`).
+ * - Composite foreign key `(conversation_id, message_id) REFERENCES messages(conversation_id, id) ON DELETE CASCADE`
+ *   prevents cross-conversation references directly at the PostgreSQL layer.
+ * - Enables non-recursive PostgreSQL RLS keyed directly on `conversation_id`.
  */
 export const messageReactions = pgTable(
   'message_reactions',

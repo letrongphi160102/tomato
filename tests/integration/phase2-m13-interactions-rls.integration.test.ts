@@ -422,20 +422,20 @@ describe('Integration M13: PostgreSQL RLS & Composite FK trên message_reactions
     const convAB = await createDirectConv(alice, bob);
     const convAD = await createDirectConv(alice, david);
 
-    // Gửi 6 tin trong A-B và 1 tin trong A-D.
+    // Send 6 messages in A-B and 1 message in A-D.
     const abMsgs: string[] = [];
     for (let i = 1; i <= 6; i += 1) {
       abMsgs.push(await sendEncryptedText(alice, bob, convAB, `Tin M13 #${i}`));
     }
     const adMsg1 = await sendEncryptedText(alice, david, convAD, 'Tin hội thoại khác');
 
-    // 1. Trả lời hợp lệ trong A-B + trả lời chéo hội thoại bị chặn 404.
+    // 1. Valid reply in A-B + cross-conversation reply blocked with 404.
     const replyMsg = await sendEncryptedText(bob, alice, convAB, 'Trả lời tin #1', {
       replyToMessagePublicId: abMsgs[0],
     });
     expect(replyMsg).toBeTruthy();
 
-    // 2. Thả cảm xúc & ghim tin #1 trên DB thật.
+    // 2. React to and pin message #1 in the real DB.
     const reactRes = await messageReactionPut(
       new Request(`${origin}/api/v1/messages/${abMsgs[0]!}/reaction`, {
         method: 'PUT',
@@ -462,8 +462,8 @@ describe('Integration M13: PostgreSQL RLS & Composite FK trên message_reactions
     );
     expect(pin1Res.status).toBe(200);
 
-    // 3. Kiểm chứng PostgreSQL RLS (NOBYPASSRLS): David đọc 0 dòng từ message_reactions & message_pins của A-B,
-    //    và bị PostgreSQL từ chối nếu cố chèn trực tiếp vào hội thoại A-B.
+    // 3. Verify PostgreSQL RLS (NOBYPASSRLS): David reads 0 rows from A-B's message_reactions & message_pins,
+    //    and PostgreSQL rejects direct inserts into conversation A-B.
     const [convAbRow] = await db
       .select({ id: conversations.id })
       .from(conversations)
@@ -509,8 +509,8 @@ describe('Integration M13: PostgreSQL RLS & Composite FK trên message_reactions
       ).rejects.toThrow();
     });
 
-    // 4. Kiểm chứng khóa ngoại kép `(conversation_id, message_id)` ở tầng PostgreSQL:
-    //    Kể cả Alice (thành viên cả 2 hội thoại A-B và A-D) cũng KHÔNG thể chèn (convAB, msgAdRow) vào message_pins hay message_reactions!
+    // 4. Verify the composite foreign key `(conversation_id, message_id)` at the PostgreSQL level:
+    //    Even Alice (a member of both A-B and A-D) CANNOT insert (convAB, msgAdRow) into message_pins or message_reactions.
     await expect(
       db.insert(messagePins).values({
         conversationId: convAbRow!.id,
@@ -528,7 +528,7 @@ describe('Integration M13: PostgreSQL RLS & Composite FK trên message_reactions
       }),
     ).rejects.toThrow();
 
-    // 5. Ghim đủ 5 tin (abMsgs[0..4]), tin thứ 6 trả 409; sau đó CẢ Alice & Bob xóa 1 phía tin #1 -> tự động dọn pin #1, tin #6 ghim được ngay!
+    // 5. Pin 5 messages (abMsgs[0..4]), 6th pin returns 409; once BOTH Alice & Bob delete message #1 for themselves, pin #1 is auto-cleaned so message #6 can be pinned.
     for (let i = 1; i < 5; i += 1) {
       const pRes = await messagePinPost(
         new Request(`${origin}/api/v1/messages/${abMsgs[i]!}/pin`, {
@@ -557,7 +557,7 @@ describe('Integration M13: PostgreSQL RLS & Composite FK trên message_reactions
     );
     expect(sixthBlocked.status).toBe(409);
 
-    // Cả 2 phía xóa 1 phía tin abMsgs[0] -> server tự động xóa bản ghi ghim abMsgs[0] trong DB!
+    // Both sides delete abMsgs[0] for themselves -> server automatically deletes the pin record for abMsgs[0] in DB.
     expect(
       (
         await messageDeleteForMe(
@@ -581,7 +581,7 @@ describe('Integration M13: PostgreSQL RLS & Composite FK trên message_reactions
       ).status,
     ).toBe(200);
 
-    // Sau khi cả 2 xóa abMsgs[0], chỉ còn 4 tin ghim -> ghim tin #6 thành công (200)!
+    // After both delete abMsgs[0], only 4 pinned messages remain -> pinning message #6 succeeds (200).
     const sixthAfterCleanup = await messagePinPost(
       new Request(`${origin}/api/v1/messages/${abMsgs[5]!}/pin`, {
         method: 'POST',
@@ -595,7 +595,7 @@ describe('Integration M13: PostgreSQL RLS & Composite FK trên message_reactions
     );
     expect(sixthAfterCleanup.status).toBe(200);
 
-    // Thu hồi tin #6 -> gỡ ghim & dọn reaction tự động + danh sách tin nhắn trả replyToMeta đầy đủ.
+    // Unsend message #6 -> automatically unpins & clears reactions, and message list returns full replyToMeta.
     const recall6 = await messageRecallPost(
       new Request(`${origin}/api/v1/messages/${abMsgs[5]!}/recall`, {
         method: 'POST',
@@ -619,7 +619,7 @@ describe('Integration M13: PostgreSQL RLS & Composite FK trên message_reactions
     expect(pinsJson.totalPinnedCount).toBe(4);
     expect(pinsJson.items.some((i) => i.message.public_id === abMsgs[5])).toBe(false);
 
-    // Gỡ cảm xúc của Bob và kiểm tra GET messages trả về metadata hợp lệ.
+    // Remove Bob's reaction and verify GET messages returns valid metadata.
     expect(
       (
         await messageReactionDelete(
@@ -666,7 +666,7 @@ describe('Integration M13: PostgreSQL RLS & Composite FK trên message_reactions
     const stranger = await seedAndLoginUser('m13_p_s', 'Stranger Khong Quen');
     const oneWay = await seedAndLoginUser('m13_p_o', 'OneWay Follow');
 
-    // Mutual follow với peer1..4; 1-way follow với oneWay (oneWay -> alice, chưa nhắn tin nào).
+    // Mutual follow with peer1..4; 1-way follow with oneWay (oneWay -> alice, no prior messages).
     for (const p of [peer1, peer2, peer3, peer4]) {
       await follow(alice, p);
       await follow(p, alice);
@@ -678,13 +678,13 @@ describe('Integration M13: PostgreSQL RLS & Composite FK trên message_reactions
     const c3 = await createDirectConv(alice, peer3);
     const c4 = await createDirectConv(alice, peer4);
 
-    // Gửi 1 tin từ mỗi peer để các đoạn chat xuất hiện trong danh sách và tạo unread cho Alice.
+    // Send 1 message from each peer so conversations appear in the list and create unread counts for Alice.
     await sendEncryptedText(peer1, alice, c1, 'Chào từ Peer 1');
     await sendEncryptedText(peer2, alice, c2, 'Chào từ Peer 2');
     await sendEncryptedText(peer3, alice, c3, 'Chào từ Peer 3');
     await sendEncryptedText(peer4, alice, c4, 'Chào từ Peer 4');
 
-    // 1. Forward targets của Alice chỉ gồm peer1..4, KHÔNG có stranger và KHÔNG có oneWay!
+    // 1. Alice's forward targets include only peer1..4, excluding stranger and oneWay.
     const fwdTargetsRes = await forwardTargetsGet(
       new Request(`${origin}/api/v1/conversations/forward-targets?limit=50`, {
         headers: createHeaders(alice.jar, alice.ip),
@@ -698,7 +698,7 @@ describe('Integration M13: PostgreSQL RLS & Composite FK trên message_reactions
     expect(fwdIds.has(stranger.publicId)).toBe(false);
     expect(fwdIds.has(oneWay.publicId)).toBe(false);
 
-    // Chuyển tiếp tới stranger -> 403; tới oneWay (1-way chưa từng nhắn) -> 403.
+    // Forwarding to stranger -> 403; to oneWay (1-way follow with no prior messages) -> 403.
     expect(
       (
         await directConversationPost(
@@ -728,7 +728,7 @@ describe('Integration M13: PostgreSQL RLS & Composite FK trên message_reactions
       ).status,
     ).toBe(403);
 
-    // 2. Ghim tối đa 3 đoạn chat (c1, c2, c3) -> c4 bị chặn 409.
+    // 2. Pin at most 3 conversations (c1, c2, c3) -> pinning c4 is rejected with 409.
     for (const cid of [c1, c2, c3]) {
       const res = await preferencesPatch(
         new Request(`${origin}/api/v1/conversations/${cid}/preferences`, {
@@ -757,7 +757,7 @@ describe('Integration M13: PostgreSQL RLS & Composite FK trên message_reactions
     );
     expect(pin4th.status).toBe(409);
 
-    // Xóa đoạn chat c1 -> tự giải phóng suất ghim -> ghim c4 thành công!
+    // Deleting conversation c1 frees a pin slot -> pinning c4 succeeds.
     const delC1 = await conversationDelete(
       new Request(`${origin}/api/v1/conversations/${c1}`, {
         method: 'DELETE',
@@ -780,7 +780,7 @@ describe('Integration M13: PostgreSQL RLS & Composite FK trên message_reactions
     );
     expect(pin4thAfterDelete.status).toBe(200);
 
-    // 3. Tắt thông báo c2: `unreadConversationsCount` giảm đi 1 (từ 3 còn 2: c3, c4)!
+    // 3. Mute c2: `unreadConversationsCount` drops by 1 (from 3 to 2: c3, c4).
     const listBeforeMute = await conversationsListGet(
       new Request(`${origin}/api/v1/conversations?tab=primary&limit=20`, {
         headers: createHeaders(alice.jar, alice.ip),
@@ -792,7 +792,7 @@ describe('Integration M13: PostgreSQL RLS & Composite FK trên message_reactions
       unreadConversationsCount: number;
     };
     expect(beforeJson.unreadConversationsCount).toBe(3);
-    // 3 đoạn chat đã ghim (c4, c3, c2) nằm trên cùng theo thứ tự pinnedAt mới nhất.
+    // The 3 pinned conversations (c4, c3, c2) appear at the top ordered by latest pinnedAt.
     expect(beforeJson.items.slice(0, 3).every((i) => i.myState.isPinned === true)).toBe(true);
 
     const muteC2 = await preferencesPatch(

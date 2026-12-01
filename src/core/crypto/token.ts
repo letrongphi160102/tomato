@@ -7,8 +7,8 @@ const HEX_REGEX = /^[0-9a-f]+$/i;
 const SHA256_HEX_LENGTH = 64;
 
 /**
- * Sinh token ngẫu nhiên mật mã học tối thiểu 256-bit (32 bytes) ở dạng URL-safe base64url.
- * Dùng cho Refresh Token, Password Reset Token và CSRF Token.
+ * Generates a cryptographically random token of at least 256 bits (32 bytes) encoded as URL-safe base64url.
+ * Used for Refresh Tokens, Password Reset Tokens, and CSRF Tokens.
  */
 export function generateSecureToken(byteLength = MIN_SECURE_TOKEN_BYTES): string {
   if (!Number.isInteger(byteLength) || byteLength < MIN_SECURE_TOKEN_BYTES) {
@@ -20,8 +20,8 @@ export function generateSecureToken(byteLength = MIN_SECURE_TOKEN_BYTES): string
 }
 
 /**
- * Băm SHA-256 ra chuỗi hex 64 ký tự (khớp cột CHAR(64) trong PostgreSQL).
- * Chỉ dùng cho token ngẫu nhiên entropy cao (>= 256-bit), KHÔNG dùng cho mật khẩu hay OTP ngắn.
+ * Computes a 64-character SHA-256 hex digest (matching PostgreSQL CHAR(64) columns).
+ * Only use for high-entropy random tokens (>= 256 bits); NEVER use for passwords or short OTPs.
  */
 export function hashTokenSha256(token: string): string {
   if (token.length === 0) {
@@ -31,9 +31,8 @@ export function hashTokenSha256(token: string): string {
 }
 
 /**
- * Băm SHA-256 có ràng buộc ngữ cảnh (domain separation) dùng ký tự phân cách NUL
- * để khóa cứng một token 256-bit vào đúng `(purpose, userId, sessionFamilyId)`,
- * ngăn tuyệt đối việc đánh cắp/tái dùng ticket sang user hoặc thiết bị khác.
+ * Computes a domain-separated SHA-256 hash using NUL delimiters to cryptographically bind
+ * a 256-bit token to `(purpose, userId, sessionFamilyId)`, preventing cross-user or cross-session ticket replay.
  */
 export function hashScopedTokenSha256(
   token: string,
@@ -51,7 +50,7 @@ export function hashScopedTokenSha256(
 }
 
 /**
- * So sánh hằng thời gian cho hai chuỗi hex (chống timing side-channel).
+ * Constant-time comparison for two hex strings (prevents timing side-channels).
  */
 export function timingSafeEqualHex(leftHex: string, rightHex: string): boolean {
   if (
@@ -74,7 +73,7 @@ export function timingSafeEqualHex(leftHex: string, rightHex: string): boolean {
 }
 
 /**
- * So sánh hằng thời gian cho hai chuỗi UTF-8 (ví dụ Double-Submit CSRF Token).
+ * Constant-time comparison for two UTF-8 strings (e.g. Double-Submit CSRF Tokens).
  */
 export function timingSafeEqualUtf8(left: string, right: string): boolean {
   if (left.length === 0 || right.length === 0) {
@@ -89,7 +88,7 @@ export function timingSafeEqualUtf8(left: string, right: string): boolean {
 }
 
 /**
- * Xác minh opaque token với bản băm SHA-256 hex lưu trong DB bằng so sánh hằng thời gian.
+ * Verifies an opaque token against its stored SHA-256 hex hash using constant-time comparison.
  */
 export function verifyTokenHash(token: string, expectedHashHex: string): boolean {
   if (token.length === 0 || expectedHashHex.length !== SHA256_HEX_LENGTH) {

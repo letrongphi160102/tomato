@@ -365,7 +365,7 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
 
     const jarA = await loginAs(emailA, password);
 
-    // 1. User A đổi handle lần 1 + cập nhật bio & fullName.
+    // 1. User A changes handle for the 1st time and updates bio & fullName.
     const change1Res = await ownProfilePatch(
       makeJsonMutate('PATCH', '/api/v1/users/me/profile', {
         body: {
@@ -392,7 +392,7 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
     expect(change1Json.profile.bio).toBe('Yêu thích nhiếp ảnh và cà phê.');
     expect(change1Json.profile.handleChangesRemaining).toBe(1);
 
-    // Xác minh bảng user_handle_history đã ghi nhận giữ chỗ 14 ngày cho handle cũ.
+    // Verify user_handle_history recorded a 14-day reservation for the old handle.
     const historyRows = await getDb()
       .select()
       .from(userHandleHistory)
@@ -400,8 +400,8 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
     expect(historyRows).toHaveLength(1);
     expect(historyRows[0]?.oldHandleNormalized).toBe(handleA1);
 
-    // 2. Trong ngày thứ 5, User B cố chiếm handle cũ `handleA1` -> bị chặn 409 CONFLICT.
-    // (Sau khi tua đồng hồ 5 ngày, Access Token 15 phút hết hạn -> đăng nhập lại phiên mới cho cả A và B).
+    // 2. On day 5, User B attempts to claim old handle `handleA1` -> rejected with 409 CONFLICT.
+    // (Advancing the clock by 5 days expires the 15-minute Access Token -> re-login both A and B).
     currentClockMs += 5 * 24 * 60 * 60 * 1000;
     const jarADay5 = await loginAs(emailA, password);
     const jarBDay5 = await loginAs(emailB, password);
@@ -415,7 +415,7 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
     );
     expect(stealByPatchRes.status).toBe(409);
 
-    // 3. Trong ngày thứ 5, tài khoản mới cố đăng ký chiếm `handleA1` -> bị chặn 409 CONFLICT.
+    // 3. On day 5, a new account attempts to register with `handleA1` -> rejected with 409 CONFLICT.
     const stealByRegisterRes = await registerPost(
       makeJsonMutate('POST', '/api/v1/auth/register', {
         body: {
@@ -433,7 +433,7 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
     );
     expect(stealByRegisterRes.status).toBe(409);
 
-    // 4. User A đổi lần 2 trong cùng cửa sổ 14 ngày -> thành công, còn 0 lượt.
+    // 4. User A changes handle a 2nd time within the same 14-day window -> succeeds with 0 changes remaining.
     const change2Res = await ownProfilePatch(
       makeJsonMutate('PATCH', '/api/v1/users/me/profile', {
         body: { handle: handleA3 },
@@ -454,7 +454,7 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
     expect(change2Json.profile.handleChangesRemaining).toBe(0);
     expect(change2Json.profile.nextHandleChangeAvailableAt).toBeTruthy();
 
-    // 5. User A cố đổi lần 3 trong 14 ngày -> bị chặn 429 RATE_LIMITED + Retry-After.
+    // 5. User A attempts a 3rd handle change within 14 days -> blocked with 429 RATE_LIMITED + Retry-After.
     const change3Res = await ownProfilePatch(
       makeJsonMutate('PATCH', '/api/v1/users/me/profile', {
         body: { handle: handleA4 },
@@ -466,7 +466,7 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
     expect(change3Res.status).toBe(429);
     expect(Number(change3Res.headers.get('Retry-After'))).toBeGreaterThan(0);
 
-    // 6. Sang ngày thứ 15 (quá hạn giữ chỗ 14 ngày của `handleA1`) -> User B lấy được `handleA1`!
+    // 6. On day 15 (after `handleA1`'s 14-day reservation expires) -> User B can claim `handleA1`.
     currentClockMs += 10 * 24 * 60 * 60 * 1000;
     const freshJarB = await loginAs(emailB, password);
     const claimExpiredRes = await ownProfilePatch(
@@ -481,7 +481,7 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
     const claimExpiredJson = (await claimExpiredRes.json()) as { profile: { handle: string } };
     expect(claimExpiredJson.profile.handle).toBe(handleA1);
 
-    // 7. Chính chủ được quyền quay lại chính handle cũ của mình đang trong thời hạn giữ chỗ 14 ngày.
+    // 7. The original owner can reclaim their own previous handle during its 14-day reservation period.
     const handleC1 = `${tag}_c1`;
     const handleC2 = `${tag}_c2`;
     const emailC = `${tag}-c@tomato.test`;
@@ -506,7 +506,7 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
     );
     expect(cReclaim.status).toBe(200);
 
-    // 8. GET /api/v1/users/me/profile và GET /api/v1/users/:handle phản ánh chính xác.
+    // 8. GET /api/v1/users/me/profile and GET /api/v1/users/:handle reflect the updates accurately.
     const ownGetRes = await ownProfileGet(
       makeGet('/api/v1/users/me/profile', freshJarB, nextTestIp()),
     );
@@ -549,14 +549,14 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
       fullName: 'Lê Tiền Tố',
       password,
     });
-    // Display name match (handle không chứa prefix)
+    // Display name match (handle does not contain the prefix)
     await seedUser({
       email: `${prefix}-name@tomato.test`,
       handle: `other_${Date.now().toString(36).slice(-5)}`,
       fullName: `Phạm ${prefix} Display`,
       password,
     });
-    // Tài khoản chưa xác minh & bị khóa -> phải bị ẩn khỏi tìm kiếm và xem hồ sơ (404).
+    // Unverified & suspended accounts must be hidden from search and profile lookups (404).
     const pendingHandle = `${prefix}_pending`;
     const suspendedHandle = `${prefix}_suspended`;
     await seedUser({
@@ -576,7 +576,7 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
 
     const jar = await loginAs(searcherEmail, password);
 
-    // 1. Tìm với dấu `@` đầu: xếp hạng exact -> prefix -> tên hiển thị, ẩn pending & suspended.
+    // 1. Search with leading `@`: ranks exact -> prefix -> display name, hiding pending & suspended accounts.
     const searchRes = await searchUsersGet(
       makeGet(`/api/v1/users/search?q=${encodeURIComponent(`@${prefix}`)}`, jar, nextTestIp()),
     );
@@ -590,7 +590,7 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
     expect(returnedHandles).not.toContain(pendingHandle);
     expect(returnedHandles).not.toContain(suspendedHandle);
 
-    // 2. Tuyệt đối KHÔNG tìm theo email.
+    // 2. Must NEVER match by email.
     const emailSearchRes = await searchUsersGet(
       makeGet(`/api/v1/users/search?q=${encodeURIComponent(secretEmailToken)}`, jar, nextTestIp()),
     );
@@ -598,14 +598,14 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
     const emailSearchJson = (await emailSearchRes.json()) as { items: unknown[] };
     expect(emailSearchJson.items).toHaveLength(0);
 
-    // 3. Xem hồ sơ user pending/suspended trả 404 đồng nhất.
+    // 3. Viewing pending/suspended user profiles returns uniform 404.
     const pendingProfileRes = await userByHandleGet(
       makeGet(`/api/v1/users/${pendingHandle}`, jar, nextTestIp()),
       { params: Promise.resolve({ handle: pendingHandle }) },
     );
     expect(pendingProfileRes.status).toBe(404);
 
-    // 4. Rate limit tìm kiếm: 30 req/phút/user (đã gọi 2 lần ở trên -> thêm 28 lần thành công, lần 31 trả 429).
+    // 4. Search rate limit: 30 req/min/user (2 calls already made above -> 28 more succeed, 31st returns 429).
     for (let i = 0; i < 28; i += 1) {
       const ok = await searchUsersGet(
         makeGet(`/api/v1/users/search?q=${prefix}`, jar, nextTestIp()),
@@ -629,7 +629,7 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
     const pngBuf = await createSampleImageBuffer('png');
     const jpgBuf = await createSampleImageBuffer('jpeg');
 
-    // 1. Upload PNG hợp lệ -> lưu WebP 512x512 và phục vụ qua route local media.
+    // 1. Upload valid PNG -> stored as 512x512 WebP and served via local media route.
     const upload1Res = await avatarPost(
       makeMultipartPost('/api/v1/users/me/avatar', {
         fileBuffer: pngBuf,
@@ -656,7 +656,7 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
     expect(meta.width).toBe(512);
     expect(meta.height).toBe(512);
 
-    // 2. Upload ảnh thứ 2 -> cập nhật URL mới VÀ xóa file ảnh cũ khỏi đĩa.
+    // 2. Upload a 2nd avatar -> updates URL AND deletes the previous image file from disk.
     const upload2Res = await avatarPost(
       makeMultipartPost('/api/v1/users/me/avatar', {
         fileBuffer: jpgBuf,
@@ -670,10 +670,10 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
     const upload2Json = (await upload2Res.json()) as { avatarUrl: string };
     expect(upload2Json.avatarUrl).not.toBe(upload1Json.avatarUrl);
 
-    // File cũ phải bị xóa hoàn toàn.
+    // Old file must be completely removed.
     expect(await storageAdapter.readObject(`avatars/${file1Name}`)).toBeNull();
 
-    // 3. Upload SVG giả đuôi .jpg -> bị từ chối 400 VALIDATION_ERROR (tốn 1 lượt RL thứ 3).
+    // 3. Upload SVG disguised with .jpg extension -> rejected with 400 VALIDATION_ERROR (consumes 3rd rate-limit slot).
     const svgRes = await avatarPost(
       makeMultipartPost('/api/v1/users/me/avatar', {
         fileBuffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>'),
@@ -685,7 +685,7 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
     );
     expect(svgRes.status).toBe(400);
 
-    // 4. Thực hiện tiếp lượt 4 & 5 thành công -> lượt 6 bị chặn 429 RATE_LIMITED (5 lần/giờ).
+    // 4. Attempts 4 & 5 succeed -> 6th attempt is blocked with 429 RATE_LIMITED (5/hour).
     for (let i = 0; i < 2; i += 1) {
       const res = await avatarPost(
         makeMultipartPost('/api/v1/users/me/avatar', {
@@ -710,7 +710,7 @@ describe('Integration Phase 2 — M6: Hồ sơ (@handle), Tìm kiếm pg_trgm & 
     );
     expect(sixthRes.status).toBe(429);
 
-    // 5. Gỡ ảnh đại diện -> xóa file trên đĩa & xóa avatarUrl/avatarStorageKey trong DB.
+    // 5. Remove avatar -> deletes file on disk and clears avatarUrl/avatarStorageKey in DB.
     const [beforeDeleteRow] = await getDb().select().from(users).where(eq(users.id, seeded.userId));
     expect(beforeDeleteRow?.avatarStorageKey).toBeTruthy();
 

@@ -30,7 +30,7 @@ import {
 const MAILPIT_API_BASE = 'http://127.0.0.1:8025';
 
 function getTestOrigin(): string {
-  // Đọc Origin hợp lệ từ cấu hình thực tế để đồng bộ cả CI (`http://127.0.0.1:3000`) lẫn `.env.local` (`http://localhost:3000`).
+  // Read the allowed Origin from live config to stay in sync across CI (`http://127.0.0.1:3000`) and `.env.local` (`http://localhost:3000`).
   return getEnv().ALLOWED_ORIGINS[0] ?? 'http://127.0.0.1:3000';
 }
 
@@ -213,12 +213,12 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
       message: AUTH_MESSAGES.registerAccepted,
       verificationRequired: true,
     });
-    // Tuyệt đối không lộ id hay public_id trong response đăng ký.
+    // Never expose id or public_id in the registration response.
     expect(regJson).not.toHaveProperty('id');
     expect(regJson).not.toHaveProperty('public_id');
     expect(regJson).not.toHaveProperty('publicId');
 
-    // Kiểm tra email thực sự đã tới Mailpit (cổng HTTP 8025) và trích xuất OTP 6 số.
+    // Verify the email reached Mailpit (HTTP port 8025) and extract the 6-digit OTP.
     const mailpitSearchRes = await fetch(
       `${MAILPIT_API_BASE}/api/v1/search?query=${encodeURIComponent(email)}`,
     );
@@ -235,7 +235,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     expect(mailpitMsg.HTML).toContain('Nguyễn Minh Anh');
     const otpCode = extractSixDigitOtp(mailpitMsg.Text);
 
-    // Kiểm tra trạng thái DB trước khi xác minh: pending_verification.
+    // Check DB state before verification: pending_verification.
     const db = getDb();
     const [identityBefore] = await db
       .select()
@@ -246,7 +246,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     const [userBefore] = await db.select().from(users).where(eq(users.id, identityBefore!.userId));
     expect(userBefore?.status).toBe('pending_verification');
 
-    // Gửi POST /api/v1/auth/verify-email với mã OTP đúng.
+    // Send POST /api/v1/auth/verify-email with the valid OTP.
     const verifyRes = await verifyPost(
       makeAuthRequest('/api/v1/auth/verify-email', { email, otpCode }, ip),
     );
@@ -258,7 +258,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
       message: AUTH_MESSAGES.emailVerified,
     });
 
-    // Xác nhận trạng thái DB sau khi xác minh: active, verified_at != null, consumed_at != null.
+    // Confirm DB state after verification: active, verified_at != null, consumed_at != null.
     const [userAfter] = await db.select().from(users).where(eq(users.id, identityBefore!.userId));
     expect(userAfter?.status).toBe('active');
     const [identityAfter] = await db
@@ -274,7 +274,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     expect(tokensAfter).toHaveLength(1);
     expect(tokensAfter[0]?.consumedAt).not.toBeNull();
 
-    // Xác nhận Audit Log ghi đủ REGISTER + EMAIL_VERIFIED và không chứa mật khẩu/OTP.
+    // Confirm audit logs record both REGISTER and EMAIL_VERIFIED with no password or OTP leaked.
     const logs = await db
       .select()
       .from(auditLogs)
@@ -286,7 +286,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     expect(serializedLogs).not.toContain(rawPassword);
     expect(serializedLogs).not.toContain(otpCode);
 
-    // Bảo mật: tái sử dụng mã OTP đã xác minh phải thất bại.
+    // Security: reusing an already-verified OTP must fail.
     const reuseRes = await verifyPost(
       makeAuthRequest('/api/v1/auth/verify-email', { email, otpCode }, ip),
     );
@@ -298,7 +298,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
   it('Bảo mật: chặn tuổi < 13 và chặn mật khẩu < 12 hoặc > 128 ký tự (không cắt ngắn)', async () => {
     const db = getDb();
 
-    // 1. Dưới 13 tuổi
+    // 1. Under 13 years old
     const underageEmail = makeUniqueEmail('underage');
     createdEmails.add(underageEmail);
     const ip1 = nextTestIp();
@@ -330,7 +330,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     expect(underageJson.error.code).toBe('VALIDATION_ERROR');
     expect(underageJson.error.details.some((d) => d.field === 'dateOfBirth')).toBe(true);
 
-    // 2. Mật khẩu < 12 ký tự
+    // 2. Password < 12 characters
     const shortPassEmail = makeUniqueEmail('short-pass');
     createdEmails.add(shortPassEmail);
     const shortRes = await registerPost(
@@ -351,7 +351,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     );
     expect(shortRes.status).toBe(400);
 
-    // 3. Mật khẩu > 128 ký tự (tuyệt đối không tự cắt ngắn xuống 128)
+    // 3. Password > 128 characters (must never silently truncate to 128)
     const longPassEmail = makeUniqueEmail('long-pass');
     createdEmails.add(longPassEmail);
     const longRes = await registerPost(
@@ -359,7 +359,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
         '/api/v1/auth/register',
         {
           email: longPassEmail,
-          password: `Ab3!`.repeat(32) + 'X', // 129 ký tự
+          password: `Ab3!`.repeat(32) + 'X', // 129 characters
           fullName: 'Người Dùng',
           username: makeUniqueUsername('longp'),
           gender: 'female',
@@ -372,7 +372,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     );
     expect(longRes.status).toBe(400);
 
-    // Đảm bảo không có tài khoản nào được tạo trong DB.
+    // Ensure no account was created in the DB.
     for (const blockedEmail of [underageEmail, shortPassEmail, longPassEmail]) {
       const rows = await db
         .select()
@@ -409,7 +409,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     const realOtp = extractSixDigitOtp(emailSpy.getLatestFor(email)!.text);
     const wrongOtp = realOtp === '000000' ? '111111' : '000000';
 
-    // Nhập sai liên tiếp 5 lần.
+    // Submit 5 consecutive wrong attempts.
     for (let attempt = 1; attempt <= 5; attempt += 1) {
       const res = await verifyPost(
         makeAuthRequest('/api/v1/auth/verify-email', { email, otpCode: wrongOtp }, ip),
@@ -422,7 +422,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
       }
     }
 
-    // Kiểm tra DB: attempt_count === 5 và consumed_at != null.
+    // Check DB: attempt_count === 5 and consumed_at != null.
     const db = getDb();
     const [identity] = await db
       .select()
@@ -435,7 +435,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     expect(tokenRow?.attemptCount).toBe(5);
     expect(tokenRow?.consumedAt).not.toBeNull();
 
-    // Thử lại với đúng mã OTP thật sau khi đã bị hủy -> phải thất bại.
+    // Retry with the real OTP after invalidation -> must fail.
     const sixthRes = await verifyPost(
       makeAuthRequest('/api/v1/auth/verify-email', { email, otpCode: realOtp }, ip),
     );
@@ -469,7 +469,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     expect(regRes.status).toBe(202);
     const realOtp = extractSixDigitOtp(emailSpy.getLatestFor(email)!.text);
 
-    // Tua đồng hồ thêm 15 phút 1 giây.
+    // Advance the clock by 15 minutes and 1 second.
     testClockMs += 15 * 60 * 1000 + 1000;
 
     const verifyRes = await verifyPost(
@@ -487,7 +487,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     usedRateLimitIps.add(ip);
     const originalPassword = 'original owner password 2026';
 
-    // Bước 1: Đăng ký và xác minh để tài khoản chuyển sang `active`.
+    // Step 1: Register and verify so the account becomes `active`.
     const firstReg = await registerPost(
       makeAuthRequest(
         '/api/v1/auth/register',
@@ -512,7 +512,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     );
     expect(verified.status).toBe(200);
 
-    // Bước 2: Người khác cố đăng ký trùng email đã active -> trả 409 CONFLICT rõ ràng.
+    // Step 2: Another user tries to register with the same active email -> returns an explicit 409 CONFLICT.
     const dupReg = await registerPost(
       makeAuthRequest(
         '/api/v1/auth/register',
@@ -538,11 +538,11 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     expect(dupJson.error.message).toBe(AUTH_MESSAGES.emailAlreadyExists);
     expect(dupJson.error.details.some((d) => d.field === 'email')).toBe(true);
 
-    // Không gửi thêm email mới.
+    // Do not send any additional email.
     const allMails = emailSpy.getAllFor(email);
     expect(allMails).toHaveLength(1);
 
-    // Mật khẩu & trạng thái của chủ tài khoản không hề bị thay đổi.
+    // The account owner's password and status remain unchanged.
     const db = getDb();
     const [identity] = await db
       .select()
@@ -594,7 +594,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
   });
 
   it('Resend OTP: ép cooldown 60s, vô hiệu hóa OTP cũ khi cấp OTP mới và chặn khi vượt 5 lần/giờ', async () => {
-    // Căn chỉnh đồng hồ test về đầu một khung giờ tròn (+10s) để kiểm thử cửa sổ 1 giờ hoàn toàn tất định.
+    // Align the test clock to the start of a full hour (+10s) for deterministic 1-hour window testing.
     testClockMs = Math.ceil(Date.now() / 3_600_000) * 3_600_000 + 10_000;
 
     const email = makeUniqueEmail('resend-flow');
@@ -621,14 +621,14 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     expect(regRes.status).toBe(202);
     const firstOtp = extractSixDigitOtp(emailSpy.getLatestFor(email)!.text);
 
-    // 1. Gửi lại ngay lập tức (chưa đủ 60s) -> bị chặn 429 + Retry-After.
+    // 1. Immediate resend (< 60s) -> blocked with 429 + Retry-After.
     const tooEarlyRes = await resendPost(
       makeAuthRequest('/api/v1/auth/resend-verification', { email }, ip),
     );
     expect(tooEarlyRes.status).toBe(429);
     expect(Number(tooEarlyRes.headers.get('Retry-After'))).toBeGreaterThanOrEqual(1);
 
-    // 2. Sau 61 giây (mô phỏng hết TTL 60s của Redis): resend thành công, OTP cũ bị vô hiệu hóa.
+    // 2. After 61s (simulating Redis 60s TTL expiration): resend succeeds and invalidates the old OTP.
     testClockMs += 61_000;
     await testRateLimiter.reset(
       `resend:cooldown:${email}`,
@@ -640,7 +640,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     expect(resend1.status).toBe(200);
     const secondOtp = extractSixDigitOtp(emailSpy.getLatestFor(email)!.text);
 
-    // Nếu vô tình sinh trùng số (xác suất 1/10^6), kiểm tra ít nhất bảng tokens có token cũ consumed_at != null.
+    // On a rare collision (1/10^6 chance), at minimum verify the tokens table marked the old token consumed_at != null.
     const db = getDb();
     const [identity] = await db
       .select()
@@ -661,10 +661,10 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
       expect(oldOtpRes.status).toBe(400);
     }
 
-    // 3. Tiếp tục gửi lại qua các khung 15 phút khác nhau để kiểm tra trần 5 lần/giờ theo email.
-    // Đã dùng 1 lần resend thành công (resend1). Thêm 4 lần nữa (tổng 5 lần/giờ) dùng IP khác nhau.
+    // 3. Keep resending across distinct 15-minute windows to verify the per-email 5/hour cap.
+    // 1 resend already succeeded (resend1). Perform 4 more (5/hour total) from different IPs.
     for (let i = 0; i < 4; i += 1) {
-      // Dịch 31 phút sau lần thứ 2 để qua hẳn 2 cửa sổ 15 phút (weightedPrev = 0) mà vẫn cùng khung 1 giờ.
+      // Shift 31 minutes after the 2nd attempt to clear two 15-minute windows (weightedPrev = 0) while staying in the same 1-hour window.
       testClockMs += i === 2 ? 31 * 60 * 1000 : 65_000;
       await testRateLimiter.reset(
         `resend:cooldown:${email}`,
@@ -679,7 +679,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
       expect(res.status).toBe(200);
     }
 
-    // Lần resend thứ 6 trong cùng 1 giờ (dù đã qua 65s cooldown và đổi IP) phải trả 429 RATE_LIMITED!
+    // The 6th resend within the same hour (even after the 65s cooldown and IP change) must return 429 RATE_LIMITED.
     testClockMs += 65_000;
     await testRateLimiter.reset(
       `resend:cooldown:${email}`,
@@ -694,7 +694,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     const sixthBody = (await sixthResend.json()) as { error: { code: string } };
     expect(sixthBody.error.code).toBe('RATE_LIMITED');
 
-    // Cuối cùng xác minh bằng mã OTP mới nhất -> tài khoản chuyển sang `active`.
+    // Finally, verify with the latest OTP -> the account transitions to `active`.
     const latestOtp = extractSixDigitOtp(emailSpy.getLatestFor(email)!.text);
     const finalVerify = await verifyPost(
       makeAuthRequest('/api/v1/auth/verify-email', { email, otpCode: latestOtp }, ip),
@@ -763,7 +763,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     const attackerPassword = 'attacker replacement password 2026!';
     const victimUsername = makeUniqueUsername('victim');
 
-    // 1. Nạn nhân đăng ký (pending_verification).
+    // 1. Victim registers (pending_verification).
     const first = await registerPost(
       makeAuthRequest(
         '/api/v1/auth/register',
@@ -782,7 +782,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
     );
     expect(first.status).toBe(202);
 
-    // 2. Sau 2 phút (< 24h), kẻ tấn công đăng ký trùng email với mật khẩu khác.
+    // 2. After 2 minutes (< 24h), attacker registers with the same email and a different password.
     testClockMs += 2 * 60 * 1000;
     await testRateLimiter.reset(
       `resend:cooldown:${email}`,
@@ -811,7 +811,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
       .select()
       .from(authIdentities)
       .where(eq(authIdentities.identifierNormalized, email));
-    // Mật khẩu của nạn nhân vẫn còn nguyên, không bị ghi đè!
+    // The victim's password stays intact and is not overwritten.
     expect(
       (await verifyPassword(victimPassword, identityMid!.passwordHash!, identityMid!.pepperVersion))
         .valid,
@@ -826,7 +826,7 @@ describe('Integration & Security M2: Đăng ký & Xác minh Email (PostgreSQL + 
       ).valid,
     ).toBe(false);
 
-    // 3. Sau 25 giờ (>= 24h quá hạn chưa xác minh), người dùng mới được phép đăng ký đè sạch sẽ.
+    // 3. After 25 hours (>= 24h unverified expiry), a new user is allowed to cleanly overwrite the registration.
     testClockMs += PENDING_VERIFICATION_EXPIRY_MS + 60 * 60 * 1000;
     const newOwnerPassword = 'new valid owner password after 24h!';
     const thirdIp = nextTestIp();

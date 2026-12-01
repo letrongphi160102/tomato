@@ -115,7 +115,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       );
     });
 
-    // Mô phỏng React StrictMode + nhiều component gọi đồng thời khi khởi tạo trang.
+    // Simulate React StrictMode plus multiple components invoking bootstrap concurrently on mount.
     const concurrentResults = await Promise.all(
       Array.from({ length: 6 }, () =>
         ensureE2eeDeviceRegisteredSingleton(userAPublicId, { fetchFn: fetchMock }),
@@ -124,7 +124,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
     expect(concurrentResults.every(Boolean)).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    // Mô phỏng người dùng chuyển trang qua lại nhiều lần sau đó trong cùng phiên.
+    // Simulate the user navigating back and forth multiple times within the same session.
     for (let i = 0; i < 4; i += 1) {
       const ok = await ensureE2eeDeviceRegisteredSingleton(userAPublicId, {
         fetchFn: fetchMock,
@@ -132,7 +132,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       expect(ok).toBe(true);
     }
 
-    // Tổng số lần gọi POST /api/v1/e2ee/devices vẫn đúng 1 lần duy nhất!
+    // Total POST /api/v1/e2ee/devices requests must remain exactly 1.
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -166,7 +166,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
     expect(firstAttempt).toBe(false);
     expect(rateLimitedFetch).toHaveBeenCalledTimes(1);
 
-    // Gọi lại liên tiếp trong thời gian cooldown 45 giây -> bị chặn ngay tại client, KHÔNG bắn request lên server.
+    // Consecutive retries within the 45s cooldown are blocked client-side without hitting the server.
     currentTimeMs += 15_000;
     const secondAttempt = await ensureE2eeDeviceRegisteredSingleton(userAPublicId, {
       fetchFn: rateLimitedFetch,
@@ -175,7 +175,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
     expect(secondAttempt).toBe(false);
     expect(rateLimitedFetch).toHaveBeenCalledTimes(1);
 
-    // Kiểm tra Lazy Backup: khi `hasKeyBackupOnServer === false`, không gọi GET /api/v1/e2ee/backup.
+    // Verify lazy backup: when `hasKeyBackupOnServer === false`, skip GET /api/v1/e2ee/backup.
     const backupFetchMock = vi.fn(async () => {
       return new Response(JSON.stringify({ backup: null }), { status: 200 });
     });
@@ -188,7 +188,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
     expect(noBackupResult).toBeNull();
     expect(backupFetchMock).not.toHaveBeenCalled();
 
-    // Khi `hasKeyBackupOnServer === true` (lần đầu tiên), chỉ gọi tối đa 1 lần cho cả các lệnh gọi lặp lại.
+    // When `hasKeyBackupOnServer === true` (first time), fetch at most once even across repeated calls.
     clearE2eeClientBootstrapState();
     const validBackupFetchMock = vi.fn(async () => {
       return new Response(
@@ -234,7 +234,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
   it('Gom cụm bong bóng tin nhắn (< 3 phút), chèn Time Divider (>= 15 phút / qua ngày mới) và xác định đúng tin nhắn hiển thị "Đã xem"', () => {
     const now = new Date('2026-11-24T15:00:00.000Z');
     const items: GroupableMessageItem[] = [
-      // Cụm 1 của đối phương: 3 tin nhắn liên tiếp cách nhau 1 phút (< 3 phút)
+      // Cluster 1 (peer): 3 consecutive messages spaced 1 minute apart (< 3 min)
       makeMessageItem({
         seq: 1,
         isOwnMessage: false,
@@ -250,7 +250,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
         isOwnMessage: false,
         createdAt: '2026-11-24T10:02:10.000Z',
       }),
-      // Cụm 2 của mình: trả lời ngay sau 30 giây (khác người gửi nên tách cụm, nhưng chưa đủ 15 phút nên không chèn Time Divider)
+      // Cluster 2 (self): reply after 30s (different sender starts a new cluster, but < 15 min so no Time Divider)
       makeMessageItem({
         seq: 4,
         isOwnMessage: true,
@@ -261,7 +261,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
         isOwnMessage: true,
         createdAt: '2026-11-24T10:03:20.000Z',
       }),
-      // Cụm 3 của mình: cách tin seq=5 đúng 20 phút (>= 15 phút) -> phải có Time Divider và tách cụm mới
+      // Cluster 3 (self): 20 minutes after seq=5 (>= 15 min) -> inserts a Time Divider and starts a new cluster
       makeMessageItem({
         seq: 6,
         isOwnMessage: true,
@@ -269,14 +269,14 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       }),
     ];
 
-    // Giả sử đối phương đã đọc tới seq = 5 (tin seq = 6 mới gửi chưa đọc).
+    // Assume peer has read up to seq = 5 (newly sent seq = 6 is unread).
     const clustered = buildClusteredMessageEntries(items, 5, now);
     expect(clustered).toHaveLength(6);
 
-    // Tin 1, 2, 3 của đối phương tạo thành cụm: first -> middle -> last; chỉ tin 3 (last) hiện avatar đối phương.
+    // Peer messages 1, 2, 3 form a cluster: first -> middle -> last; only message 3 (last) shows the peer avatar.
     expect(clustered[0]?.clusterPosition).toBe('first');
     expect(clustered[0]?.showPeerAvatar).toBe(false);
-    expect(clustered[0]?.timeDividerLabel).not.toBeNull(); // đầu cuộc trò chuyện luôn có Time Divider
+    expect(clustered[0]?.timeDividerLabel).not.toBeNull(); // start of conversation always has a Time Divider
 
     expect(clustered[1]?.clusterPosition).toBe('middle');
     expect(clustered[1]?.showPeerAvatar).toBe(false);
@@ -286,8 +286,8 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
     expect(clustered[2]?.showPeerAvatar).toBe(true);
     expect(clustered[2]?.timeDividerLabel).toBeNull();
 
-    // Tin 4, 5 của mình tạo thành cụm: first -> last.
-    // Vì có tin 6 mới hơn ở cuối cuộc trò chuyện nên tin 5 KHÔNG còn hiện "Đã xem" (tránh hiện "Đã xem" cũ trong khi tin 6 mới gửi chưa đọc).
+    // Own messages 4 and 5 form a cluster: first -> last.
+    // Because newer message 6 is at the tail, message 5 no longer shows "Seen" (avoids stale "Seen" while message 6 is unread).
     expect(clustered[3]?.clusterPosition).toBe('first');
     expect(clustered[3]?.timeDividerLabel).toBeNull();
     expect(clustered[3]?.isLastReadByPeer).toBe(false);
@@ -297,18 +297,18 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
     expect(clustered[4]?.isLastReadByPeer).toBe(false);
     expect(clustered[4]?.isLatestOwnSentUnread).toBe(false);
 
-    // Tin 6 là tin mới nhất của cả cuộc trò chuyện (seq 6 > peerLastReadSeq 5) -> hiện "Đã gửi" (`isLatestOwnSentUnread = true`).
+    // Message 6 is the latest message in the conversation (seq 6 > peerLastReadSeq 5) -> shows "Sent" (`isLatestOwnSentUnread = true`).
     expect(clustered[5]?.timeDividerLabel).not.toBeNull();
     expect(clustered[5]?.clusterPosition).toBe('single');
     expect(clustered[5]?.isLastReadByPeer).toBe(false);
     expect(clustered[5]?.isLatestOwnSentUnread).toBe(true);
 
-    // Ngay khi đối phương đọc tin 6 (`peerLastReadSeq = 6`), tin 6 chuyển mượt từ "Đã gửi" sang "Đã xem".
+    // Once the peer reads message 6 (`peerLastReadSeq = 6`), message 6 transitions cleanly from "Sent" to "Seen".
     const clusteredAfterPeerRead = buildClusteredMessageEntries(items, 6, now);
     expect(clusteredAfterPeerRead[5]?.isLastReadByPeer).toBe(true);
     expect(clusteredAfterPeerRead[5]?.isLatestOwnSentUnread).toBe(false);
 
-    // Khi đối phương nhắn trả lời tin 7 (tin cuối cuộc trò chuyện là của đối phương) -> ẩn cả "Đã gửi" và "Đã xem" trên tin 6 của mình.
+    // When the peer replies with message 7 (conversation tail belongs to peer) -> hide both "Sent" and "Seen" on own message 6.
     const itemsWithPeerReply: GroupableMessageItem[] = [
       ...items,
       makeMessageItem({
@@ -321,7 +321,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
     expect(clusteredAfterPeerReply.some((e) => e.isLastReadByPeer)).toBe(false);
     expect(clusteredAfterPeerReply.some((e) => e.isLatestOwnSentUnread)).toBe(false);
 
-    // Nếu tắt trạng thái Đã xem (peerLastReadSeq = null) -> tin cuối của mình chỉ hiện "Đã gửi", không có tin nào hiện "Đã xem".
+    // When read receipts are disabled (peerLastReadSeq = null) -> latest own message only shows "Sent", and no message shows "Seen".
     const clusteredNoReceipt = buildClusteredMessageEntries(items, null, now);
     expect(clusteredNoReceipt.some((e) => e.isLastReadByPeer)).toBe(false);
     expect(clusteredNoReceipt[5]?.isLatestOwnSentUnread).toBe(true);
@@ -346,7 +346,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
     );
     expect(dividerLabel).toContain('thg 11');
 
-    // Kiểm tra isConversationUnread: không tính tin do chính mình gửi.
+    // Verify isConversationUnread excludes messages sent by the current user.
     const sampleConvBase: ConversationSummaryDto = {
       public_id: '99999999-9999-4999-8999-999999999999',
       type: 'direct',
@@ -391,7 +391,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       }),
     ).toBe(false);
 
-    // Kiểm tra LRU eviction giới hạn đúng 10 luồng hội thoại trong RAM cache.
+    // Verify LRU eviction caps the in-memory cache at exactly 10 conversation threads.
     const ram = getOrInitUserChatRamCache(userAPublicId);
     for (let i = 1; i <= 14; i += 1) {
       const convId = `conv-${i}`;
@@ -414,7 +414,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
     expect(ram.threadsByConvId.has('conv-5')).toBe(true);
     expect(ram.threadsByConvId.has('conv-14')).toBe(true);
 
-    // Kiểm tra cache giải mã theo (public_id, editedAt, recalledAt).
+    // Verify decryption cache keying by (public_id, editedAt, recalledAt).
     const keyV1 = buildMessageDecryptCacheKey({
       public_id: 'msg-1',
       editedAt: null,
@@ -432,7 +432,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
     });
     expect(ram.decryptedMessagesByCacheKey.get(keyV1)?.plaintext).toBe('Bản gốc');
 
-    // Khi xóa sạch RAM cache lúc đăng xuất -> không còn bất kỳ dữ liệu nào.
+    // Clearing the in-memory cache on logout removes all cached entries.
     clearChatRamMemorySingleton();
     const freshRam = getOrInitUserChatRamCache(userAPublicId);
     expect(freshRam.threadsByConvId.size).toBe(0);
@@ -468,7 +468,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       lastMessage: null,
     };
 
-    // 1. Người dùng B đã rời `/messages` sang Trang chủ (`/`) -> dù `selectedConversation` còn lưu trong RAM vẫn PHẢI trả về `false`!
+    // 1. User B navigated away from `/messages` to Home (`/`) -> must return `false` even if `selectedConversation` remains in RAM.
     expect(
       canAutoMarkConversationRead({
         pathname: '/',
@@ -481,7 +481,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       }),
     ).toBe(false);
 
-    // 2. Pathname vẫn là `/messages` nhưng `<MessagesView>` đã unmount (`isMessagesViewportActive = false`) -> `false`.
+    // 2. Pathname is still `/messages` but `<MessagesView>` has unmounted (`isMessagesViewportActive = false`) -> `false`.
     expect(
       canAutoMarkConversationRead({
         pathname: '/messages',
@@ -494,7 +494,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       }),
     ).toBe(false);
 
-    // 3. Đang ở `/messages` nhưng người dùng đang mở một cuộc hội thoại khác -> `false`.
+    // 3. On `/messages` but viewing a different conversation -> `false`.
     expect(
       canAutoMarkConversationRead({
         pathname: '/messages',
@@ -507,7 +507,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       }),
     ).toBe(false);
 
-    // 4. Đang mở đúng đoạn chat ở `/messages` nhưng tab trình duyệt đang bị ẩn (`hidden`) hoặc cửa sổ mất focus -> `false`.
+    // 4. Viewing the target conversation on `/messages`, but browser tab is `hidden` or window is unfocused -> `false`.
     expect(
       canAutoMarkConversationRead({
         pathname: '/messages',
@@ -532,7 +532,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       }),
     ).toBe(false);
 
-    // 5. Khi người dùng B quay lại `/messages`, khung chat đang mở, tab đang hiển thị & focus và `targetSeq (10) > lastReadSeq (9)` -> `true`.
+    // 5. User B returns to `/messages`, chat pane is open, tab is visible & focused, and `targetSeq (10) > lastReadSeq (9)` -> `true`.
     expect(
       canAutoMarkConversationRead({
         pathname: '/messages',
@@ -545,8 +545,8 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       }),
     ).toBe(true);
 
-    // 6. Kiểm tra phạm vi hiển thị của Floating Mini-Chat theo pathname:
-    //    Hiện ở `/`, `/u/[handle]`, `/games` và `/games/sudoku`; ẩn hoàn toàn ở `/messages` và `/settings/*`.
+    // 6. Verify Floating Mini-Chat visibility by pathname:
+    //    Visible on `/`, `/u/[handle]`, `/games`, and `/games/sudoku`; hidden on `/messages` and `/settings/*`.
     expect(shouldRenderFloatingMessagesWidget('/')).toBe(true);
     expect(shouldRenderFloatingMessagesWidget('/u/letrongphi02')).toBe(true);
     expect(shouldRenderFloatingMessagesWidget('/games')).toBe(true);
@@ -557,7 +557,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
     expect(shouldRenderFloatingMessagesWidget('/settings/security')).toBe(false);
     expect(shouldRenderFloatingMessagesWidget('/settings/profile')).toBe(false);
 
-    // 7. Khi người dùng ở `/` hoặc `/u/[handle]` và mở trực tiếp màn hình trò chuyện của đúng đoạn chat trong Cửa sổ Tin nhắn nổi -> `true`.
+    // 7. On `/` or `/u/[handle]` with the target conversation open directly in the floating mini-chat -> `true`.
     expect(
       canAutoMarkConversationRead({
         pathname: '/',
@@ -586,7 +586,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       }),
     ).toBe(true);
 
-    // 8. Khi người dùng ở `/` nhưng đóng cửa sổ nổi (`null`), hoặc bấm Quay lại danh sách (`null`), hoặc đang mở đoạn chat khác trong cửa sổ nổi -> `false`.
+    // 8. On `/` with the floating mini-chat closed (`null`), navigated back to the list (`null`), or showing another thread -> `false`.
     expect(
       canAutoMarkConversationRead({
         pathname: '/',
@@ -615,7 +615,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       }),
     ).toBe(false);
 
-    // 9. Khi người dùng chuyển sang `/settings/privacy` (nơi không có cửa sổ nổi), dù biến phụ còn sót cũng trả về `false`.
+    // 9. On `/settings/privacy` (where floating mini-chat is disabled), returns `false` even if stale state remains.
     expect(
       canAutoMarkConversationRead({
         pathname: '/settings/privacy',
@@ -640,7 +640,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       const onEventPage1 = vi.fn();
       const onEventPage2 = vi.fn();
 
-      // 1. Mount ở `/messages` -> mở kết nối vật lý lần 1.
+      // 1. Mount on `/messages` -> opens physical connection #1.
       const conn1 = connectUserRealtime({
         userPublicId: userAPublicId,
         onEvent: onEventPage1,
@@ -649,8 +649,8 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       await Promise.resolve();
       expect(tokenRequestMock).toHaveBeenCalledTimes(1);
 
-      // 2. Chuyển trang từ `/messages` sang Trang chủ `/` (unmount conn1 rồi mount conn2 trong vòng < 1500ms):
-      //    Multiplexer tái sử dụng kết nối đang sống, KHÔNG gọi lại `/api/v1/realtime/token`.
+      // 2. Navigate from `/messages` to Home `/` (unmount conn1 then mount conn2 within < 1500ms):
+      //    Multiplexer reuses the active connection without calling `/api/v1/realtime/token` again.
       conn1.disconnect();
       vi.advanceTimersByTime(200);
       const conn2 = connectUserRealtime({
@@ -661,7 +661,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       await Promise.resolve();
       expect(tokenRequestMock).toHaveBeenCalledTimes(1);
 
-      // 3. Nếu đổi sang tài khoản khác (`userBPublicId`) -> đóng ngay lập tức kết nối của User A (bỏ qua grace timeout 1500ms) và tạo kết nối mới cho User B.
+      // 3. Switching to another account (`userBPublicId`) immediately closes User A's connection (bypassing the 1500ms grace timeout) and opens a new one for User B.
       const connUserB = connectUserRealtime({
         userPublicId: userBPublicId,
         onEvent: vi.fn(),
@@ -670,7 +670,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       await Promise.resolve();
       expect(tokenRequestMock).toHaveBeenCalledTimes(2);
 
-      // 4. Khi đăng xuất (`disconnectAllRealtimeConnections`) -> đóng sạch ngay lập tức; lần kết nối sau phải xin token mới.
+      // 4. On logout (`disconnectAllRealtimeConnections`) -> closes all connections immediately; subsequent connects must fetch a fresh token.
       conn2.disconnect();
       connUserB.disconnect();
       disconnectAllRealtimeConnections();
@@ -705,17 +705,17 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       createdAt,
     });
 
-    // Phút thứ 4 + 59 giây (299s) -> cho phép Sửa & Thu hồi với tin của mình, cấm với tin đối phương.
+    // At 4m59s (299s) -> allow edit & recall on own messages, disallow on peer messages.
     expect(canEditMessage(ownMsg, createdAtMs + 299_000)).toBe(true);
     expect(canRecallMessage(ownMsg, createdAtMs + 299_000)).toBe(true);
     expect(canEditMessage(peerMsg, createdAtMs + 299_000)).toBe(false);
     expect(canRecallMessage(peerMsg, createdAtMs + 299_000)).toBe(false);
 
-    // Phút thứ 5 + 1 giây (301s) -> tự ẩn cả Sửa và Thu hồi.
+    // At 5m01s (301s) -> automatically hide both edit and recall.
     expect(canEditMessage(ownMsg, createdAtMs + 301_000)).toBe(false);
     expect(canRecallMessage(ownMsg, createdAtMs + 301_000)).toBe(false);
 
-    // Đã sửa 5 lần -> ẩn nút Sửa nhưng vẫn cho Thu hồi nếu còn trong 5 phút.
+    // Edited 5 times -> hide edit button, but still allow recall within the 5-minute window.
     const editedFiveTimes: GroupableMessageItem = {
       ...ownMsg,
       dto: { ...ownMsg.dto, editCount: 5, editedAt: '2026-11-24T10:03:00.000Z' },
@@ -723,7 +723,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
     expect(canEditMessage(editedFiveTimes, createdAtMs + 200_000)).toBe(false);
     expect(canRecallMessage(editedFiveTimes, createdAtMs + 200_000)).toBe(true);
 
-    // Tin đã thu hồi -> ẩn Sửa & Thu hồi, nhưng luôn cho "Xóa ở phía bạn".
+    // Recalled message -> hide edit & recall, while always allowing "Delete for me".
     const recalledMsg = makeMessageItem({
       seq: 7,
       isOwnMessage: true,
@@ -737,17 +737,17 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
     expect(getConversationPreviewText(recalledMsg.dto)).toBe(RECALLED_MESSAGE_PLACEHOLDER);
     expect(getConversationPreviewText(null)).toBe('Bắt đầu cuộc trò chuyện');
 
-    // Khi tin cuối cùng của mình bị thu hồi -> buildClusteredMessageEntries KHÔNG treo nhãn "Đã xem" / "Đã gửi".
+    // When the latest own message is recalled -> buildClusteredMessageEntries must not attach a "Seen" / "Sent" label.
     const clusteredWithRecalledLast = buildClusteredMessageEntries([ownMsg, recalledMsg], 7);
     expect(clusteredWithRecalledLast.some((e) => e.isLastReadByPeer)).toBe(false);
     expect(clusteredWithRecalledLast.some((e) => e.isLatestOwnSentUnread)).toBe(false);
 
-    // Sau khi xóa tin thu hồi đó ở phía mình -> danh sách còn lại [ownMsg] -> hiển thị "Đã xem" sạch trên ownMsg.
+    // After deleting that recalled message locally -> remaining list is [ownMsg] -> cleanly shows "Seen" on ownMsg.
     const clusteredAfterDeleteLast = buildClusteredMessageEntries([ownMsg], 7);
     expect(clusteredAfterDeleteLast[0]?.isLastReadByPeer).toBe(true);
 
-    // Điều chỉnh (2): Hội thoại bị xóa khi đang có tin chưa đọc (`lastSeq = 5, clearedBeforeSeq = 5, lastReadSeq = 2`)
-    // KHÔNG bị coi là chưa đọc (`isConversationUnread = false`) và KHÔNG tự bắn POST `/read` (`canAutoMarkConversationRead = false`).
+    // Adjustment (2): A conversation cleared while unread (`lastSeq = 5, clearedBeforeSeq = 5, lastReadSeq = 2`)
+    // must not be treated as unread (`isConversationUnread = false`) and must not trigger POST `/read` (`canAutoMarkConversationRead = false`).
     const clearedConv: ConversationSummaryDto = {
       public_id: '99999999-9999-4999-8999-999999999999',
       type: 'direct',
@@ -788,7 +788,7 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
       }),
     ).toBe(false);
 
-    // Khi có tin mới `seq = 6` vượt mốc `clearedBeforeSeq = 5` -> trở lại chưa đọc và cho phép đánh dấu đã đọc khi mở.
+    // Once a new message `seq = 6` arrives past `clearedBeforeSeq = 5` -> becomes unread again and allows mark-as-read on open.
     const reopenedWithNewMsg: ConversationSummaryDto = {
       ...clearedConv,
       lastSeq: 6,

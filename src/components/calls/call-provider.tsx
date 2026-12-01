@@ -14,6 +14,8 @@ import { useRealtimePresence } from '@/components/realtime/realtime-presence-con
 import type { CallType } from '@/core/db/schema/enums';
 import type { IceServerConfigDto, IceServersResponseDto } from '@/core/webrtc/types';
 import { authFetch, getCsrfTokenFromDocumentCookie } from '@/lib/auth-client';
+import { translateApiError } from '@/lib/i18n/error-translator';
+import { useLocale } from '@/lib/i18n/locale-context';
 import {
   PeerCallEngine,
   acquireLocalCallMediaStream,
@@ -78,6 +80,11 @@ function parseSignalFromEvent(data: Record<string, unknown>): CallSignalPayload 
 }
 
 export function CallProvider({ currentUserPublicId, children }: CallProviderProps) {
+  const { messages } = useLocale();
+  const messagesRef = React.useRef(messages);
+  React.useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
   const realtime = useRealtimePresence();
   const subscribeCallEvents = realtime?.subscribeCallEvents;
 
@@ -216,7 +223,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
           body: JSON.stringify(signal),
         });
       } catch {
-        // Bỏ qua lỗi mạng tạm thời trong lúc trickle ICE.
+        // Ignore transient network errors during trickle ICE.
       }
     },
     [],
@@ -265,7 +272,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
         body: JSON.stringify({ action: 'end' }),
       }).catch(() => undefined);
     } catch {
-      // Bỏ qua khi trang đang đóng.
+      // Ignore while the page is unloading.
     }
   }, []);
 
@@ -276,6 +283,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
       }
       const engine = new PeerCallEngine({
         isCaller,
+        getMessages: () => messagesRef.current,
         callbacks: {
           onSendSignal: async (signal) => {
             await sendCallSignalApi(callPublicId, signal);
@@ -297,7 +305,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
               if (current && current.callPublicId === callPublicId) {
                 void sendCallActionApi(callPublicId, 'end');
                 teardownLocalCallResources({
-                  notice: 'Kết nối cuộc gọi bị gián đoạn. Vui lòng thử gọi lại.',
+                  notice: messagesRef.current.calls.notices.interrupted,
                 });
               }
             }
@@ -314,7 +322,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
   );
 
   // =========================================================================
-  // 1. Bắt đầu cuộc gọi mới (Caller)
+  // 1. Start Outgoing Call (Caller)
   // =========================================================================
 
   const startCall = React.useCallback(
@@ -331,7 +339,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
       let acquiredStream: MediaStream | null = null;
       let hasVideo = false;
       try {
-        const media = await acquireLocalCallMediaStream(callType === 'video');
+        const media = await acquireLocalCallMediaStream(callType === 'video', messagesRef.current);
         if (!mountedRef.current || callAttemptSeqRef.current !== attemptSeq) {
           stopAllMediaStreamTracks(media.stream);
           return;
@@ -348,7 +356,9 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
         phaseRef.current = 'idle';
         setPhase('idle');
         showTransientNotice(
-          error instanceof Error ? error.message : 'Không thể truy cập micro hoặc camera.',
+          error instanceof Error
+            ? error.message
+            : messagesRef.current.calls.notices.mediaAccessFailed,
         );
         return;
       }
@@ -381,10 +391,17 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
           phaseRef.current = 'idle';
           setPhase('idle');
           const errBody = (await response.json().catch(() => null)) as {
-            readonly error?: { readonly message?: string };
+            readonly error?: { readonly code?: string; readonly message?: string };
           } | null;
           showTransientNotice(
-            errBody?.error?.message ?? 'Không thể bắt đầu cuộc gọi lúc này. Vui lòng thử lại.',
+            translateApiError(
+              {
+                code: errBody?.error?.code,
+                message: errBody?.error?.message,
+                fallbackKey: 'calls.notices.startFailed',
+              },
+              messagesRef.current,
+            ),
           );
           return;
         }
@@ -418,7 +435,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
         setPhase('outgoing_ringing');
         startRingtone('outgoing');
 
-        // Nạp sẵn ICE/TURN ngắn hạn song song lúc đang đổ chuông để kết nối nhanh khi đối phương nhấc máy.
+        // Prefetch ephemeral ICE/TURN credentials in parallel while ringing for fast connection once answered.
         const iceServers = await fetchIceServers();
         if (
           mountedRef.current &&
@@ -435,20 +452,20 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
           await engine.flushPendingSignalsAfterInit();
         }
 
-        // Hẹn giờ 45 giây nếu đối phương không bắt máy -> gửi `timeout` (`missed`) và giải phóng tài nguyên.
+        // Arm a 45-second no-answer timer -> send `timeout` (`missed`) and release media resources.
         ringTimeoutRef.current = setTimeout(() => {
           if (
             activeCallRef.current?.callPublicId === session.public_id &&
             phaseRef.current === 'outgoing_ringing'
           ) {
             void sendCallActionApi(session.public_id, 'timeout');
-            teardownLocalCallResources({ notice: 'Không có phản hồi.' });
+            teardownLocalCallResources({ notice: messagesRef.current.calls.notices.noAnswer });
           }
         }, OUTGOING_RING_TIMEOUT_MS);
       } catch {
         stopAllMediaStreamTracks(acquiredStream);
         teardownLocalCallResources({
-          notice: 'Không thể kết nối máy chủ cuộc gọi. Vui lòng thử lại.',
+          notice: messagesRef.current.calls.notices.serverError,
         });
       }
     },
@@ -465,7 +482,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
   );
 
   // =========================================================================
-  // 2. Trả lời / Từ chối / Kết thúc cuộc gọi
+  // 2. Answer / Decline / End Call
   // =========================================================================
 
   const acceptIncomingCall = React.useCallback(async () => {
@@ -484,7 +501,10 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
     let acquiredStream: MediaStream | null = null;
     let hasVideo = false;
     try {
-      const media = await acquireLocalCallMediaStream(incoming.callType === 'video');
+      const media = await acquireLocalCallMediaStream(
+        incoming.callType === 'video',
+        messagesRef.current,
+      );
       if (
         !mountedRef.current ||
         callAttemptSeqRef.current !== attemptSeq ||
@@ -507,7 +527,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
         notice:
           error instanceof Error
             ? error.message
-            : 'Không thể truy cập micro hoặc camera để trả lời.',
+            : messagesRef.current.calls.notices.mediaAccessAnswerFailed,
       });
       return;
     }
@@ -543,7 +563,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
     }
     engine.initializePeerConnection(iceServers);
 
-    // Chuyển toàn bộ offer/ICE đã đệm sớm trước khi bấm Trả lời vào engine để xả đúng thứ tự.
+    // Flush all offer and ICE signals buffered before clicking Answer into the engine in order.
     const buffered = earlySignalsByCallIdRef.current.get(callId) ?? [];
     earlySignalsByCallIdRef.current.delete(callId);
     for (const sig of buffered) {
@@ -556,10 +576,17 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
     }
     if (!acceptRes || !acceptRes.ok) {
       const errBody = (await acceptRes?.json().catch(() => null)) as {
-        readonly error?: { readonly message?: string };
+        readonly error?: { readonly code?: string; readonly message?: string };
       } | null;
       teardownLocalCallResources({
-        notice: errBody?.error?.message ?? 'Cuộc gọi đã kết thúc.',
+        notice: translateApiError(
+          {
+            code: errBody?.error?.code,
+            message: errBody?.error?.message,
+            fallbackKey: 'calls.notices.ended',
+          },
+          messagesRef.current,
+        ),
       });
       return;
     }
@@ -641,7 +668,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
   }, [sendKeepaliveEndForCall, teardownLocalCallResources]);
 
   // =========================================================================
-  // 3. Nhịp Heartbeat 30 giây (`connected`) — bộ đếm giây UI tách riêng trong ActiveCallScreen
+  // 3. 30-Second Heartbeat (`connected`) - UI elapsed-seconds timer lives in ActiveCallScreen
   // =========================================================================
 
   React.useEffect(() => {
@@ -670,7 +697,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
   }, [activeCall, phase, sendCallActionApi]);
 
   // =========================================================================
-  // 4. Đóng tab / mất trang đột ngột (`pagehide`) -> gửi `action: 'end'` bằng `keepalive: true`
+  // 4. Abrupt Tab Close / Unload (`pagehide`) -> send `action: 'end'` with `keepalive: true`
   // =========================================================================
 
   React.useEffect(() => {
@@ -692,7 +719,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
     };
   }, [sendKeepaliveEndForCall, stopRingtone]);
 
-  // Dọn tài nguyên khi unmount hoặc đổi tài khoản.
+  // Clean up resources on unmount or account switch.
   React.useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -706,7 +733,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
   }, [currentUserPublicId, teardownLocalCallResources]);
 
   // =========================================================================
-  // 5. Lắng nghe Sự kiện Cuộc gọi Toàn cục từ `RealtimePresenceProvider`
+  // 5. Subscribe to Global Call Events from `RealtimePresenceProvider`
   // =========================================================================
 
   React.useEffect(() => {
@@ -740,7 +767,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
         if (!caller || !conversationPublicId) {
           return;
         }
-        // Nếu đang ở trong một cuộc gọi khác -> bỏ qua để không ghi đè UI.
+        // If already in another call -> ignore so active call UI is not overwritten.
         if (phaseRef.current !== 'idle') {
           return;
         }
@@ -759,7 +786,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
         setPhase('incoming_ringing');
         startRingtone('incoming');
 
-        // Hẹn giờ an toàn 46.5 giây phòng trường hợp tab của người gọi đóng đột ngột.
+        // Arm a 46.5-second safety timeout in case the caller's tab closes abruptly.
         ringTimeoutRef.current = setTimeout(() => {
           if (incomingCallRef.current?.callPublicId === callPublicId) {
             void sendCallActionApi(callPublicId, 'timeout');
@@ -770,13 +797,13 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
       }
 
       if (event.event === 'call.accepted') {
-        // Nếu tab khác của chính người nhận vừa bấm Trả lời -> tự ẩn hộp thoại cuộc gọi đến ở tab này.
+        // If the callee answered in another tab -> dismiss the incoming call dialog in this tab.
         if (incomingCallRef.current?.callPublicId === callPublicId) {
           teardownLocalCallResources();
           return;
         }
 
-        // Phía người gọi nhận tín hiệu đối phương vừa nhấc máy -> gửi SDP Offer!
+        // Caller received signal that the peer answered -> send SDP Offer!
         const current = activeCallRef.current;
         if (current && current.callPublicId === callPublicId && current.isCaller) {
           stopRingtone();
@@ -821,7 +848,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
           return;
         }
 
-        // Đệm sớm toàn bộ `offer` và `ice-candidate` khi đang `incoming_ringing` hoặc chưa khởi tạo engine xong.
+        // Buffer incoming `offer` and `ice-candidate` signals while `incoming_ringing` or before engine setup completes.
         if (
           (incoming && incoming.callPublicId === callPublicId) ||
           (current && current.callPublicId === callPublicId)
@@ -837,7 +864,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
         const matchesCurrent = activeCallRef.current?.callPublicId === callPublicId;
         const matchesIncoming = incomingCallRef.current?.callPublicId === callPublicId;
         if (matchesCurrent) {
-          teardownLocalCallResources({ notice: 'Người nhận đã từ chối cuộc gọi.' });
+          teardownLocalCallResources({ notice: messagesRef.current.calls.notices.declinedByPeer });
         } else if (matchesIncoming) {
           teardownLocalCallResources();
         }
@@ -849,7 +876,10 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
         const matchesIncoming = incomingCallRef.current?.callPublicId === callPublicId;
         if (matchesCurrent) {
           const status = event.data.status;
-          const notice = status === 'missed' ? 'Cuộc gọi nhỡ.' : 'Cuộc gọi đã kết thúc.';
+          const notice =
+            status === 'missed'
+              ? messagesRef.current.calls.notices.missed
+              : messagesRef.current.calls.notices.ended;
           teardownLocalCallResources({ notice });
         } else if (matchesIncoming) {
           teardownLocalCallResources();

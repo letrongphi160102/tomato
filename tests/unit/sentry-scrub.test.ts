@@ -33,7 +33,7 @@ describe('Unit M5: Sentry beforeSend / beforeBreadcrumb PII & Secret Scrubber', 
   });
 
   it('scrubSensitiveString lọc sạch JWT, Bearer, Argon2 hash, cookie phiên, DB/Redis URL, query token và email', () => {
-    // Tạo chuỗi JWT giả lập ở runtime để không lưu literal dạng JWT thật dễ kích hoạt nhầm rule `jwt` của Gitleaks.
+    // Construct a mock JWT string at runtime to avoid storing a JWT-like literal that triggers Gitleaks' `jwt` rule.
     const syntheticJwtHeader = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString(
       'base64url',
     );
@@ -161,7 +161,7 @@ describe('Unit M5: Sentry beforeSend / beforeBreadcrumb PII & Secret Scrubber', 
       expect(serialized).not.toContain(secret);
     }
 
-    // Xác minh thông tin chẩn đoán kỹ thuật an toàn vẫn được giữ lại.
+    // Verify that safe technical diagnostic metadata is preserved.
     expect(scrubbed.user).toEqual({ id: 'public-id-uuidv4-safe' });
     expect(scrubbed.request?.cookies).toBeUndefined();
     expect(scrubbed.request?.headers?.['User-Agent']).toBe('Mozilla/5.0');

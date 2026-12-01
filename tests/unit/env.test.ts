@@ -117,7 +117,7 @@ describe('parseEnv (fail-fast Zod validation)', () => {
       ),
     ).toThrow(EnvValidationError);
 
-    // Mọi phiên bản Pepper (kể cả phiên bản cũ khi xoay vòng khóa) đều phải độc lập với JWT_SECRET/OTP_SECRET.
+    // Every Pepper version (including legacy versions during key rotation) must be distinct from JWT_SECRET/OTP_SECRET.
     const sharedJwtSecret = 'unit-test-shared-jwt-and-old-pepper-at-least-32-chars';
     expect(() =>
       parseEnv(
@@ -242,7 +242,7 @@ describe('parseEnv (fail-fast Zod validation)', () => {
     const defaultLocal = parseEnv(createBaseEnv());
     expect(defaultLocal.REALTIME_PROVIDER).toBe('local');
 
-    // Ở development khi có ABLY_API_KEY hợp lệ -> tự động kích hoạt ably.
+    // In development, a valid ABLY_API_KEY automatically enables ably.
     const autoAblyDev = parseEnv(
       createBaseEnv({
         NODE_ENV: 'development',
@@ -251,7 +251,7 @@ describe('parseEnv (fail-fast Zod validation)', () => {
     );
     expect(autoAblyDev.REALTIME_PROVIDER).toBe('ably');
 
-    // Ở NODE_ENV=test dù có ABLY_API_KEY trong .env.local -> mặc định chọn local để tránh gọi mạng.
+    // Under NODE_ENV=test, default to local even if ABLY_API_KEY is set in .env.local to avoid network calls.
     const testDefaultLocal = parseEnv(
       createBaseEnv({
         NODE_ENV: 'test',
@@ -260,7 +260,7 @@ describe('parseEnv (fail-fast Zod validation)', () => {
     );
     expect(testDefaultLocal.REALTIME_PROVIDER).toBe('local');
 
-    // Chỉ định tường minh REALTIME_PROVIDER=ably nhưng thiếu hoặc sai định dạng -> fail-fast và không lộ giá trị key.
+    // Explicitly setting REALTIME_PROVIDER=ably with a missing or malformed key must fail fast without leaking the key value.
     expect(() =>
       parseEnv(
         createBaseEnv({

@@ -50,7 +50,7 @@ export interface ApiErrorPayload {
     readonly code: ApiErrorCode;
     readonly message: string;
     readonly details: readonly ApiErrorDetail[];
-    /** Chỉ xuất hiện khi `true`: báo cho Frontend tự động hiển thị widget Cloudflare Turnstile. */
+    /** Present only when `true`: instructs the frontend to render the Cloudflare Turnstile widget. */
     readonly requireCaptcha?: true;
   };
 }
@@ -71,8 +71,8 @@ export function applyNoStoreHeaders(headers: Headers): void {
 }
 
 /**
- * Tạo HTTP Error Response chuẩn hóa toàn hệ thống (`{ error: { code, message, details } }`)
- * và luôn gắn `Cache-Control: no-store, max-age=0` để ngăn trình duyệt/proxy lưu đệm phản hồi Auth.
+ * Builds a standardized system-wide HTTP Error Response (`{ error: { code, message, details } }`)
+ * and always attaches `Cache-Control: no-store, max-age=0` to prevent browsers/proxies from caching Auth responses.
  */
 export function createErrorResponse(
   input: CreateErrorResponseInput,
@@ -100,7 +100,7 @@ export function createErrorResponse(
 }
 
 /**
- * Tạo HTTP JSON Response thành công cho các API Auth với header `Cache-Control: no-store, max-age=0`.
+ * Builds a successful HTTP JSON Response for Auth APIs with `Cache-Control: no-store, max-age=0`.
  */
 export function createAuthJsonResponse<T>(
   data: T,
@@ -116,8 +116,8 @@ export function createAuthJsonResponse<T>(
 }
 
 /**
- * Chuyển đổi lỗi Zod sang mảng `details` an toàn (chỉ lấy tên trường và thông điệp,
- * không phản hồi lại giá trị đầu vào nhạy cảm như mật khẩu hay OTP).
+ * Converts a Zod error into a safe `details` array (exposing only field paths and messages,
+ * never echoing back sensitive input values such as passwords or OTPs).
  */
 export function formatZodErrorDetails(error: ZodError): ApiErrorDetail[] {
   return error.issues.map((issue) => {

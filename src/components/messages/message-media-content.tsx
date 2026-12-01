@@ -9,9 +9,10 @@ import {
 } from '@/components/messages/chat-store-context';
 import { computeImageDisplaySize } from '@/components/messages/image-layout';
 import type { ImageLightboxTarget } from '@/components/messages/image-lightbox-modal';
+import { useT } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 
-// Bộ điều phối phát âm thanh đơn kênh toàn cục: bấm phát tin nhắn thoại mới tự tạm dừng tin đang phát.
+// Global single-channel audio playback coordinator: starting a voice message automatically pauses any active one.
 let activeVoicePlayerId: string | null = null;
 const voiceStopListeners = new Map<string, () => void>();
 
@@ -55,6 +56,7 @@ export function MessageMediaContent({
   isCompact,
   onOpenLightbox,
 }: MessageMediaContentProps) {
+  const t = useT();
   const chatStore = useChatStore();
   const media = item.media;
   const msgPublicId = item.dto.public_id;
@@ -68,7 +70,7 @@ export function MessageMediaContent({
 
   const effectiveUrl = item.localPreviewUrl ?? resolvedUrl ?? cachedUrl;
 
-  // Ảnh HD: tự động tải & giải mã ngay khi tin nhắn hiển thị (chỉ khi đã giải mã phong bì thành công và không ở trạng thái đang gửi).
+  // HD image: auto-download and decrypt on render once the message envelope is decrypted and no longer sending.
   const isImage = item.dto.messageType === 'image';
   const isVoice = item.dto.messageType === 'voice';
   const loadingMedia =
@@ -154,23 +156,23 @@ export function MessageMediaContent({
               onOpenLightbox?.({
                 src: effectiveUrl,
                 mimeType: media?.mimeType,
-                alt: 'Ảnh trong cuộc trò chuyện',
+                alt: t('messages.media.chatPhotoAlt'),
               });
             }}
-            aria-label="Mở ảnh kích thước đầy đủ"
+            aria-label={t('messages.media.openLightboxAria')}
             className="block size-full cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={effectiveUrl}
-              alt="Ảnh trong cuộc trò chuyện"
+              alt={t('messages.media.chatPhotoAlt')}
               className="size-full object-cover transition-opacity duration-200"
             />
           </button>
         ) : mediaError ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-muted/75 px-3 text-center text-muted-foreground">
             <ImageOff className="size-5" aria-hidden="true" />
-            <span className="text-[11px]">Không tải được ảnh</span>
+            <span className="text-[11px]">{t('messages.media.imageLoadError')}</span>
             <button
               type="button"
               onClick={(event) => {
@@ -181,13 +183,13 @@ export function MessageMediaContent({
               className="inline-flex items-center gap-1 rounded-full bg-background/90 px-2.5 py-0.5 text-[11px] font-medium text-foreground shadow-xs hover:bg-background"
             >
               <RotateCcw className="size-3" aria-hidden="true" />
-              <span>Thử lại</span>
+              <span>{t('common.actions.retry')}</span>
             </button>
           </div>
         ) : (
           <div className="absolute inset-0 flex items-center justify-center bg-black/15">
             <Loader2
-              aria-label="Đang tải ảnh"
+              aria-label={t('messages.media.imageLoadingAria')}
               className="size-5 animate-spin text-white drop-shadow-xs"
             />
           </div>
@@ -232,6 +234,7 @@ function VoiceMessagePlayer({
   initialAudioUrl,
   onResolvedAudioUrl,
 }: VoiceMessagePlayerProps) {
+  const t = useT();
   const chatStore = useChatStore();
   const playerId = React.useId();
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
@@ -396,7 +399,9 @@ function VoiceMessagePlayer({
         type="button"
         disabled={Boolean(item.sending) || loadingAudio}
         onClick={handleTogglePlay}
-        aria-label={isPlaying ? 'Tạm dừng tin nhắn thoại' : 'Phát tin nhắn thoại'}
+        aria-label={
+          isPlaying ? t('messages.media.voicePauseAria') : t('messages.media.voicePlayAria')
+        }
         className={cn(
           'flex shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60',
           isCompact ? 'size-7' : 'size-8',
@@ -434,12 +439,12 @@ function VoiceMessagePlayer({
             className="inline-flex items-center gap-1 text-[11px] font-medium underline opacity-90"
           >
             <RotateCcw className="size-3" aria-hidden="true" />
-            <span>Không tải được, nhấn thử lại</span>
+            <span>{t('messages.media.voiceLoadRetry')}</span>
           </button>
         ) : (
           <div
             role="group"
-            aria-label="Sóng âm tin nhắn thoại"
+            aria-label={t('messages.media.voiceWaveformAria')}
             className={cn('flex w-full items-center gap-[2px]', isCompact ? 'h-5' : 'h-6')}
           >
             {waveform.map((barValue, idx) => {
@@ -450,7 +455,9 @@ function VoiceMessagePlayer({
                   key={idx}
                   type="button"
                   tabIndex={-1}
-                  aria-label={`Tua tới vị trí ${Math.round(((idx + 1) / waveform.length) * 100)}%`}
+                  aria-label={t('messages.media.voiceSeekAria', {
+                    percent: Math.round(((idx + 1) / waveform.length) * 100),
+                  })}
                   onClick={(event) => handleSeekByBarIndex(event, idx)}
                   style={{ height: `${barHeightPercent}%` }}
                   className={cn(
@@ -482,7 +489,7 @@ function VoiceMessagePlayer({
           <button
             type="button"
             onClick={handleCycleRate}
-            aria-label={`Đổi tốc độ phát (hiện tại ${currentRate}x)`}
+            aria-label={t('messages.media.voiceRateAria', { rate: currentRate })}
             className={cn(
               'rounded-full px-1.5 py-0.25 text-[10px] font-semibold transition-colors',
               isMine

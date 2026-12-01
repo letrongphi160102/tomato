@@ -10,9 +10,9 @@ export const sessions = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    // Gom nhóm chuỗi xoay vòng Refresh Token nhằm thu hồi toàn bộ family khi phát hiện reuse attack.
+    // Groups a Refresh Token rotation chain so the entire family can be revoked upon reuse detection.
     familyId: uuid('family_id').notNull(),
-    // Chỉ lưu bản băm SHA-256 hex (64 ký tự) của Refresh Token, không bao giờ lưu token gốc.
+    // Store only the 64-character SHA-256 hex hash of the Refresh Token; never store raw tokens.
     refreshTokenHash: char('refresh_token_hash', { length: 64 }).notNull().unique(),
     deviceInfo: varchar('device_info', { length: 255 }),
     ipAddress: inet('ip_address').notNull(),
@@ -25,7 +25,7 @@ export const sessions = pgTable(
   (table) => [
     index('idx_sessions_user_active').on(table.userId, table.revokedAt),
     index('idx_sessions_family_id').on(table.familyId),
-    // Tối ưu truy vấn `SELECT DISTINCT ON (family_id)` lấy danh sách thiết bị & lịch sử đăng nhập theo user.
+    // Optimizes `SELECT DISTINCT ON (family_id)` queries for per-user active devices and login history.
     index('idx_sessions_user_family_activity').on(table.userId, table.familyId, table.lastUsedAt),
   ],
 );

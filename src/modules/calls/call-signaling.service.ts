@@ -41,7 +41,7 @@ import {
 } from '@/modules/calls/call.schemas';
 
 // ============================================================================
-// DTO Allowlists (Tuyệt đối không lộ khóa chính UUIDv7 `id`, `apiKey` hay `secretKey`)
+// DTO Allowlists (Never expose internal UUIDv7 `id`, `apiKey`, or `secretKey`)
 // ============================================================================
 
 export interface CallPeerDto {
@@ -284,7 +284,7 @@ export class CallSignalingService {
   }
 
   // =========================================================================
-  // 1. Cấp phát ICE / TURN Credentials ngắn hạn (`POST /api/v1/calls/ice-servers`)
+  // 1. Issue Short-Lived ICE / TURN Credentials (`POST /api/v1/calls/ice-servers`)
   // =========================================================================
 
   async getIceServers(
@@ -315,7 +315,7 @@ export class CallSignalingService {
 
     const result = await this.resolveTurnProvider().getIceServers();
 
-    // DTO allowlist tuyệt đối: chỉ trả `iceServers` (urls/username/credential) và `ttlSeconds`.
+    // Strict DTO allowlist: return only `iceServers` (urls/username/credential) and `ttlSeconds`.
     return {
       iceServers: result.iceServers.map((server) => ({
         urls: Array.isArray(server.urls) ? [...server.urls] : server.urls,
@@ -327,7 +327,7 @@ export class CallSignalingService {
   }
 
   // =========================================================================
-  // 2. Khởi tạo Cuộc gọi 1-1 (`POST /api/v1/calls`)
+  // 2. Initiate 1-on-1 Call (`POST /api/v1/calls`)
   // =========================================================================
 
   async createCall(
@@ -351,8 +351,8 @@ export class CallSignalingService {
       });
     }
 
-    // Bước 1: Pre-check không giữ khóa DB để xác thực ReBAC (`404`), trạng thái `primary` (`403`)
-    // và lấy `peerId` cho bước kiểm tra cooldown Redis (không giữ row lock xuyên qua Redis I/O).
+    // Step 1: Lock-free DB pre-check to verify ReBAC (`404`) and `primary` conversation state (`403`),
+    // and resolve `peerId` for the Redis cooldown check (never hold row locks across Redis I/O).
     const preCheck = await this.repository.runInRlsTx(actor.user.id, async (tx) => {
       const conversation = await this.repository.findConversationByPublicId(
         parsed.data.conversationPublicId,
@@ -398,7 +398,7 @@ export class CallSignalingService {
       };
     });
 
-    // Bước 2: Chống spam gọi lại ngay sau khi bị từ chối (30 giây).
+    // Step 2: Enforce 30-second anti-spam redial cooldown after a declined call.
     const declineCooldownRemaining =
       await this.declineCooldownStore.getDeclinedCooldownRemainingSeconds(
         actor.user.id,
@@ -413,8 +413,8 @@ export class CallSignalingService {
       });
     }
 
-    // Bước 3: Transaction chính (khóa cặp user theo thứ tự chuẩn `id ASC FOR UPDATE`,
-    // auto-sweep phiên quá hạn 45s/120s, kiểm tra busy, tạo `call_sessions`).
+    // Step 3: Main transaction (lock user pair in canonical `id ASC FOR UPDATE` order,
+    // auto-sweep stale 45s/120s sessions, check busy status, and insert `call_sessions`).
     const pendingDispatches: PendingCallRealtimeDispatch[] = [];
 
     const outcome = await this.repository.runInRlsTx(actor.user.id, async (tx) => {
@@ -460,8 +460,8 @@ export class CallSignalingService {
         });
       }
 
-      // Auto-sweep phiên cũ hết hạn (ringing > 45s -> missed, connected mất heartbeat > 2p -> ended)
-      // để tuyệt đối không bao giờ khóa cứng người dùng vào `409 CALL_BUSY`.
+      // Auto-sweep expired sessions (ringing > 45s -> missed, connected without heartbeat > 2m -> ended)
+      // so users are never permanently stuck in `409 CALL_BUSY`.
       const sweptOwnCalls = await this.repository.sweepStaleCallsVisibleToActor(
         actor.user.id,
         serverNow,
@@ -524,7 +524,7 @@ export class CallSignalingService {
         }
       }
 
-      // Dọn các phiên hết hạn phía người nhận (kể cả cuộc gọi với người thứ 3) mà không lộ dữ liệu qua RLS.
+      // Sweep expired sessions on the callee side (including calls with third parties) without leaking data across RLS.
       await this.repository.sweepStaleCallsForTargetViaDbFunction(lockedPeer.id, tx);
 
       const [callerBusy, calleeBusy] = await Promise.all([
@@ -654,8 +654,8 @@ export class CallSignalingService {
   }
 
   // =========================================================================
-  // 3. Chuyển tiếp Tín hiệu WebRTC (`POST /api/v1/calls/:callPublicId/signal`)
-  //    Hỗ trợ đầy đủ offer/answer/ice-candidate trong cả `ringing` & `connected` (renegotiation)
+  // 3. Relay WebRTC Signaling (`POST /api/v1/calls/:callPublicId/signal`)
+  //    Supports offer/answer/ice-candidate in both `ringing` & `connected` (renegotiation)
   // =========================================================================
 
   async relaySignal(
@@ -724,7 +724,7 @@ export class CallSignalingService {
       const calleePublicId =
         session.calleeId === actor.user.id ? actor.user.publicId : peerUser!.publicId;
 
-      // Kiểm tra phiên đã hết hạn (ringing > 45s hoặc connected mất heartbeat > 2p).
+      // Check whether the session has expired (ringing > 45s or connected without heartbeat > 2m).
       const isRingingExpired =
         session.status === 'ringing' &&
         serverNow.getTime() - session.startedAt.getTime() > CALL_RING_TIMEOUT_MS;
@@ -808,7 +808,7 @@ export class CallSignalingService {
         });
       }
 
-      // Làm mới nhịp giữ kết nối khi nhận tín hiệu renegotiation/ICE hợp lệ trong lúc `connected`.
+      // Refresh the keepalive heartbeat upon receiving valid renegotiation/ICE signaling while `connected`.
       if (session.status === 'connected') {
         await this.repository.updateCallSession(session.id, { lastHeartbeatAt: serverNow }, tx);
       }
@@ -860,7 +860,7 @@ export class CallSignalingService {
   }
 
   // =========================================================================
-  // 4. Hành động Cuộc gọi (`POST /api/v1/calls/:callPublicId/action`)
+  // 4. Call Lifecycle Actions (`POST /api/v1/calls/:callPublicId/action`)
   //    `accept` | `decline` | `end` | `timeout` | `heartbeat`
   // =========================================================================
 
@@ -1292,7 +1292,7 @@ export class CallSignalingService {
   }
 
   // =========================================================================
-  // 5. Móc nối Cưỡng chế Ngắt Cuộc gọi tức thì khi Block (`SocialService.blockUser`)
+  // 5. Immediate Forced Call Termination Hook on Block (`SocialService.blockUser`)
   // =========================================================================
 
   async terminateActiveCallsOnBlockInTx(
@@ -1315,7 +1315,7 @@ export class CallSignalingService {
 
     const dispatches: PendingCallRealtimeDispatch[] = [];
     for (const item of terminated) {
-      // Lý do hoàn toàn trung tính (`status: 'ended'`), TUYỆT ĐỐI không tiết lộ việc bị chặn.
+      // Use a strictly neutral termination status (`status: 'ended'`); NEVER disclose that a block occurred.
       const neutralPayload = {
         callPublicId: item.callPublicId,
         conversationPublicId: item.conversationPublicId,
