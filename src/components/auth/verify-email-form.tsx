@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { AlertCircle, CheckCircle2, Clock, Loader2, MailCheck, RotateCw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, Loader2, Mail, MailCheck, RotateCw } from 'lucide-react';
 
 import {
   clearPendingVerificationHint,
@@ -20,8 +20,8 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SixDigitCodeInput } from '@/components/ui/six-digit-code-input';
 import { translateApiError, translateFieldDetails, translateValidationMessage } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n/locale-context';
 import { verifyEmailInputSchema } from '@/modules/auth/auth.schemas';
@@ -334,6 +334,7 @@ export function VerifyEmailForm() {
   }
 
   const isSubmitting = status === 'loading';
+  const hasSentCode = pendingHint.sentAt > 0;
 
   return (
     <Card className="w-full shadow-md">
@@ -358,7 +359,7 @@ export function VerifyEmailForm() {
 
       <CardContent>
         <div aria-live="polite" className="mb-4 space-y-3">
-          {initialNotice && status === 'idle' ? (
+          {initialNotice && status === 'idle' && !resendNotice ? (
             <Alert variant={pendingHint.sentAt > 0 ? 'success' : 'warning'}>
               {pendingHint.sentAt > 0 ? (
                 <CheckCircle2 aria-hidden="true" />
@@ -422,82 +423,108 @@ export function VerifyEmailForm() {
           ) : null}
         </div>
 
-        <form onSubmit={handleVerifySubmit} noValidate className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="otpCode">{t('auth.verifyEmail.otpLabel')}</Label>
-            <Input
-              id="otpCode"
-              name="otpCode"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              placeholder="000000"
-              maxLength={6}
-              value={otpCode}
-              onChange={(event) => {
-                const digitsOnly = event.target.value.replace(/\D/g, '').slice(0, 6);
-                setOtpCode(digitsOnly);
-                clearFieldError('otpCode');
-              }}
-              disabled={isSubmitting}
-              aria-invalid={Boolean(fieldErrors.otpCode)}
-              aria-describedby={fieldErrors.otpCode ? 'otpCode-error' : undefined}
-              className="text-center font-mono text-2xl tracking-[0.4em]"
-              required
-            />
-            {fieldErrors.otpCode ? (
-              <p id="otpCode-error" role="alert" className="text-xs text-destructive">
-                {fieldErrors.otpCode}
-              </p>
-            ) : null}
+        {hasSentCode ? (
+          <>
+            <form onSubmit={handleVerifySubmit} noValidate className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="otpCode">{t('auth.verifyEmail.otpLabel')}</Label>
+                <SixDigitCodeInput
+                  id="otpCode"
+                  name="otpCode"
+                  value={otpCode}
+                  onChange={(nextValue) => {
+                    setOtpCode(nextValue);
+                    clearFieldError('otpCode');
+                  }}
+                  disabled={isSubmitting}
+                  masked={false}
+                  autoFocus
+                  ariaInvalid={Boolean(fieldErrors.otpCode)}
+                  ariaDescribedBy={fieldErrors.otpCode ? 'otpCode-error' : undefined}
+                  groupAriaLabel={t('auth.verifyEmail.otpLabel')}
+                />
+                {fieldErrors.otpCode ? (
+                  <p id="otpCode-error" role="alert" className="text-xs text-destructive">
+                    {fieldErrors.otpCode}
+                  </p>
+                ) : null}
+              </div>
+
+              <Button
+                type="submit"
+                size="lg"
+                className="w-full"
+                disabled={isSubmitting || verifyRetryAfter > 0 || otpCode.length !== 6}
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                    {t('auth.verifyEmail.submitting')}
+                  </>
+                ) : verifyRetryAfter > 0 ? (
+                  t('auth.common.retryInSeconds', { seconds: verifyRetryAfter })
+                ) : (
+                  t('auth.verifyEmail.submit')
+                )}
+              </Button>
+            </form>
+
+            <div className="mt-5 flex flex-col items-center gap-2 border-t pt-4">
+              <p className="text-xs text-muted-foreground">{t('auth.verifyEmail.resendPrompt')}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleResendOtp}
+                disabled={resendLoading || resendCooldown > 0 || isSubmitting}
+              >
+                {resendLoading ? (
+                  <>
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                    {t('auth.verifyEmail.resendingButton')}
+                  </>
+                ) : resendCooldown > 0 ? (
+                  <>
+                    <Clock className="size-3.5" aria-hidden="true" />
+                    {t('auth.verifyEmail.resendCooldownButton', { seconds: resendCooldown })}
+                  </>
+                ) : (
+                  <>
+                    <RotateCw className="size-3.5" aria-hidden="true" />
+                    {t('auth.verifyEmail.resendButton')}
+                  </>
+                )}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <div className="space-y-3">
+            <Button
+              type="button"
+              size="lg"
+              className="w-full"
+              onClick={handleResendOtp}
+              disabled={resendLoading || resendCooldown > 0 || isSubmitting}
+            >
+              {resendLoading ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  {t('auth.verifyEmail.sendingCodeButton')}
+                </>
+              ) : resendCooldown > 0 ? (
+                <>
+                  <Clock className="size-4" aria-hidden="true" />
+                  {t('auth.verifyEmail.resendCooldownButton', { seconds: resendCooldown })}
+                </>
+              ) : (
+                <>
+                  <Mail className="size-4" aria-hidden="true" />
+                  {t('auth.verifyEmail.sendCodeButton')}
+                </>
+              )}
+            </Button>
           </div>
-
-          <Button
-            type="submit"
-            size="lg"
-            className="w-full"
-            disabled={isSubmitting || verifyRetryAfter > 0}
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                {t('auth.verifyEmail.submitting')}
-              </>
-            ) : verifyRetryAfter > 0 ? (
-              t('auth.common.retryInSeconds', { seconds: verifyRetryAfter })
-            ) : (
-              t('auth.verifyEmail.submit')
-            )}
-          </Button>
-        </form>
-
-        <div className="mt-5 flex flex-col items-center gap-2 border-t pt-4">
-          <p className="text-xs text-muted-foreground">{t('auth.verifyEmail.resendPrompt')}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleResendOtp}
-            disabled={resendLoading || resendCooldown > 0 || isSubmitting}
-          >
-            {resendLoading ? (
-              <>
-                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                {t('auth.verifyEmail.resendingButton')}
-              </>
-            ) : resendCooldown > 0 ? (
-              <>
-                <Clock className="size-3.5" aria-hidden="true" />
-                {t('auth.verifyEmail.resendCooldownButton', { seconds: resendCooldown })}
-              </>
-            ) : (
-              <>
-                <RotateCw className="size-3.5" aria-hidden="true" />
-                {t('auth.verifyEmail.resendButton')}
-              </>
-            )}
-          </Button>
-        </div>
+        )}
       </CardContent>
 
       <CardFooter className="flex justify-center border-t pt-4 text-sm text-muted-foreground">

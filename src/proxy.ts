@@ -50,6 +50,8 @@ function isNoStoreApiRoute(pathname: string): boolean {
     pathname.startsWith('/api/v1/messages/') ||
     pathname === '/api/v1/calls' ||
     pathname.startsWith('/api/v1/calls/') ||
+    pathname === '/api/v1/games' ||
+    pathname.startsWith('/api/v1/games/') ||
     pathname === '/api/v1/media/local/chat' ||
     pathname.startsWith('/api/v1/media/local/chat/')
   );

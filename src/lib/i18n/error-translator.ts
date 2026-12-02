@@ -385,6 +385,20 @@ const STATIC_MESSAGE_TO_KEY: ReadonlyMap<string, I18nKey> = new Map<string, I18n
   ['Bảng đáp án chưa chính xác hoặc chưa điền đầy đủ.', 'errors.validation.sudokuInvalidBoard'],
   ['Thời gian hoàn thành không hợp lệ.', 'errors.validation.sudokuInvalidTime'],
 
+  // Flappy Orbs
+  ['Không tìm thấy lượt chơi yêu cầu.', 'errors.validation.flappyOrbsNotFound'],
+  ['Dữ liệu lượt chơi không hợp lệ.', 'errors.api.VALIDATION_ERROR'],
+  ['Lượt chơi này đã kết thúc trước đó.', 'errors.validation.flappyOrbsAlreadyFinished'],
+  [
+    'Lượt chơi này đã quá thời hạn. Hệ thống sẽ tạo lượt mới cho lần bay tiếp theo.',
+    'errors.validation.flappyOrbsExpired',
+  ],
+  [
+    'Kết quả lượt chơi không thể xác thực. Vui lòng thử chơi lượt mới.',
+    'errors.validation.flappyOrbsInvalidRun',
+  ],
+  ['Thời gian lượt chơi không hợp lệ.', 'errors.validation.flappyOrbsInvalidDuration'],
+
   // Specific client crypto/media error messages
   ['Mã PIN mới phải khác mã PIN hiện tại.', 'errors.e2ee.PIN_SAME_AS_CURRENT'],
   ['Mã PIN hiện tại không đúng.', 'errors.e2ee.CURRENT_PIN_INCORRECT'],

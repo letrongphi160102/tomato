@@ -40,7 +40,6 @@ export interface SudokuLeaderboardEntryDto {
     readonly isCurrentUser: boolean;
   };
   readonly bestTimeSeconds: number;
-  readonly gamesWon: number;
   readonly achievedAt: string;
 }
 
@@ -72,7 +71,6 @@ export interface SudokuLeaderboardResult {
   readonly items: readonly SudokuLeaderboardEntryDto[];
   readonly myRank: number | null;
   readonly myBestTimeSeconds: number | null;
-  readonly myGamesWon: number;
 }
 
 export interface SudokuServiceOptions {
@@ -372,12 +370,10 @@ export class SudokuService {
           isCurrentUser: row.userId === actor.user.id,
         },
         bestTimeSeconds: row.bestTimeSeconds,
-        gamesWon: row.gamesWon,
         achievedAt: row.achievedAt.toISOString(),
       })),
       myRank: data.viewerRank,
       myBestTimeSeconds: data.viewerRecord?.bestTimeSeconds ?? null,
-      myGamesWon: data.viewerRecord?.gamesWon ?? 0,
     };
   }
 }

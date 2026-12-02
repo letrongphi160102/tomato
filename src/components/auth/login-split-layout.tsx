@@ -18,22 +18,22 @@ export function LoginSplitLayout({ children }: LoginSplitLayoutProps) {
   const t = useT();
 
   return (
-    <div className="relative min-h-screen bg-background">
+    <div className="relative min-h-dvh bg-background">
       <div className="absolute top-4 right-4 z-10 sm:top-6 sm:right-6">
         <AuthLanguageSwitcher />
       </div>
 
-      <div className="grid min-h-screen lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      <div className="grid min-h-dvh lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <section
           aria-label={t('common.brandIntroAria')}
-          className="hidden flex-col justify-between border-r border-border/70 bg-background px-10 py-10 lg:flex xl:px-16"
+          className="hidden flex-col justify-between border-r border-border/70 bg-background px-10 py-6 lg:flex xl:px-16 xl:py-8"
         >
           <div>
             <TomatoLogo size="md" priority />
           </div>
 
-          <div className="my-auto flex flex-col items-center gap-8 py-6">
-            <div className="w-full max-w-xl">
+          <div className="my-auto flex flex-col items-center gap-5 py-3 xl:gap-6">
+            <div className="flex w-full max-w-xl justify-center">
               <Image
                 src="/images/brand/homeland.png"
                 alt={t('common.brandIllustrationAlt')}
@@ -42,22 +42,20 @@ export function LoginSplitLayout({ children }: LoginSplitLayoutProps) {
                 priority
                 unoptimized
                 draggable={false}
-                className="mx-auto h-auto w-full max-w-[520px] select-none object-contain"
+                className="mx-auto h-auto max-h-[min(46dvh,380px)] w-auto max-w-[min(100%,480px)] select-none object-contain"
               />
             </div>
 
             <div className="max-w-xl text-center">
-              <h1 className="text-3xl font-bold tracking-tight text-foreground xl:text-4xl">
+              <h1 className="text-2xl font-bold tracking-tight text-foreground xl:text-3xl 2xl:text-4xl">
                 {t('common.brandHeroLead')}{' '}
                 <span className="text-primary">{t('common.brandHeroHighlight')}</span>
               </h1>
             </div>
           </div>
-
-          <div aria-hidden="true" className="h-4" />
         </section>
 
-        <main className="flex flex-col items-center justify-center px-4 py-10 sm:px-8 lg:px-12">
+        <main className="flex flex-col items-center justify-center px-4 py-6 sm:px-8 lg:px-12">
           <div className="mb-6 flex flex-col items-center gap-2 text-center lg:hidden">
             <TomatoLogo size="md" priority />
             <p className="text-sm text-muted-foreground">{t('common.brandTagline')}</p>

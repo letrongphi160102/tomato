@@ -452,11 +452,14 @@ export function revokeMediaObjectUrlsByConversationId(
  * Bottom-right floating trigger & compact messages widget shown on:
  * - Home (`/`)
  * - User profiles (`/u/[handle]`)
- * - Games (`/games` and `/games/sudoku`) so players can reply without leaving their game
- * Automatically hidden on `/messages`, `/settings/*`, and all other routes.
+ * - Games hub (`/games`) and Sudoku (`/games/sudoku`)
+ * Automatically hidden on `/games/flappy-orbs` (full-viewport tap canvas), `/messages`, `/settings/*`, and all other routes.
  */
 export function shouldRenderFloatingMessagesWidget(pathname: string | null | undefined): boolean {
   if (!pathname) {
+    return false;
+  }
+  if (pathname === '/games/flappy-orbs' || pathname.startsWith('/games/flappy-orbs/')) {
     return false;
   }
   return pathname === '/' || pathname.startsWith('/u/') || pathname.startsWith('/games');

@@ -183,6 +183,12 @@ export const viErrors = {
     sudokuTooManyMistakes: 'Ván chơi đã vượt quá số lỗi cho phép (tối đa 3 lỗi).',
     sudokuInvalidBoard: 'Bảng đáp án chưa chính xác hoặc chưa điền đầy đủ.',
     sudokuInvalidTime: 'Thời gian hoàn thành không hợp lệ.',
+    flappyOrbsNotFound: 'Không tìm thấy lượt chơi yêu cầu.',
+    flappyOrbsAlreadyFinished: 'Lượt chơi này đã kết thúc trước đó.',
+    flappyOrbsExpired:
+      'Lượt chơi này đã quá thời hạn. Hệ thống sẽ tạo lượt mới cho lần bay tiếp theo.',
+    flappyOrbsInvalidRun: 'Kết quả lượt chơi không thể xác thực. Vui lòng thử chơi lượt mới.',
+    flappyOrbsInvalidDuration: 'Thời gian lượt chơi không hợp lệ.',
   },
   e2ee: {
     WEBCRYPTO_UNAVAILABLE: 'Trình duyệt hiện tại không hỗ trợ bảo vệ tin nhắn riêng tư.',

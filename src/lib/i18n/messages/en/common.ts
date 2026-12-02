@@ -99,6 +99,7 @@ export const enCommon: DeepMessageShape<typeof viCommon> = {
     messages: 'Messages · Tomato',
     games: 'Games · Tomato',
     sudoku: 'Sudoku · Tomato',
+    flappyOrbs: 'Flappy Orbs · Tomato',
     settingsAccount: 'Account overview — Tomato',
     settingsProfile: 'Edit profile — Tomato',
     settingsPrivacy: 'Privacy — Tomato',
@@ -110,5 +111,8 @@ export const enCommon: DeepMessageShape<typeof viCommon> = {
     ariaLabel: 'Choose display language',
     viLabel: 'Tiếng Việt',
     enLabel: 'English',
+  },
+  codeInput: {
+    digitSlotAria: 'Digit {index} of 6',
   },
 };

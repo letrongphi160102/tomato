@@ -425,6 +425,21 @@ export const GAME_RATE_LIMITS = Object.freeze({
     windowSeconds: 60,
     strategy: 'sliding_window',
   }),
+  startFlappyOrbsByUser: Object.freeze({
+    limit: 60,
+    windowSeconds: 5 * 60,
+    strategy: 'sliding_window',
+  }),
+  finishFlappyOrbsByUser: Object.freeze({
+    limit: 120,
+    windowSeconds: 5 * 60,
+    strategy: 'sliding_window',
+  }),
+  readFlappyOrbsByUser: Object.freeze({
+    limit: 60,
+    windowSeconds: 60,
+    strategy: 'sliding_window',
+  }),
 } satisfies Record<string, RateLimitRule>);
 
 // Atomic Fixed Window Lua script: checks the quota, increments the counter only when capacity remains,

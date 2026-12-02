@@ -16,8 +16,8 @@ import { PasswordInput } from '@/components/auth/password-input';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SixDigitCodeInput } from '@/components/ui/six-digit-code-input';
 import { authFetch } from '@/lib/auth-client';
 import {
   translateApiError,
@@ -86,7 +86,8 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
 
   const [phase, setPhase] = React.useState<ChangePasswordPhase>('verify_otp');
 
-  // Step 1: Email verification via 6-digit code
+  // Step 1: Email verification via 6-digit code (revealed only after code is requested & sent)
+  const [otpSent, setOtpSent] = React.useState(false);
   const [otpCode, setOtpCode] = React.useState('');
   const [otpRequesting, setOtpRequesting] = React.useState(false);
   const [otpCooldownSeconds, setOtpCooldownSeconds] = React.useState(0);
@@ -108,6 +109,7 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
 
   const resetToVerification = React.useCallback((warningMessage?: string) => {
     setPhase('verify_otp');
+    setOtpSent(false);
     setTicketRemainingSeconds(0);
     setCurrentPassword('');
     setNewPassword('');
@@ -202,6 +204,8 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
 
       if (response.ok) {
         const data = (await response.json()) as RequestOtpSuccessPayload;
+        setOtpSent(true);
+        setOtpCode('');
         setOtpCooldownSeconds(data.cooldownSeconds || DEFAULT_OTP_COOLDOWN_SECONDS);
         setOtpNotice({
           variant: 'success',
@@ -286,6 +290,7 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
         const data = (await response.json()) as VerifyOtpSuccessPayload;
         const ttlMinutes = data.expiresInMinutes || DEFAULT_TICKET_TTL_MINUTES;
         setOtpCode('');
+        setOtpSent(false);
         setOtpNotice(null);
         setFieldErrors({});
         setBannerMessage('');
@@ -389,6 +394,7 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
         setNewPassword('');
         setConfirmPassword('');
         setOtpCode('');
+        setOtpSent(false);
         setOtpNotice(null);
         setTicketRemainingSeconds(0);
         setPhase('verify_otp');
@@ -572,56 +578,53 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
               </Button>
             </div>
 
-            <form onSubmit={handleVerifyOtpSubmit} noValidate className="space-y-4">
-              <div className="space-y-1.5 sm:max-w-xs">
-                <Label htmlFor="change-otp-code">
-                  {t('settings.security.changePassword.otpLabel')}
-                </Label>
-                <Input
-                  id="change-otp-code"
-                  name="otpCode"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  placeholder="000000"
-                  maxLength={6}
-                  value={otpCode}
-                  onChange={(event) => {
-                    const digitsOnly = event.target.value.replace(/\D/g, '').slice(0, 6);
-                    setOtpCode(digitsOnly);
-                    clearFieldError('otpCode');
-                  }}
-                  disabled={isSubmitting}
-                  aria-invalid={Boolean(fieldErrors.otpCode)}
-                  aria-describedby={fieldErrors.otpCode ? 'change-otp-code-error' : undefined}
-                  className="font-mono text-lg tracking-[0.35em]"
-                  required
-                />
-                {fieldErrors.otpCode ? (
-                  <p id="change-otp-code-error" role="alert" className="text-xs text-destructive">
-                    {fieldErrors.otpCode}
-                  </p>
-                ) : null}
-              </div>
+            {otpSent ? (
+              <form onSubmit={handleVerifyOtpSubmit} noValidate className="space-y-4">
+                <div className="space-y-2 sm:max-w-sm">
+                  <Label htmlFor="change-otp-code">
+                    {t('settings.security.changePassword.otpLabel')}
+                  </Label>
+                  <SixDigitCodeInput
+                    id="change-otp-code"
+                    name="otpCode"
+                    value={otpCode}
+                    onChange={(nextValue) => {
+                      setOtpCode(nextValue);
+                      clearFieldError('otpCode');
+                    }}
+                    disabled={isSubmitting}
+                    masked={false}
+                    autoFocus
+                    ariaInvalid={Boolean(fieldErrors.otpCode)}
+                    ariaDescribedBy={fieldErrors.otpCode ? 'change-otp-code-error' : undefined}
+                    groupAriaLabel={t('settings.security.changePassword.otpLabel')}
+                  />
+                  {fieldErrors.otpCode ? (
+                    <p id="change-otp-code-error" role="alert" className="text-xs text-destructive">
+                      {fieldErrors.otpCode}
+                    </p>
+                  ) : null}
+                </div>
 
-              <div className="flex justify-end pt-1">
-                <Button type="submit" disabled={isBlocked || otpCode.length !== 6}>
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                      {t('settings.security.changePassword.verifyingButton')}
-                    </>
-                  ) : submitRetryAfterSeconds > 0 ? (
-                    t('auth.common.retryInSeconds', { seconds: submitRetryAfterSeconds })
-                  ) : (
-                    <>
-                      <CheckCircle2 className="size-4" aria-hidden="true" />
-                      {t('settings.security.changePassword.verifyButton')}
-                    </>
-                  )}
-                </Button>
-              </div>
-            </form>
+                <div className="flex justify-end pt-1">
+                  <Button type="submit" disabled={isBlocked || otpCode.length !== 6}>
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                        {t('settings.security.changePassword.verifyingButton')}
+                      </>
+                    ) : submitRetryAfterSeconds > 0 ? (
+                      t('auth.common.retryInSeconds', { seconds: submitRetryAfterSeconds })
+                    ) : (
+                      <>
+                        <CheckCircle2 className="size-4" aria-hidden="true" />
+                        {t('settings.security.changePassword.verifyButton')}
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </form>
+            ) : null}
           </div>
         ) : (
           <div className="space-y-5">

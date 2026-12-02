@@ -5,6 +5,8 @@ export * from './call-sessions';
 export * from './conversation-participants';
 export * from './conversations';
 export * from './enums';
+export * from './flappy-orbs-records';
+export * from './flappy-orbs-runs';
 export * from './follows';
 export * from './message-attachments';
 export * from './message-pins';

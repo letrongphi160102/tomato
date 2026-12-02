@@ -28,7 +28,6 @@ export interface SudokuLeaderboardRowRecord {
   readonly fullName: string;
   readonly avatarUrl: string | null;
   readonly bestTimeSeconds: number;
-  readonly gamesWon: number;
   readonly achievedAt: Date;
 }
 
@@ -243,7 +242,6 @@ export class SudokuRepository {
         fullName: users.fullName,
         avatarUrl: users.avatarUrl,
         bestTimeSeconds: sudokuRecords.bestTimeSeconds,
-        gamesWon: sudokuRecords.gamesWon,
         achievedAt: sudokuRecords.achievedAt,
       })
       .from(sudokuRecords)

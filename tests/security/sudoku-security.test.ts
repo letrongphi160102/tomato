@@ -275,7 +275,6 @@ class InMemorySudokuRepositoryMock {
         fullName: u.fullName,
         avatarUrl: u.avatarUrl,
         bestTimeSeconds: rec.bestTimeSeconds,
-        gamesWon: rec.gamesWon,
         achievedAt: rec.achievedAt,
       });
     }
@@ -659,12 +658,15 @@ describe('Sudoku Security — CSRF 3 lớp, BOLA 404 đồng nhất, Chống gia
       }),
     );
     expect(aliceBoardRes.status).toBe(200);
-    const aliceBoard = (await aliceBoardRes.json()) as {
+    const aliceBoardText = await aliceBoardRes.text();
+    const aliceBoard = JSON.parse(aliceBoardText) as {
       items: Array<{ user: { public_id: string } }>;
       myRank: number | null;
     };
     expect(aliceBoard.items.map((i) => i.user.public_id)).toEqual([alice.publicId]);
     expect(aliceBoard.myRank).toBe(1);
+    expect(aliceBoardText).not.toContain('gamesWon');
+    expect(aliceBoardText).not.toContain('myGamesWon');
 
     // Charlie views the Hard leaderboard: Alice is also bidirectionally hidden from Charlie!
     const charlieBoardRes = await leaderboardSudokuGet(

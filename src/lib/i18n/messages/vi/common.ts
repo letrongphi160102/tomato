@@ -96,6 +96,7 @@ export const viCommon = {
     messages: 'Tin nhắn · Tomato',
     games: 'Trò chơi · Tomato',
     sudoku: 'Sudoku · Tomato',
+    flappyOrbs: 'Flappy Orbs · Tomato',
     settingsAccount: 'Tổng quan tài khoản — Tomato',
     settingsProfile: 'Chỉnh sửa hồ sơ — Tomato',
     settingsPrivacy: 'Quyền riêng tư — Tomato',
@@ -107,5 +108,8 @@ export const viCommon = {
     ariaLabel: 'Chọn ngôn ngữ hiển thị',
     viLabel: 'Tiếng Việt',
     enLabel: 'English',
+  },
+  codeInput: {
+    digitSlotAria: 'Chữ số {index} trên 6',
   },
 } as const;

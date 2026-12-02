@@ -119,3 +119,44 @@ export const SUDOKU_GAME_STATUSES = ['in_progress', 'completed', 'failed', 'aban
 export type SudokuGameStatus = (typeof SUDOKU_GAME_STATUSES)[number];
 
 export const sudokuGameStatusEnum = pgEnum('sudoku_game_status', SUDOKU_GAME_STATUSES);
+
+export const FLAPPY_ORBS_MAP_VALUES = [
+  'city',
+  'ocean',
+  'beach',
+  'forest',
+  'mountain',
+  'desert',
+  'snowy_valley',
+  'countryside',
+  'meadow',
+  'flower_field',
+  'christmas',
+] as const;
+
+export type FlappyOrbsMapValue = (typeof FLAPPY_ORBS_MAP_VALUES)[number];
+
+export const flappyOrbsMapEnum = pgEnum('flappy_orbs_map', FLAPPY_ORBS_MAP_VALUES);
+
+export const FLAPPY_ORBS_SKIN_VALUES = [
+  'rainbow_prism',
+  'magma_core',
+  'aqua_droplet',
+  'cosmic_void',
+  'neon_pulse',
+  'frost_crystal',
+  'solar_flare',
+  'emerald_spirit',
+  'sakura_pearl',
+  'holiday_ornament',
+] as const;
+
+export type FlappyOrbsSkinValue = (typeof FLAPPY_ORBS_SKIN_VALUES)[number];
+
+export const flappyOrbsSkinEnum = pgEnum('flappy_orbs_skin', FLAPPY_ORBS_SKIN_VALUES);
+
+export const FLAPPY_ORBS_RUN_STATUSES = ['in_progress', 'completed', 'abandoned'] as const;
+
+export type FlappyOrbsRunStatus = (typeof FLAPPY_ORBS_RUN_STATUSES)[number];
+
+export const flappyOrbsRunStatusEnum = pgEnum('flappy_orbs_run_status', FLAPPY_ORBS_RUN_STATUSES);

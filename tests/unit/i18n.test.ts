@@ -92,9 +92,9 @@ describe('i18n Dictionaries — 100% Key Parity, Placeholder Parity & 0% Technic
     const forbiddenAcronymsRegex =
       /\b(E2EE|AES-256|AES-GCM|ECDH|ECDSA|HKDF|PBKDF2|DTLS|SRTP|ICE|STUN|TURN|BOLA|IDOR|RLS|JWT|CSRF)\b/;
 
-    // Case-insensitive vendor names, implementation internals, and roadmap terms.
+    // Case-insensitive vendor names, graphics/engine jargon, implementation internals, and roadmap terms.
     const forbiddenJargonRegex =
-      /\b(WebRTC|Drizzle|IndexedDB|Vercel Blob|Metered|Cloudflare|Turnstile|Ably|Upstash|Redis|ciphertext|anti-bot|chống bot|Phase\s*[12]|Milestone|Giai đoạn\s*[12]|Cột mốc\s*M\d+)\b/i;
+      /\b(WebRTC|WebGL|WebGL2|Shader|FPS|GPU|DPR|Drizzle|IndexedDB|Vercel Blob|Metered|Cloudflare|Turnstile|Ably|Upstash|Redis|ciphertext|anti-bot|chống bot|Phase\s*[12]|Milestone|Giai đoạn\s*[12]|Cột mốc\s*M\d+)\b/i;
 
     // Sanity check that natural English phrases do not trigger the case-sensitive acronym regex.
     for (const safePhrase of [
@@ -418,6 +418,8 @@ describe('Intl Formatters, Defensive Presence & Dynamic Route Titles', () => {
 
     expect(getLocalizedRouteTitle('/games/sudoku', viMessages)).toBe('Sudoku · Tomato');
     expect(getLocalizedRouteTitle('/games/sudoku', enMessages)).toBe('Sudoku · Tomato');
+    expect(getLocalizedRouteTitle('/games/flappy-orbs', viMessages)).toBe('Flappy Orbs · Tomato');
+    expect(getLocalizedRouteTitle('/games/flappy-orbs', enMessages)).toBe('Flappy Orbs · Tomato');
 
     for (const route of [
       '/',
@@ -479,5 +481,18 @@ describe('Intl Formatters, Defensive Presence & Dynamic Route Titles', () => {
     }
 
     expect(serverFilesImportingLocaleContext).toEqual([]);
+  });
+
+  it('enforces clean Flappy Orbs start/leaderboard copy and 6-digit input labels in vi and en', () => {
+    expect(viMessages.games.flappyOrbs.leaderboardSheetTitle).toBe('Bảng xếp hạng');
+    expect(enMessages.games.flappyOrbs.leaderboardSheetTitle).toBe('Leaderboard');
+    expect(viMessages.games.flappyOrbs.currentRankPrefix).not.toContain('toàn cầu');
+    expect(enMessages.games.flappyOrbs.currentRankPrefix.toLowerCase()).not.toContain('global');
+    expect(viMessages.games.flappyOrbs.readyHint).not.toContain('sao thưởng');
+    expect(enMessages.games.flappyOrbs.readyHint.toLowerCase()).not.toContain('glowing stars');
+    expect(viMessages.auth.verifyEmail.sendCodeButton).toBeTruthy();
+    expect(enMessages.auth.verifyEmail.sendCodeButton).toBeTruthy();
+    expect(viMessages.common.codeInput.digitSlotAria).toContain('{index}');
+    expect(enMessages.common.codeInput.digitSlotAria).toContain('{index}');
   });
 });

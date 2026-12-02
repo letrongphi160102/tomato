@@ -96,7 +96,7 @@ async function readApiErrorMessage(
 }
 
 export function SudokuGameView() {
-  const { messages, t, tCount } = useI18n();
+  const { messages, t } = useI18n();
   const messagesRef = React.useRef(messages);
   React.useEffect(() => {
     messagesRef.current = messages;
@@ -1216,13 +1216,6 @@ export function SudokuGameView() {
                         : t('games.sudoku.recordsNone')}
                     </p>
                   )}
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {tCount(
-                      'games.sudoku.gamesWonOne',
-                      'games.sudoku.gamesWonOther',
-                      rec?.gamesWon ?? 0,
-                    )}
-                  </p>
                 </div>
               </div>
             );
@@ -1290,12 +1283,7 @@ export function SudokuGameView() {
             </span>
             {activeLeaderboard.myBestTimeSeconds !== null ? (
               <span className="font-mono font-semibold tabular-nums text-foreground">
-                {formatSudokuDurationClock(activeLeaderboard.myBestTimeSeconds)} ·{' '}
-                {tCount(
-                  'games.sudoku.gamesWonOne',
-                  'games.sudoku.gamesWonOther',
-                  activeLeaderboard.myGamesWon,
-                )}
+                {formatSudokuDurationClock(activeLeaderboard.myBestTimeSeconds)}
               </span>
             ) : null}
           </div>
@@ -1391,13 +1379,6 @@ export function SudokuGameView() {
                     <div className="shrink-0 text-right">
                       <p className="font-mono text-sm font-bold tabular-nums text-foreground sm:text-base">
                         {formatSudokuDurationClock(entry.bestTimeSeconds)}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        {tCount(
-                          'games.sudoku.gamesWonOne',
-                          'games.sudoku.gamesWonOther',
-                          entry.gamesWon,
-                        )}
                       </p>
                     </div>
                   </div>

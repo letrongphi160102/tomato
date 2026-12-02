@@ -551,6 +551,8 @@ describe('Unit: Singleton E2EE Bootstrap (Chống spam 429), Gom cụm bong bón
     expect(shouldRenderFloatingMessagesWidget('/u/letrongphi02')).toBe(true);
     expect(shouldRenderFloatingMessagesWidget('/games')).toBe(true);
     expect(shouldRenderFloatingMessagesWidget('/games/sudoku')).toBe(true);
+    expect(shouldRenderFloatingMessagesWidget('/games/flappy-orbs')).toBe(false);
+    expect(shouldRenderFloatingMessagesWidget('/games/flappy-orbs/play')).toBe(false);
     expect(shouldRenderFloatingMessagesWidget('/messages')).toBe(false);
     expect(shouldRenderFloatingMessagesWidget('/settings')).toBe(false);
     expect(shouldRenderFloatingMessagesWidget('/settings/privacy')).toBe(false);

@@ -243,7 +243,7 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
   const isBlocked = isSubmitting || retryAfterSeconds > 0 || status === 'success';
 
   return (
-    <div className="w-full space-y-6 rounded-2xl border border-border/70 bg-card p-6 shadow-sm lg:border-0 lg:bg-transparent lg:p-2 lg:shadow-none">
+    <div className="w-full space-y-5 rounded-2xl border border-border/70 bg-card p-6 shadow-sm lg:border-0 lg:bg-transparent lg:p-2 lg:shadow-none">
       <div className="space-y-1">
         <h2 className="text-xl font-semibold tracking-tight text-foreground">
           {t('auth.login.heading')}

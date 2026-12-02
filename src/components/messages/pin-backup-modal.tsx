@@ -15,8 +15,8 @@ import {
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SixDigitCodeInput } from '@/components/ui/six-digit-code-input';
 import { authFetch } from '@/lib/auth-client';
 import { saveDeviceKeyMaterial } from '@/lib/e2ee/keystore';
 import {
@@ -53,10 +53,6 @@ interface ApiErrorBody {
     readonly code?: string;
     readonly message?: string;
   };
-}
-
-function sanitizePinInput(value: string): string {
-  return value.replace(/\D/g, '').slice(0, 6);
 }
 
 function toBundleDto(backup: E2eeKeyBackupDto): EncryptedKeyBackupBundleDto {
@@ -200,49 +196,41 @@ export function MandatoryPinSetupPanel({
       </p>
 
       <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <Label htmlFor="mandatory-pin-input" className="text-xs">
             {t('messages.pinModal.pinLabel')}
           </Label>
-          <Input
+          <SixDigitCodeInput
             id="mandatory-pin-input"
             name="mandatoryPin"
-            type="password"
-            inputMode="numeric"
-            pattern="\d{6}"
-            maxLength={6}
-            autoComplete="off"
-            placeholder="••••••"
             value={pin}
-            onChange={(e) => {
-              setPin(sanitizePinInput(e.target.value));
+            onChange={(nextValue) => {
+              setPin(nextValue);
               setErrorMessage(null);
             }}
             disabled={submitting}
-            className="text-center font-mono text-base tracking-[0.35em]"
+            masked
+            compact={compact}
+            groupAriaLabel={t('messages.pinModal.pinLabel')}
           />
         </div>
 
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <Label htmlFor="mandatory-pin-confirm" className="text-xs">
             {t('messages.pinModal.confirmPinLabel')}
           </Label>
-          <Input
+          <SixDigitCodeInput
             id="mandatory-pin-confirm"
             name="mandatoryPinConfirm"
-            type="password"
-            inputMode="numeric"
-            pattern="\d{6}"
-            maxLength={6}
-            autoComplete="off"
-            placeholder="••••••"
             value={confirmPin}
-            onChange={(e) => {
-              setConfirmPin(sanitizePinInput(e.target.value));
+            onChange={(nextValue) => {
+              setConfirmPin(nextValue);
               setErrorMessage(null);
             }}
             disabled={submitting}
-            className="text-center font-mono text-base tracking-[0.35em]"
+            masked
+            compact={compact}
+            groupAriaLabel={t('messages.pinModal.confirmPinLabel')}
           />
         </div>
 
@@ -801,21 +789,18 @@ export function PinBackupModal({
 
                 <div className="space-y-1.5">
                   <Label htmlFor="pin-reset-otp">{t('messages.pinModal.otpInputLabel')}</Label>
-                  <Input
+                  <SixDigitCodeInput
                     id="pin-reset-otp"
                     name="pinResetOtp"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    placeholder="000000"
                     value={otpCode}
-                    onChange={(e) => {
-                      setOtpCode(sanitizePinInput(e.target.value));
+                    onChange={(nextValue) => {
+                      setOtpCode(nextValue);
                       setErrorMessage(null);
                     }}
                     disabled={submitting}
-                    className="font-mono text-base tracking-[0.35em]"
+                    masked={false}
+                    autoFocus
+                    groupAriaLabel={t('messages.pinModal.otpInputLabel')}
                   />
                 </div>
               </div>
@@ -826,22 +811,18 @@ export function PinBackupModal({
                 <Label htmlFor="chat-current-pin-input">
                   {t('messages.pinModal.currentPinLabel')}
                 </Label>
-                <Input
+                <SixDigitCodeInput
                   id="chat-current-pin-input"
                   name="currentPin"
-                  type="password"
-                  inputMode="numeric"
-                  pattern="\d{6}"
-                  maxLength={6}
-                  autoComplete="off"
-                  placeholder="••••••"
                   value={currentPin}
-                  onChange={(e) => {
-                    setCurrentPin(sanitizePinInput(e.target.value));
+                  onChange={(nextValue) => {
+                    setCurrentPin(nextValue);
                     setErrorMessage(null);
                   }}
                   disabled={submitting}
-                  className="font-mono text-base tracking-[0.35em]"
+                  masked
+                  autoFocus
+                  groupAriaLabel={t('messages.pinModal.currentPinLabel')}
                 />
               </div>
             ) : null}
@@ -852,22 +833,22 @@ export function PinBackupModal({
                   ? t('messages.pinModal.newPinLabel')
                   : t('messages.pinModal.pinLabel')}
               </Label>
-              <Input
+              <SixDigitCodeInput
                 id="chat-pin-input"
                 name="chatPin"
-                type="password"
-                inputMode="numeric"
-                pattern="\d{6}"
-                maxLength={6}
-                autoComplete="off"
-                placeholder="••••••"
                 value={pin}
-                onChange={(e) => {
-                  setPin(sanitizePinInput(e.target.value));
+                onChange={(nextValue) => {
+                  setPin(nextValue);
                   setErrorMessage(null);
                 }}
                 disabled={submitting}
-                className="font-mono text-base tracking-[0.35em]"
+                masked
+                autoFocus={mode === 'create_mandatory' || mode === 'restore'}
+                groupAriaLabel={
+                  mode === 'change' || mode === 'forgot'
+                    ? t('messages.pinModal.newPinLabel')
+                    : t('messages.pinModal.pinLabel')
+                }
               />
             </div>
 
@@ -878,22 +859,21 @@ export function PinBackupModal({
                     ? t('messages.pinModal.confirmNewPinLabel')
                     : t('messages.pinModal.confirmPinLabel')}
                 </Label>
-                <Input
+                <SixDigitCodeInput
                   id="chat-pin-confirm"
                   name="chatPinConfirm"
-                  type="password"
-                  inputMode="numeric"
-                  pattern="\d{6}"
-                  maxLength={6}
-                  autoComplete="off"
-                  placeholder="••••••"
                   value={confirmPin}
-                  onChange={(e) => {
-                    setConfirmPin(sanitizePinInput(e.target.value));
+                  onChange={(nextValue) => {
+                    setConfirmPin(nextValue);
                     setErrorMessage(null);
                   }}
                   disabled={submitting}
-                  className="font-mono text-base tracking-[0.35em]"
+                  masked
+                  groupAriaLabel={
+                    mode === 'change' || mode === 'forgot'
+                      ? t('messages.pinModal.confirmNewPinLabel')
+                      : t('messages.pinModal.confirmPinLabel')
+                  }
                 />
               </div>
             ) : null}

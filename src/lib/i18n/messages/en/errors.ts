@@ -189,6 +189,11 @@ export const enErrors: DeepMessageShape<typeof viErrors> = {
     sudokuTooManyMistakes: 'This game exceeded the allowed limit of 3 mistakes.',
     sudokuInvalidBoard: 'The solution board is incomplete or incorrect.',
     sudokuInvalidTime: 'Completion time is invalid.',
+    flappyOrbsNotFound: 'The requested game run could not be found.',
+    flappyOrbsAlreadyFinished: 'This run has already finished.',
+    flappyOrbsExpired: 'This run has expired. A fresh run will be prepared for your next flight.',
+    flappyOrbsInvalidRun: 'Unable to verify this run result. Please start a fresh flight.',
+    flappyOrbsInvalidDuration: 'The run duration is invalid.',
   },
   e2ee: {
     WEBCRYPTO_UNAVAILABLE: 'Your browser does not support private message protection.',
