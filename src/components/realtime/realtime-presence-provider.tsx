@@ -13,6 +13,7 @@ import {
   type RealtimePresenceContextValue,
 } from '@/components/realtime/realtime-presence-context';
 import { authFetch, seedAccessTokenFreshness } from '@/lib/auth-client';
+import { clearDiaryClientMemoryCache } from '@/lib/diary/diary-cipher';
 import {
   clearE2eeClientBootstrapState,
   ensureE2eeDeviceRegisteredSingleton,
@@ -664,6 +665,7 @@ export function RealtimePresenceProvider({
     loggedOutRef.current = true;
     stopHeartbeatTimer();
     clearChatRamMemorySingleton();
+    clearDiaryClientMemoryCache();
     clearRealtimeNotificationRamCache();
     clearE2eeClientBootstrapState();
     for (const timer of exitTimersRef.current.values()) {

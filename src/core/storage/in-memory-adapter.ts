@@ -3,6 +3,8 @@ import 'server-only';
 import {
   extractAvatarFileNameFromKey,
   isValidChatMediaStorageKey,
+  isValidDiaryMediaStorageKey,
+  isValidEncryptedMediaStorageKey,
   isValidManagedStorageKey,
 } from '@/core/storage/local-fs-adapter';
 import type {
@@ -67,13 +69,19 @@ export class InMemoryMediaStorageAdapter implements MediaStorageProvider {
   async createEncryptedUploadGrant(
     input: CreateEncryptedUploadGrantInput,
   ): Promise<EncryptedUploadGrant> {
-    if (!isValidChatMediaStorageKey(input.storageKey)) {
+    const scope = input.mediaScope ?? 'chat';
+    const isValidKey =
+      scope === 'diary'
+        ? isValidDiaryMediaStorageKey(input.storageKey)
+        : isValidChatMediaStorageKey(input.storageKey);
+    if (!isValidKey) {
       throw new Error('Khóa lưu trữ tệp đính kèm không hợp lệ');
     }
+    const baseRoute = scope === 'diary' ? '/api/v1/media/local/diary' : '/api/v1/media/local/chat';
     return {
       uploadMode: 'direct',
       pathname: input.storageKey,
-      uploadUrl: `/api/v1/media/local/chat/${encodeURIComponent(input.attachmentPublicId)}`,
+      uploadUrl: `${baseRoute}/${encodeURIComponent(input.attachmentPublicId)}`,
       expiresAt: input.expiresAt.toISOString(),
     };
   }
@@ -82,7 +90,7 @@ export class InMemoryMediaStorageAdapter implements MediaStorageProvider {
     storageKey: string,
     options: { readonly expectedSizeBytes: number },
   ): Promise<VerifyUploadedObjectResult | null> {
-    if (!isValidChatMediaStorageKey(storageKey)) {
+    if (!isValidEncryptedMediaStorageKey(storageKey)) {
       return null;
     }
     const found = this.store.get(storageKey);

@@ -5,7 +5,7 @@ import { getMessageByKey, interpolateTemplate } from '@/lib/i18n/translate';
 import type { I18nKey, I18nMessages } from '@/lib/i18n/types';
 
 /**
- * Exhaustive client-safe mapping for all 33 server `ApiErrorCode` values.
+ * Exhaustive client-safe mapping for all 38 server `ApiErrorCode` values.
  * Never imports `enMessages` or `server-only` modules so the English bundle remains strictly lazy-loaded.
  */
 export const API_ERROR_CODE_KEYS: Readonly<Record<ApiErrorCode, I18nKey>> = Object.freeze({
@@ -40,6 +40,11 @@ export const API_ERROR_CODE_KEYS: Readonly<Record<ApiErrorCode, I18nKey>> = Obje
   CALL_BUSY: 'errors.api.CALL_BUSY',
   CALL_ALREADY_ENDED: 'errors.api.CALL_ALREADY_ENDED',
   CALL_INVALID_STATE: 'errors.api.CALL_INVALID_STATE',
+  DIARY_ENTRY_LOCKED: 'errors.api.DIARY_ENTRY_LOCKED',
+  DIARY_VERSION_CONFLICT: 'errors.api.DIARY_VERSION_CONFLICT',
+  DIARY_ALREADY_EXISTS_TODAY: 'errors.api.DIARY_ALREADY_EXISTS_TODAY',
+  DIARY_IMAGE_LIMIT_REACHED: 'errors.api.DIARY_IMAGE_LIMIT_REACHED',
+  DIARY_TIMEZONE_COOLDOWN: 'errors.api.DIARY_TIMEZONE_COOLDOWN',
   PAYLOAD_TOO_LARGE: 'errors.api.PAYLOAD_TOO_LARGE',
   INTERNAL_ERROR: 'errors.api.INTERNAL_ERROR',
 });
@@ -398,6 +403,31 @@ const STATIC_MESSAGE_TO_KEY: ReadonlyMap<string, I18nKey> = new Map<string, I18n
     'errors.validation.flappyOrbsInvalidRun',
   ],
   ['Thời gian lượt chơi không hợp lệ.', 'errors.validation.flappyOrbsInvalidDuration'],
+
+  // Diary
+  [
+    'Ảnh đính kèm chưa được tải lên hoàn tất. Vui lòng thử lại.',
+    'errors.validation.diaryImageUploadNotReady',
+  ],
+  [
+    'Ảnh tải lên không khớp kích thước hoặc dữ liệu đã khai báo.',
+    'errors.validation.diaryImageIntegrityMismatch',
+  ],
+  ['Định dạng truyền tải ảnh không hợp lệ.', 'errors.validation.diaryImageInvalidContentType'],
+  [
+    'Bạn đang có quá nhiều ảnh chờ lưu. Vui lòng lưu hoặc thử lại sau ít phút.',
+    'errors.validation.diaryImageQuotaReached',
+  ],
+  ['Mã ảnh tải lên đã tồn tại. Vui lòng thử lại.', 'errors.validation.diaryImagePublicIdConflict'],
+  [
+    'Mã trang nhật ký đã tồn tại. Vui lòng thử lại.',
+    'errors.validation.diaryEntryPublicIdConflict',
+  ],
+  [
+    'Múi giờ không hợp lệ. Vui lòng chọn một múi giờ hợp lệ.',
+    'errors.validation.diaryTimezoneInvalid',
+  ],
+  ['Thiếu phiên bản trang nhật ký để cập nhật an toàn.', 'errors.validation.diaryVersionRequired'],
 
   // Specific client crypto/media error messages
   ['Mã PIN mới phải khác mã PIN hiện tại.', 'errors.e2ee.PIN_SAME_AS_CURRENT'],

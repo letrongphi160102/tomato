@@ -4,11 +4,14 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
+  InMemoryMediaStorageAdapter,
   LocalFsStorageAdapter,
   generateChatMediaStorageKey,
+  generateDiaryMediaStorageKey,
   isValidAvatarFileName,
   isValidAvatarStorageKey,
   isValidChatMediaStorageKey,
+  isValidDiaryMediaStorageKey,
 } from '@/core/storage';
 
 describe('Unit M6: LocalFsStorageAdapter (an toàn đường dẫn & ghi nguyên tử)', () => {
@@ -128,5 +131,62 @@ describe('Unit M6: LocalFsStorageAdapter (an toàn đường dẫn & ghi nguyên
     expect(isValidChatMediaStorageKey('chat-media/0123456789abcdef0123456789abcdef.svg')).toBe(
       false,
     );
+  });
+
+  it('Diary: hỗ trợ cấp grant (mediaScope=diary), lưu/xác minh & xóa bản mã diary-media/*.bin an toàn Path Traversal', async () => {
+    const key = generateDiaryMediaStorageKey();
+    expect(isValidDiaryMediaStorageKey(key)).toBe(true);
+
+    const imagePublicId = '22222222-2222-4222-8222-222222222222';
+    const ciphertext = Buffer.from('encrypted-aes256gcm-diary-photo-payload', 'utf8');
+
+    const grant = await adapter.createEncryptedUploadGrant({
+      attachmentPublicId: imagePublicId,
+      storageKey: key,
+      exactSizeBytes: ciphertext.byteLength,
+      expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+      mediaScope: 'diary',
+    });
+    expect(grant.uploadMode).toBe('direct');
+    expect(grant.pathname).toBe(key);
+    expect(grant.uploadUrl).toBe(`/api/v1/media/local/diary/${imagePublicId}`);
+
+    await adapter.putObject({
+      storageKey: key,
+      body: ciphertext,
+      contentType: 'application/octet-stream',
+    });
+
+    const verified = await adapter.verifyUploadedObject(key, {
+      expectedSizeBytes: ciphertext.byteLength,
+    });
+    expect(verified?.exists).toBe(true);
+    expect(verified?.byteLength).toBe(ciphertext.byteLength);
+
+    await adapter.deleteObject(key);
+    expect(await adapter.readObject(key)).toBeNull();
+
+    expect(isValidDiaryMediaStorageKey('diary-media/../../secret.bin')).toBe(false);
+    expect(isValidDiaryMediaStorageKey('diary-media/0123456789abcdef0123456789abcdef.webp')).toBe(
+      false,
+    );
+
+    const mem = new InMemoryMediaStorageAdapter();
+    const memGrant = await mem.createEncryptedUploadGrant({
+      attachmentPublicId: imagePublicId,
+      storageKey: key,
+      exactSizeBytes: ciphertext.byteLength,
+      expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+      mediaScope: 'diary',
+    });
+    expect(memGrant.uploadUrl).toBe(`/api/v1/media/local/diary/${imagePublicId}`);
+    await mem.putObject({
+      storageKey: key,
+      body: ciphertext,
+      contentType: 'application/octet-stream',
+    });
+    expect(
+      (await mem.verifyUploadedObject(key, { expectedSizeBytes: ciphertext.byteLength }))?.exists,
+    ).toBe(true);
   });
 });

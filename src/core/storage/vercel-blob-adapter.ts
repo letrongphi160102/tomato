@@ -6,6 +6,8 @@ import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client';
 import {
   isValidAvatarStorageKey,
   isValidChatMediaStorageKey,
+  isValidDiaryMediaStorageKey,
+  isValidEncryptedMediaStorageKey,
   isValidManagedStorageKey,
 } from '@/core/storage/local-fs-adapter';
 import type {
@@ -82,7 +84,7 @@ export class VercelBlobStorageAdapter implements MediaStorageProvider {
   async putObject(input: PutMediaObjectInput): Promise<StoredMediaObject> {
     if (
       !isValidAvatarStorageKey(input.storageKey) &&
-      !isValidChatMediaStorageKey(input.storageKey)
+      !isValidEncryptedMediaStorageKey(input.storageKey)
     ) {
       throw new Error('Khóa lưu trữ media không hợp lệ');
     }
@@ -107,7 +109,12 @@ export class VercelBlobStorageAdapter implements MediaStorageProvider {
   async createEncryptedUploadGrant(
     input: CreateEncryptedUploadGrantInput,
   ): Promise<EncryptedUploadGrant> {
-    if (!isValidChatMediaStorageKey(input.storageKey)) {
+    const scope = input.mediaScope ?? 'chat';
+    const isValidKey =
+      scope === 'diary'
+        ? isValidDiaryMediaStorageKey(input.storageKey)
+        : isValidChatMediaStorageKey(input.storageKey);
+    if (!isValidKey) {
       throw new Error('Khóa lưu trữ tệp đính kèm không hợp lệ');
     }
 
@@ -135,7 +142,7 @@ export class VercelBlobStorageAdapter implements MediaStorageProvider {
     storageKey: string,
     options: { readonly expectedSizeBytes: number },
   ): Promise<VerifyUploadedObjectResult | null> {
-    if (!isValidChatMediaStorageKey(storageKey)) {
+    if (!isValidEncryptedMediaStorageKey(storageKey)) {
       return null;
     }
 
@@ -169,7 +176,7 @@ export class VercelBlobStorageAdapter implements MediaStorageProvider {
       return;
     }
 
-    const target = isValidChatMediaStorageKey(storageKey)
+    const target = isValidEncryptedMediaStorageKey(storageKey)
       ? buildAuthoritativePublicBlobUrl(this.token, storageKey)
       : storageKey;
 

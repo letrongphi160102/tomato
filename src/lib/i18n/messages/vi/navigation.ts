@@ -8,6 +8,7 @@ export const viNavigation = {
     messagesUnreadOne: 'Tin nhắn (1 cuộc trò chuyện chưa đọc)',
     messagesUnreadOther: 'Tin nhắn ({count} cuộc trò chuyện chưa đọc)',
     games: 'Trò chơi',
+    diary: 'Nhật ký',
     settings: 'Cài đặt',
     logout: 'Đăng xuất',
     loggingOut: 'Đang đăng xuất...',

@@ -27,6 +27,7 @@ export const AUDIT_ACTIONS = [
   'E2EE_PIN_CHANGED',
   'E2EE_PIN_RESET_REQUESTED',
   'E2EE_PIN_RESET_COMPLETED',
+  'TIMEZONE_UPDATED',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -41,7 +42,7 @@ export interface AuditLogInput {
 
 // Sensitive field name patterns that must never be persisted to the audit_logs table.
 const SENSITIVE_KEY_PATTERN =
-  /(password|passwd|pwd|token|otp|ticket|secret|pepper|cookie|authorization|csrf|hash|private[_-]?key|api[_-]?key|credential|recovery[_-]?pin|current[_-]?pin|new[_-]?pin|^pin$|encrypted[_-]?key[_-]?blob|kdf[_-]?salt|^sdp$|ice[_-]?servers?|candidate|secret[_-]?key)/i;
+  /(password|passwd|pwd|token|otp|ticket|secret|pepper|cookie|authorization|csrf|hash|private[_-]?key|api[_-]?key|credential|recovery[_-]?pin|current[_-]?pin|new[_-]?pin|^pin$|encrypted[_-]?key[_-]?blob|kdf[_-]?salt|^sdp$|ice[_-]?servers?|candidate|secret[_-]?key|diary[_-]?ciphertext|content[_-]?payload|thumbhash)/i;
 
 // Defense-in-depth: prevent JWT-like strings, Bearer headers, Argon2 hashes, session cookies, or URLs carrying tokens/OTPs
 // from leaking into metadata values even when embedded in free-form strings or stored under benign key names.

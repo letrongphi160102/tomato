@@ -105,6 +105,8 @@ function makeActivePrincipal(overrides: Partial<UserRow> = {}): AuthenticatedPri
     followersCount: 0,
     followingCount: 0,
     handleChangedAt: null,
+    timezone: null,
+    timezoneChangedAt: null,
     gender: 'male',
     dateOfBirth: '1999-05-05',
     status: 'active',

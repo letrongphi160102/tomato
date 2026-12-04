@@ -116,6 +116,8 @@ export function buildContentSecurityPolicy(
     `img-src 'self' data: blob: ${VERCEL_BLOB_IMAGE_ORIGIN}`,
     // Allow playback of in-memory decrypted voice messages via ObjectURL (`blob:`).
     "media-src 'self' blob:",
+    // Allow same-origin and blob Web Workers for client-side Diary image resizing/EXIF stripping.
+    "worker-src 'self' blob:",
     "font-src 'self'",
     `connect-src ${connectSources.join(' ')}`,
     `frame-src 'self' ${TURNSTILE_ORIGIN}`,

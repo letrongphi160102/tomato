@@ -367,4 +367,36 @@ describe('Security Headers, Cookies & HTTP Error Response', () => {
     const callsIceRes = proxy(callsIceReq);
     expect(callsIceRes.headers.get('Cache-Control')).toBe(AUTH_CACHE_CONTROL_HEADER);
   });
+
+  it('Diary: CSP mở worker-src self/blob cho Web Worker xử lý ảnh, bảo vệ /diary và no-store cho /api/v1/diary/*, /api/v1/media/local/diary/*, /api/schedules/*', () => {
+    const pageCsp = buildContentSecurityPolicy({
+      nonce: 'nonce-diary',
+      isProduction: true,
+      isHttps: true,
+      isApiRoute: false,
+    });
+    expect(pageCsp).toContain("worker-src 'self' blob:");
+
+    const apiCsp = buildContentSecurityPolicy({
+      nonce: 'nonce-diary',
+      isProduction: true,
+      isHttps: true,
+      isApiRoute: true,
+    });
+    expect(apiCsp).toBe("default-src 'none'; frame-ancestors 'none'");
+
+    const unauthDiaryRes = proxy(new NextRequest('http://localhost:3000/diary'));
+    expect(unauthDiaryRes.status).toBe(307);
+    expect(unauthDiaryRes.headers.get('location')).toBe('http://localhost:3000/login?next=%2Fdiary');
+    expect(unauthDiaryRes.headers.get('Cache-Control')).toBe(AUTH_CACHE_CONTROL_HEADER);
+
+    for (const apiPath of [
+      '/api/v1/diary/today',
+      '/api/v1/media/local/diary/11111111-1111-4111-8111-111111111111',
+      '/api/schedules/diary-cleanup',
+    ]) {
+      const res = proxy(new NextRequest(`http://localhost:3000${apiPath}`));
+      expect(res.headers.get('Cache-Control')).toBe(AUTH_CACHE_CONTROL_HEADER);
+    }
+  });
 });

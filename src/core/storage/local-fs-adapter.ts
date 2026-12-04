@@ -18,6 +18,8 @@ export const AVATAR_FILE_NAME_REGEX = /^[a-f0-9]{32}\.webp$/;
 export const AVATAR_STORAGE_KEY_REGEX = /^avatars\/[a-f0-9]{32}\.webp$/;
 export const CHAT_MEDIA_FILE_NAME_REGEX = /^[a-f0-9]{32}\.bin$/;
 export const CHAT_MEDIA_STORAGE_KEY_REGEX = /^chat-media\/[a-f0-9]{32}\.bin$/;
+export const DIARY_MEDIA_FILE_NAME_REGEX = /^[a-f0-9]{32}\.bin$/;
+export const DIARY_MEDIA_STORAGE_KEY_REGEX = /^diary-media\/[a-f0-9]{32}\.bin$/;
 
 export function isValidAvatarFileName(fileName: string): boolean {
   return AVATAR_FILE_NAME_REGEX.test(fileName);
@@ -31,8 +33,16 @@ export function isValidChatMediaStorageKey(storageKey: string): boolean {
   return CHAT_MEDIA_STORAGE_KEY_REGEX.test(storageKey);
 }
 
+export function isValidDiaryMediaStorageKey(storageKey: string): boolean {
+  return DIARY_MEDIA_STORAGE_KEY_REGEX.test(storageKey);
+}
+
+export function isValidEncryptedMediaStorageKey(storageKey: string): boolean {
+  return isValidChatMediaStorageKey(storageKey) || isValidDiaryMediaStorageKey(storageKey);
+}
+
 export function isValidManagedStorageKey(storageKey: string): boolean {
-  return isValidAvatarStorageKey(storageKey) || isValidChatMediaStorageKey(storageKey);
+  return isValidAvatarStorageKey(storageKey) || isValidEncryptedMediaStorageKey(storageKey);
 }
 
 export function extractAvatarFileNameFromKey(storageKey: string): string | null {
@@ -44,6 +54,10 @@ export function extractAvatarFileNameFromKey(storageKey: string): string | null 
 
 export function generateChatMediaStorageKey(): string {
   return `chat-media/${randomBytes(16).toString('hex')}.bin`;
+}
+
+export function generateDiaryMediaStorageKey(): string {
+  return `diary-media/${randomBytes(16).toString('hex')}.bin`;
 }
 
 export class LocalFsStorageAdapter implements MediaStorageProvider {
@@ -130,14 +144,20 @@ export class LocalFsStorageAdapter implements MediaStorageProvider {
   async createEncryptedUploadGrant(
     input: CreateEncryptedUploadGrantInput,
   ): Promise<EncryptedUploadGrant> {
-    if (!isValidChatMediaStorageKey(input.storageKey)) {
+    const scope = input.mediaScope ?? 'chat';
+    const isValidKey =
+      scope === 'diary'
+        ? isValidDiaryMediaStorageKey(input.storageKey)
+        : isValidChatMediaStorageKey(input.storageKey);
+    if (!isValidKey) {
       throw new Error('Khóa lưu trữ tệp đính kèm không hợp lệ');
     }
 
+    const baseRoute = scope === 'diary' ? '/api/v1/media/local/diary' : '/api/v1/media/local/chat';
     return {
       uploadMode: 'direct',
       pathname: input.storageKey,
-      uploadUrl: `/api/v1/media/local/chat/${encodeURIComponent(input.attachmentPublicId)}`,
+      uploadUrl: `${baseRoute}/${encodeURIComponent(input.attachmentPublicId)}`,
       expiresAt: input.expiresAt.toISOString(),
     };
   }
@@ -146,7 +166,7 @@ export class LocalFsStorageAdapter implements MediaStorageProvider {
     storageKey: string,
     options: { readonly expectedSizeBytes: number },
   ): Promise<VerifyUploadedObjectResult | null> {
-    if (!isValidChatMediaStorageKey(storageKey)) {
+    if (!isValidEncryptedMediaStorageKey(storageKey)) {
       return null;
     }
 

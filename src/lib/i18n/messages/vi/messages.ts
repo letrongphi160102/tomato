@@ -257,7 +257,7 @@ export const viMessagesSlice = {
     confirmPinLabel: 'Nhập lại mã PIN',
     confirmNewPinLabel: 'Xác nhận mã PIN mới',
     forgotWarning:
-      'Khi đặt lại mã PIN, mã mới sẽ dùng để đồng bộ các tin nhắn từ bây giờ. Những tin nhắn trước thời điểm đặt lại sẽ không thể khôi phục trên thiết bị mới.',
+      'Khi đặt lại mã PIN, mã mới sẽ dùng để bảo vệ tin nhắn và nhật ký cá nhân từ bây giờ. Những tin nhắn và trang nhật ký trước thời điểm đặt lại sẽ không thể khôi phục trên thiết bị mới.',
     sendResetOtp: 'Gửi mã xác nhận',
     sendingOtp: 'Đang gửi mã...',
     retryAfter: 'Thử lại sau {seconds}s',

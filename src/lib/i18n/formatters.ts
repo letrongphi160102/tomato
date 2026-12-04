@@ -360,6 +360,8 @@ export function getLocalizedRouteTitle(
       return titles.sudoku;
     case '/games/flappy-orbs':
       return titles.flappyOrbs;
+    case '/diary':
+      return titles.diary;
     case '/settings':
     case '/settings/privacy':
       return titles.settingsPrivacy;

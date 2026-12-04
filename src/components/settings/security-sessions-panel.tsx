@@ -25,6 +25,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { authFetch, clearAccessTokenFreshness } from '@/lib/auth-client';
+import { cleanupDiaryClientOnLogout } from '@/lib/diary/diary-draft-store';
 import { translateApiError } from '@/lib/i18n/error-translator';
 import { formatLocalizedDateTime } from '@/lib/i18n/formatters';
 import { useI18n } from '@/lib/i18n/locale-context';
@@ -246,6 +247,7 @@ export function SecuritySessionsPanel() {
           clearAccessTokenFreshness();
           call?.cleanupOnLogout();
           chatStore?.clearAllChatCache();
+          void cleanupDiaryClientOnLogout(chatStore?.currentUserPublicId);
           realtime?.disconnectAll();
           disconnectAllRealtimeConnections();
           router.replace('/login');

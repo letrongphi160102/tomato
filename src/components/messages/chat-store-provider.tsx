@@ -49,6 +49,7 @@ import {
 } from '@/components/messages/message-grouping';
 import { useRealtimePresence } from '@/components/realtime/realtime-presence-context';
 import { authFetch } from '@/lib/auth-client';
+import { clearDiaryClientMemoryCache } from '@/lib/diary/diary-cipher';
 import {
   decryptDirectMessage,
   encryptDirectMessage,
@@ -4551,6 +4552,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
     activeThreadOpenAbortRef.current = null;
     previewSourceByConvIdRef.current.clear();
     clearChatRamMemorySingleton();
+    clearDiaryClientMemoryCache();
     clearE2eeClientBootstrapState();
     setPrimaryConversationsState([]);
     setPendingConversationsState([]);

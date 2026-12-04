@@ -39,6 +39,14 @@ export const viErrors = {
     CALL_BUSY: 'Người dùng đang bận trong một cuộc gọi khác.',
     CALL_ALREADY_ENDED: 'Cuộc gọi này đã kết thúc.',
     CALL_INVALID_STATE: 'Không thể thực hiện thao tác ở trạng thái hiện tại của cuộc gọi.',
+    DIARY_ENTRY_LOCKED: 'Đã hết thời gian chỉnh sửa nhật ký của ngày này.',
+    DIARY_VERSION_CONFLICT:
+      'Nhật ký hôm nay vừa được cập nhật ở thiết bị khác. Hãy tải lại bản mới nhất trước khi lưu.',
+    DIARY_ALREADY_EXISTS_TODAY:
+      'Bạn đã viết nhật ký cho hôm nay rồi. Bạn có thể chỉnh sửa lại trang nhật ký hôm nay.',
+    DIARY_IMAGE_LIMIT_REACHED: 'Mỗi trang nhật ký chỉ có thể đính kèm tối đa 6 ảnh.',
+    DIARY_TIMEZONE_COOLDOWN:
+      'Bạn chỉ có thể thay đổi múi giờ một lần mỗi 24 giờ. Vui lòng thử lại sau.',
     PAYLOAD_TOO_LARGE: 'Kích thước dữ liệu vượt quá giới hạn cho phép.',
     INTERNAL_ERROR: 'Đã có lỗi hệ thống xảy ra. Vui lòng thử lại sau.',
   },
@@ -189,6 +197,15 @@ export const viErrors = {
       'Lượt chơi này đã quá thời hạn. Hệ thống sẽ tạo lượt mới cho lần bay tiếp theo.',
     flappyOrbsInvalidRun: 'Kết quả lượt chơi không thể xác thực. Vui lòng thử chơi lượt mới.',
     flappyOrbsInvalidDuration: 'Thời gian lượt chơi không hợp lệ.',
+    diaryImageUploadNotReady: 'Ảnh đính kèm chưa được tải lên hoàn tất. Vui lòng thử lại.',
+    diaryImageIntegrityMismatch: 'Ảnh tải lên không khớp kích thước hoặc dữ liệu đã khai báo.',
+    diaryImageInvalidContentType: 'Định dạng truyền tải ảnh không hợp lệ.',
+    diaryImageQuotaReached:
+      'Bạn đang có quá nhiều ảnh chờ lưu. Vui lòng lưu hoặc thử lại sau ít phút.',
+    diaryImagePublicIdConflict: 'Mã ảnh tải lên đã tồn tại. Vui lòng thử lại.',
+    diaryEntryPublicIdConflict: 'Mã trang nhật ký đã tồn tại. Vui lòng thử lại.',
+    diaryTimezoneInvalid: 'Múi giờ không hợp lệ. Vui lòng chọn một múi giờ hợp lệ.',
+    diaryVersionRequired: 'Thiếu phiên bản trang nhật ký để cập nhật an toàn.',
   },
   e2ee: {
     WEBCRYPTO_UNAVAILABLE: 'Trình duyệt hiện tại không hỗ trợ bảo vệ tin nhắn riêng tư.',

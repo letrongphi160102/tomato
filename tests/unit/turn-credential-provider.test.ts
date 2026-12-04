@@ -51,6 +51,8 @@ function makeActor(id: string, publicId: string): AuthenticatedPrincipal {
       followersCount: 0,
       followingCount: 0,
       handleChangedAt: null,
+      timezone: null,
+      timezoneChangedAt: null,
       gender: 'other',
       dateOfBirth: '1999-01-01',
       status: 'active',

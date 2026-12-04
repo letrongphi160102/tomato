@@ -100,6 +100,7 @@ export const enCommon: DeepMessageShape<typeof viCommon> = {
     games: 'Games · Tomato',
     sudoku: 'Sudoku · Tomato',
     flappyOrbs: 'Flappy Orbs · Tomato',
+    diary: 'Diary · Tomato',
     settingsAccount: 'Account overview — Tomato',
     settingsProfile: 'Edit profile — Tomato',
     settingsPrivacy: 'Privacy — Tomato',

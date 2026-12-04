@@ -3,12 +3,13 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Gamepad2, Home, Loader2, LogOut, MessageCircle, Settings } from 'lucide-react';
+import { BookText, Gamepad2, Home, Loader2, LogOut, MessageCircle, Settings } from 'lucide-react';
 
 import { useCall } from '@/components/calls/call-context';
 import { useChatLogoutActions, useChatUnreadCount } from '@/components/messages/chat-store-context';
 import { useRealtimePresence } from '@/components/realtime/realtime-presence-context';
 import { authFetch, clearAccessTokenFreshness } from '@/lib/auth-client';
+import { cleanupDiaryClientOnLogout } from '@/lib/diary/diary-draft-store';
 import { useI18n } from '@/lib/i18n/locale-context';
 import { disconnectAllRealtimeConnections } from '@/lib/realtime-client';
 import { cn } from '@/lib/utils';
@@ -38,6 +39,7 @@ export function AppLeftSidebar() {
   const isHomeActive = pathname === '/';
   const isMessagesActive = pathname.startsWith('/messages');
   const isGamesActive = pathname.startsWith('/games');
+  const isDiaryActive = pathname.startsWith('/diary');
   const isSettingsActive = pathname.startsWith('/settings');
 
   async function handleLogout() {
@@ -48,6 +50,7 @@ export function AppLeftSidebar() {
     clearAccessTokenFreshness();
     call?.cleanupOnLogout();
     chatLogoutActions?.clearAllChatCache();
+    void cleanupDiaryClientOnLogout();
     realtime?.disconnectAll();
     disconnectAllRealtimeConnections();
     try {
@@ -143,6 +146,25 @@ export function AppLeftSidebar() {
           </Link>
 
           <Link
+            href="/diary"
+            aria-current={isDiaryActive ? 'page' : undefined}
+            onClick={(event) => event.currentTarget.blur()}
+            className={cn(
+              'flex h-11 items-center rounded-xl transition-colors',
+              isDiaryActive
+                ? 'bg-primary/10 font-semibold text-primary'
+                : 'font-medium text-foreground/85 hover:bg-muted hover:text-foreground',
+            )}
+          >
+            <span className="flex size-12 shrink-0 items-center justify-center">
+              <BookText className="size-5" aria-hidden="true" />
+            </span>
+            <span className="truncate pr-3 text-sm whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+              {t('navigation.sidebar.diary')}
+            </span>
+          </Link>
+
+          <Link
             href="/settings/privacy"
             aria-current={isSettingsActive ? 'page' : undefined}
             onClick={(event) => event.currentTarget.blur()}
@@ -190,18 +212,18 @@ export function AppLeftSidebar() {
       {/* Mobile Bottom Navigation Bar (touch-friendly on viewports < md) */}
       <nav
         aria-label={t('navigation.sidebar.mobileAria')}
-        className="fixed inset-x-0 bottom-0 z-30 flex h-14 items-center justify-around border-t bg-background/95 px-2 backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex h-14 items-center justify-around border-t bg-background/95 px-1 backdrop-blur md:hidden"
       >
         <Link
           href="/"
           aria-current={isHomeActive ? 'page' : undefined}
           className={cn(
-            'flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium transition-colors',
+            'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[10px] font-medium leading-tight transition-colors',
             isHomeActive ? 'text-primary' : 'text-muted-foreground hover:text-foreground',
           )}
         >
-          <Home className="size-5" aria-hidden="true" />
-          <span>{t('navigation.sidebar.home')}</span>
+          <Home className="size-5 shrink-0" aria-hidden="true" />
+          <span className="max-w-full truncate">{t('navigation.sidebar.home')}</span>
         </Link>
 
         <Link
@@ -209,12 +231,12 @@ export function AppLeftSidebar() {
           aria-current={isMessagesActive ? 'page' : undefined}
           aria-label={messagesAriaLabel}
           className={cn(
-            'relative flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium transition-colors',
+            'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[10px] font-medium leading-tight transition-colors',
             isMessagesActive ? 'text-primary' : 'text-muted-foreground hover:text-foreground',
           )}
         >
           <span className="relative inline-flex">
-            <MessageCircle className="size-5" aria-hidden="true" />
+            <MessageCircle className="size-5 shrink-0" aria-hidden="true" />
             {unreadMessagesCount > 0 ? (
               <span
                 aria-hidden="true"
@@ -224,45 +246,57 @@ export function AppLeftSidebar() {
               </span>
             ) : null}
           </span>
-          <span>{t('navigation.sidebar.messages')}</span>
+          <span className="max-w-full truncate">{t('navigation.sidebar.messages')}</span>
         </Link>
 
         <Link
           href="/games"
           aria-current={isGamesActive ? 'page' : undefined}
           className={cn(
-            'flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium transition-colors',
+            'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[10px] font-medium leading-tight transition-colors',
             isGamesActive ? 'text-primary' : 'text-muted-foreground hover:text-foreground',
           )}
         >
-          <Gamepad2 className="size-5" aria-hidden="true" />
-          <span>{t('navigation.sidebar.games')}</span>
+          <Gamepad2 className="size-5 shrink-0" aria-hidden="true" />
+          <span className="max-w-full truncate">{t('navigation.sidebar.games')}</span>
+        </Link>
+
+        <Link
+          href="/diary"
+          aria-current={isDiaryActive ? 'page' : undefined}
+          className={cn(
+            'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[10px] font-medium leading-tight transition-colors',
+            isDiaryActive ? 'text-primary' : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          <BookText className="size-5 shrink-0" aria-hidden="true" />
+          <span className="max-w-full truncate">{t('navigation.sidebar.diary')}</span>
         </Link>
 
         <Link
           href="/settings/privacy"
           aria-current={isSettingsActive ? 'page' : undefined}
           className={cn(
-            'flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium transition-colors',
+            'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[10px] font-medium leading-tight transition-colors',
             isSettingsActive ? 'text-primary' : 'text-muted-foreground hover:text-foreground',
           )}
         >
-          <Settings className="size-5" aria-hidden="true" />
-          <span>{t('navigation.sidebar.settings')}</span>
+          <Settings className="size-5 shrink-0" aria-hidden="true" />
+          <span className="max-w-full truncate">{t('navigation.sidebar.settings')}</span>
         </Link>
 
         <button
           type="button"
           disabled={loggingOut}
           onClick={() => void handleLogout()}
-          className="flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium text-destructive transition-colors hover:opacity-80 disabled:opacity-50"
+          className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[10px] font-medium leading-tight text-destructive transition-colors hover:opacity-80 disabled:opacity-50"
         >
           {loggingOut ? (
-            <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+            <Loader2 className="size-5 shrink-0 animate-spin" aria-hidden="true" />
           ) : (
-            <LogOut className="size-5" aria-hidden="true" />
+            <LogOut className="size-5 shrink-0" aria-hidden="true" />
           )}
-          <span>{t('navigation.sidebar.logout')}</span>
+          <span className="max-w-full truncate">{t('navigation.sidebar.logout')}</span>
         </button>
       </nav>
     </>

@@ -258,7 +258,7 @@ export const enMessagesSlice: DeepMessageShape<typeof viMessagesSlice> = {
     confirmPinLabel: 'Confirm PIN',
     confirmNewPinLabel: 'Confirm new PIN',
     forgotWarning:
-      'When you reset your PIN, the new PIN will sync messages from now on. Messages from before the reset cannot be restored on new devices.',
+      'When you reset your PIN, the new PIN will protect your private messages and personal diary entries from now on. Older messages and diary entries from before the reset cannot be restored on new devices.',
     sendResetOtp: 'Send verification code',
     sendingOtp: 'Sending code...',
     retryAfter: 'Try again in {seconds}s',

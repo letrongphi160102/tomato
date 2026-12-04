@@ -23,6 +23,7 @@ export interface CreateEncryptedUploadGrantInput {
   readonly storageKey: string;
   readonly exactSizeBytes: number;
   readonly expiresAt: Date;
+  readonly mediaScope?: 'chat' | 'diary';
 }
 
 export interface EncryptedUploadGrant {

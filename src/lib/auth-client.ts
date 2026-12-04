@@ -1,3 +1,5 @@
+import { cleanupDiaryClientOnLogout } from '@/lib/diary/diary-draft-store';
+
 const CSRF_COOKIE_NAMES = ['__Host-tomato_csrf', 'tomato_csrf'] as const;
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F]/;
@@ -293,6 +295,7 @@ export async function refreshAuthSession(
       }
       if (response.status === 401) {
         clearAccessTokenFreshness();
+        void cleanupDiaryClientOnLogout();
       }
       return false;
     } catch {

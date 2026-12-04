@@ -60,6 +60,8 @@ function makeUserRow(overrides: Partial<UserRow> = {}): UserRow {
     followersCount: 12,
     followingCount: 5,
     handleChangedAt: null,
+    timezone: null,
+    timezoneChangedAt: null,
     gender: 'female',
     dateOfBirth: '1999-01-10',
     status: 'active',

@@ -160,3 +160,9 @@ export const FLAPPY_ORBS_RUN_STATUSES = ['in_progress', 'completed', 'abandoned'
 export type FlappyOrbsRunStatus = (typeof FLAPPY_ORBS_RUN_STATUSES)[number];
 
 export const flappyOrbsRunStatusEnum = pgEnum('flappy_orbs_run_status', FLAPPY_ORBS_RUN_STATUSES);
+
+export const DIARY_IMAGE_STATUSES = ['pending', 'committed'] as const;
+
+export type DiaryImageStatus = (typeof DIARY_IMAGE_STATUSES)[number];
+
+export const diaryImageStatusEnum = pgEnum('diary_image_status', DIARY_IMAGE_STATUSES);

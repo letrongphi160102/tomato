@@ -442,6 +442,42 @@ export const GAME_RATE_LIMITS = Object.freeze({
   }),
 } satisfies Record<string, RateLimitRule>);
 
+/**
+ * Standardized rate-limit thresholds for Private Diary endpoints & user timezone updates.
+ */
+export const DIARY_RATE_LIMITS = Object.freeze({
+  readByUser: Object.freeze({
+    limit: 120,
+    windowSeconds: 60,
+    strategy: 'sliding_window',
+  }),
+  writeEntryByUser: Object.freeze({
+    limit: 30,
+    windowSeconds: 60,
+    strategy: 'sliding_window',
+  }),
+  deleteEntryByUser: Object.freeze({
+    limit: 20,
+    windowSeconds: 60,
+    strategy: 'sliding_window',
+  }),
+  uploadTokenByUser: Object.freeze({
+    limit: 40,
+    windowSeconds: 60,
+    strategy: 'sliding_window',
+  }),
+  downloadImageByUser: Object.freeze({
+    limit: 120,
+    windowSeconds: 60,
+    strategy: 'sliding_window',
+  }),
+  updateTimezoneByUser: Object.freeze({
+    limit: 10,
+    windowSeconds: 15 * 60,
+    strategy: 'sliding_window',
+  }),
+} satisfies Record<string, RateLimitRule>);
+
 // Atomic Fixed Window Lua script: checks the quota, increments the counter only when capacity remains,
 // and sets PEXPIRE in the same operation to prevent race conditions or orphaned keys without a TTL.
 const FIXED_WINDOW_LUA = `

@@ -85,6 +85,8 @@ function makePrincipal(overrides?: {
     followersCount: 0,
     followingCount: 0,
     handleChangedAt: null,
+    timezone: null,
+    timezoneChangedAt: null,
     gender: 'female',
     dateOfBirth: '1999-05-05',
     status: 'active',

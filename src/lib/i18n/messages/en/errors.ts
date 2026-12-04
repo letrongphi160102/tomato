@@ -42,6 +42,14 @@ export const enErrors: DeepMessageShape<typeof viErrors> = {
     CALL_BUSY: 'This person is currently busy on another call.',
     CALL_ALREADY_ENDED: 'This call has already ended.',
     CALL_INVALID_STATE: 'This action cannot be performed in the current call state.',
+    DIARY_ENTRY_LOCKED: 'The editing window for this day’s diary entry has ended.',
+    DIARY_VERSION_CONFLICT:
+      'Today’s entry was just updated on another device. Reload the latest version before saving.',
+    DIARY_ALREADY_EXISTS_TODAY:
+      'You already wrote an entry for today. You can edit today’s entry instead.',
+    DIARY_IMAGE_LIMIT_REACHED: 'Each diary entry can include up to 6 photos.',
+    DIARY_TIMEZONE_COOLDOWN:
+      'You can only change your time zone once every 24 hours. Please try again later.',
     PAYLOAD_TOO_LARGE: 'The submitted data exceeds the allowed size limit.',
     INTERNAL_ERROR: 'Something went wrong on our end. Please try again later.',
   },
@@ -194,6 +202,15 @@ export const enErrors: DeepMessageShape<typeof viErrors> = {
     flappyOrbsExpired: 'This run has expired. A fresh run will be prepared for your next flight.',
     flappyOrbsInvalidRun: 'Unable to verify this run result. Please start a fresh flight.',
     flappyOrbsInvalidDuration: 'The run duration is invalid.',
+    diaryImageUploadNotReady: 'Photo upload did not finish yet. Please try again.',
+    diaryImageIntegrityMismatch: 'Uploaded photo does not match its expected size or data.',
+    diaryImageInvalidContentType: 'Invalid photo upload format.',
+    diaryImageQuotaReached:
+      'You have too many unsaved photos queued. Please save your entry or try again in a few minutes.',
+    diaryImagePublicIdConflict: 'This photo upload already exists. Please try again.',
+    diaryEntryPublicIdConflict: 'This diary entry identifier already exists. Please try again.',
+    diaryTimezoneInvalid: 'Invalid time zone. Please choose a valid time zone.',
+    diaryVersionRequired: 'Missing diary entry version for a safe update.',
   },
   e2ee: {
     WEBCRYPTO_UNAVAILABLE: 'Your browser does not support private message protection.',

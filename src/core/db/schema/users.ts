@@ -38,6 +38,10 @@ export const users = pgTable(
     followersCount: integer('followers_count').notNull().default(0),
     followingCount: integer('following_count').notNull().default(0),
     handleChangedAt: timestamp('handle_changed_at', { withTimezone: true }),
+    // User's canonical IANA timezone for Diary same-day boundaries (auto-detected once on first Diary visit,
+    // manually changeable at most once every 24h via Display Settings).
+    timezone: varchar('timezone', { length: 64 }),
+    timezoneChangedAt: timestamp('timezone_changed_at', { withTimezone: true }),
     gender: userGenderEnum('gender').notNull(),
     dateOfBirth: date('date_of_birth', { mode: 'string' }).notNull(),
     status: userStatusEnum('status').notNull().default('pending_verification'),

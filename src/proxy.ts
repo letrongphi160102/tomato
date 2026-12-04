@@ -24,7 +24,9 @@ function isProtectedAppRoute(pathname: string): boolean {
     pathname === '/u' ||
     pathname.startsWith('/u/') ||
     pathname === '/messages' ||
-    pathname.startsWith('/messages/')
+    pathname.startsWith('/messages/') ||
+    pathname === '/diary' ||
+    pathname.startsWith('/diary/')
   );
 }
 
@@ -52,8 +54,14 @@ function isNoStoreApiRoute(pathname: string): boolean {
     pathname.startsWith('/api/v1/calls/') ||
     pathname === '/api/v1/games' ||
     pathname.startsWith('/api/v1/games/') ||
+    pathname === '/api/v1/diary' ||
+    pathname.startsWith('/api/v1/diary/') ||
     pathname === '/api/v1/media/local/chat' ||
-    pathname.startsWith('/api/v1/media/local/chat/')
+    pathname.startsWith('/api/v1/media/local/chat/') ||
+    pathname === '/api/v1/media/local/diary' ||
+    pathname.startsWith('/api/v1/media/local/diary/') ||
+    pathname === '/api/schedules' ||
+    pathname.startsWith('/api/schedules/')
   );
 }
 

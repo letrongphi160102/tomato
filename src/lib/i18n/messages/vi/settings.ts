@@ -28,6 +28,17 @@ export const viSettings = {
     languageViDescription: 'Ngôn ngữ mặc định của Tomato.',
     languageEnLabel: 'English',
     languageEnDescription: 'Hiển thị toàn bộ giao diện bằng tiếng Anh.',
+    timezoneTitle: 'Múi giờ',
+    timezoneDescription:
+      'Múi giờ dùng để xác định ngày hiện tại và mốc nửa đêm cho sổ nhật ký của bạn. Để tránh thay đổi ngày viết, bạn chỉ có thể đổi múi giờ một lần mỗi 24 giờ.',
+    timezoneSelectLabel: 'Chọn múi giờ của bạn',
+    timezoneCurrentHint: 'Múi giờ hiện tại: {timezone}',
+    timezoneSaveButton: 'Lưu múi giờ',
+    timezoneSaving: 'Đang lưu...',
+    timezoneSavedSuccess: 'Đã cập nhật múi giờ thành công.',
+    timezoneCooldownHint: 'Bạn có thể đổi múi giờ lại sau {time}.',
+    timezoneLoadError: 'Không thể tải thông tin múi giờ lúc này.',
+    timezoneSaveError: 'Không thể cập nhật múi giờ lúc này. Vui lòng thử lại.',
   },
   account: {
     title: 'Tổng quan tài khoản',
