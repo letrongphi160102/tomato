@@ -77,10 +77,7 @@ self.onmessage = async (event: MessageEvent<WorkerProcessRequest>) => {
       }
 
       // Compute compact ThumbHash (~25B) on a <=100px OffscreenCanvas sample.
-      const thumbScale = Math.min(
-        1,
-        THUMBHASH_MAX_DIMENSION / Math.max(targetWidth, targetHeight),
-      );
+      const thumbScale = Math.min(1, THUMBHASH_MAX_DIMENSION / Math.max(targetWidth, targetHeight));
       const thumbW = Math.max(1, Math.min(100, Math.round(targetWidth * thumbScale)));
       const thumbH = Math.max(1, Math.min(100, Math.round(targetHeight * thumbScale)));
       const thumbCanvas = new OffscreenCanvas(thumbW, thumbH);
@@ -92,7 +89,11 @@ self.onmessage = async (event: MessageEvent<WorkerProcessRequest>) => {
         thumbhash = rgbaToThumbHashBase64(
           thumbW,
           thumbH,
-          new Uint8Array(imageData.data.buffer, imageData.data.byteOffset, imageData.data.byteLength),
+          new Uint8Array(
+            imageData.data.buffer,
+            imageData.data.byteOffset,
+            imageData.data.byteLength,
+          ),
         );
       }
 

@@ -76,7 +76,10 @@ interface ApiErrorPayload {
   };
 }
 
-function parseYearMonthFromDate(dateStr: string): { readonly year: number; readonly month: number } {
+function parseYearMonthFromDate(dateStr: string): {
+  readonly year: number;
+  readonly month: number;
+} {
   const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(dateStr);
   if (match) {
     return { year: Number(match[1]), month: Number(match[2]) };
@@ -385,7 +388,11 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
             const grant = (await grantRes.json()) as DiaryImageDownloadGrantDto;
             const binRes = grant.downloadUrl.startsWith('/')
               ? await authFetch(grant.downloadUrl, { method: 'GET' })
-              : await fetch(grant.downloadUrl, { method: 'GET', mode: 'cors', credentials: 'omit' });
+              : await fetch(grant.downloadUrl, {
+                  method: 'GET',
+                  mode: 'cors',
+                  credentials: 'omit',
+                });
             if (!binRes.ok) {
               throw new Error('DOWNLOAD_FAILED');
             }
@@ -522,10 +529,9 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
       setLoadingArchiveEntry(true);
       setIsEditingArchiveToday(false);
       try {
-        const res = await authFetch(
-          `/api/v1/diary/entries/${encodeURIComponent(entryPublicId)}`,
-          { method: 'GET' },
-        );
+        const res = await authFetch(`/api/v1/diary/entries/${encodeURIComponent(entryPublicId)}`, {
+          method: 'GET',
+        });
         if (!res.ok) {
           setSelectedArchiveEntry(null);
           return;
@@ -794,7 +800,11 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
         return filtered;
       }
       return [
-        { entryPublicId: savedDto.publicId, entryDate: savedDto.entryDate, plainText: decryptedText },
+        {
+          entryPublicId: savedDto.publicId,
+          entryDate: savedDto.entryDate,
+          plainText: decryptedText,
+        },
         ...filtered,
       ];
     });

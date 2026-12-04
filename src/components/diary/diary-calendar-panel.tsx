@@ -185,11 +185,15 @@ export function DiaryCalendarPanel({
             ) : null}
 
             {searchQuery.trim().length > 0 && searchQuery.trim().length < 2 ? (
-              <p className="text-[11px] text-muted-foreground">{t('diary.calendar.searchMinChars')}</p>
+              <p className="text-[11px] text-muted-foreground">
+                {t('diary.calendar.searchMinChars')}
+              </p>
             ) : null}
 
             {searchQuery.trim().length >= 2 && !searchIndexing && searchMatches.length === 0 ? (
-              <p className="text-[11px] text-muted-foreground">{t('diary.calendar.searchNoResults')}</p>
+              <p className="text-[11px] text-muted-foreground">
+                {t('diary.calendar.searchNoResults')}
+              </p>
             ) : null}
 
             {searchMatches.length > 0 ? (

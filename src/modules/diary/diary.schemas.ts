@@ -93,12 +93,7 @@ export const createDiaryEntryInputSchema = z
   .object({
     entryPublicId: diaryPublicIdParamSchema,
     expectedEntryDate: diaryDateStringSchema,
-    ciphertext: z
-      .string()
-      .trim()
-      .min(16)
-      .max(MAX_DIARY_CIPHERTEXT_LENGTH)
-      .regex(BASE64URL_REGEX),
+    ciphertext: z.string().trim().min(16).max(MAX_DIARY_CIPHERTEXT_LENGTH).regex(BASE64URL_REGEX),
     cryptoHeader: diaryCryptoHeaderSchema,
     imagePublicIds: uniqueImagePublicIdsSchema.default([]),
   })
@@ -107,12 +102,7 @@ export const createDiaryEntryInputSchema = z
 export const updateDiaryEntryInputSchema = z
   .object({
     version: z.number().int().min(1).max(1_000_000).optional(),
-    ciphertext: z
-      .string()
-      .trim()
-      .min(16)
-      .max(MAX_DIARY_CIPHERTEXT_LENGTH)
-      .regex(BASE64URL_REGEX),
+    ciphertext: z.string().trim().min(16).max(MAX_DIARY_CIPHERTEXT_LENGTH).regex(BASE64URL_REGEX),
     cryptoHeader: diaryCryptoHeaderSchema,
     imagePublicIds: uniqueImagePublicIdsSchema.default([]),
   })

@@ -37,7 +37,9 @@ function createAllowAllRateLimiter(): RateLimiter {
   return new RateLimiter(fakeRedis);
 }
 
-function makePrincipal(overrides: { id?: string; publicId?: string; timezone?: string | null } = {}): AuthenticatedPrincipal {
+function makePrincipal(
+  overrides: { id?: string; publicId?: string; timezone?: string | null } = {},
+): AuthenticatedPrincipal {
   const id = overrides.id ?? generateUuidV7();
   const publicId = overrides.publicId ?? generatePublicId();
   return {
@@ -137,7 +139,11 @@ class InMemoryDiaryRepository implements DiaryRepositoryLike {
       timezoneChangedAt: null,
     };
     if (input.onlyIfNull && current.timezone !== null) {
-      return { updated: false, timezone: current.timezone, timezoneChangedAt: current.timezoneChangedAt };
+      return {
+        updated: false,
+        timezone: current.timezone,
+        timezoneChangedAt: current.timezoneChangedAt,
+      };
     }
     const next = { timezone: input.timezone, timezoneChangedAt: input.timezoneChangedAt };
     this.userTimezones.set(input.userId, next);
@@ -200,7 +206,8 @@ class InMemoryDiaryRepository implements DiaryRepositoryLike {
     let rows = Array.from(this.entries.values()).filter((e) => e.userId === input.userId);
     if (input.monthRange) {
       rows = rows.filter(
-        (e) => e.entryDate >= input.monthRange!.startDate && e.entryDate <= input.monthRange!.endDate,
+        (e) =>
+          e.entryDate >= input.monthRange!.startDate && e.entryDate <= input.monthRange!.endDate,
       );
     }
     rows.sort((a, b) => {
@@ -225,10 +232,14 @@ class InMemoryDiaryRepository implements DiaryRepositoryLike {
     );
   }
 
-  async insertEntry(input: Omit<DiaryEntryRow, 'createdAt' | 'updatedAt'> & { readonly now: Date }) {
+  async insertEntry(
+    input: Omit<DiaryEntryRow, 'createdAt' | 'updatedAt'> & { readonly now: Date },
+  ) {
     for (const existing of this.entries.values()) {
       if (existing.userId === input.userId && existing.entryDate === input.entryDate) {
-        const err = new Error('duplicate key value violates unique constraint "uq_diary_entries_user_date"') as Error & {
+        const err = new Error(
+          'duplicate key value violates unique constraint "uq_diary_entries_user_date"',
+        ) as Error & {
           code?: string;
           constraint?: string;
         };
@@ -237,7 +248,10 @@ class InMemoryDiaryRepository implements DiaryRepositoryLike {
         throw err;
       }
       if (existing.publicId === input.publicId) {
-        const err = new Error('duplicate public_id') as Error & { code?: string; constraint?: string };
+        const err = new Error('duplicate public_id') as Error & {
+          code?: string;
+          constraint?: string;
+        };
         err.code = '23505';
         err.constraint = 'diary_entries_public_id_unique';
         throw err;
@@ -271,7 +285,11 @@ class InMemoryDiaryRepository implements DiaryRepositoryLike {
     readonly now: Date;
   }) {
     const existing = this.entries.get(input.entryId);
-    if (!existing || existing.userId !== input.userId || existing.version !== input.expectedVersion) {
+    if (
+      !existing ||
+      existing.userId !== input.userId ||
+      existing.version !== input.expectedVersion
+    ) {
       return null;
     }
     const updated: DiaryEntryRow = {
@@ -306,10 +324,17 @@ class InMemoryDiaryRepository implements DiaryRepositoryLike {
     ).length;
   }
 
-  async insertPendingImage(input: Omit<DiaryImageRow, 'entryId' | 'displayOrder' | 'status' | 'createdAt'> & { readonly now: Date }) {
+  async insertPendingImage(
+    input: Omit<DiaryImageRow, 'entryId' | 'displayOrder' | 'status' | 'createdAt'> & {
+      readonly now: Date;
+    },
+  ) {
     for (const img of this.images.values()) {
       if (img.publicId === input.publicId) {
-        const err = new Error('duplicate image public_id') as Error & { code?: string; constraint?: string };
+        const err = new Error('duplicate image public_id') as Error & {
+          code?: string;
+          constraint?: string;
+        };
         err.code = '23505';
         err.constraint = 'diary_images_public_id_unique';
         throw err;
@@ -398,7 +423,13 @@ class InMemoryDiaryRepository implements DiaryRepositoryLike {
   }
 
   async enqueueStorageDeletions(
-    items: readonly { readonly id: string; readonly userId: string | null; readonly storageKey: string; readonly storageUrl: string | null; readonly now: Date }[],
+    items: readonly {
+      readonly id: string;
+      readonly userId: string | null;
+      readonly storageKey: string;
+      readonly storageUrl: string | null;
+      readonly now: Date;
+    }[],
   ) {
     const rows: DiaryStorageDeletionRow[] = [];
     for (const item of items) {
@@ -434,11 +465,15 @@ class InMemoryDiaryRepository implements DiaryRepositoryLike {
     return false;
   }
 
-  async listDueStorageDeletionsForUser(userId: string, now: Date, maxAttempts: number, limit: number) {
+  async listDueStorageDeletionsForUser(
+    userId: string,
+    now: Date,
+    maxAttempts: number,
+    limit: number,
+  ) {
     return Array.from(this.outbox.values())
       .filter(
-        (row) =>
-          row.userId === userId && row.nextAttemptAt <= now && row.attempts < maxAttempts,
+        (row) => row.userId === userId && row.nextAttemptAt <= now && row.attempts < maxAttempts,
       )
       .slice(0, limit);
   }
@@ -450,7 +485,12 @@ class InMemoryDiaryRepository implements DiaryRepositoryLike {
     }
   }
 
-  async failStorageDeletionForUser(id: string, userId: string, nextAttemptAt: Date, lastError: string) {
+  async failStorageDeletionForUser(
+    id: string,
+    userId: string,
+    nextAttemptAt: Date,
+    lastError: string,
+  ) {
     const row = this.outbox.get(id);
     if (row && row.userId === userId) {
       this.outbox.set(id, {

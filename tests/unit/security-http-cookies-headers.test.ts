@@ -387,7 +387,9 @@ describe('Security Headers, Cookies & HTTP Error Response', () => {
 
     const unauthDiaryRes = proxy(new NextRequest('http://localhost:3000/diary'));
     expect(unauthDiaryRes.status).toBe(307);
-    expect(unauthDiaryRes.headers.get('location')).toBe('http://localhost:3000/login?next=%2Fdiary');
+    expect(unauthDiaryRes.headers.get('location')).toBe(
+      'http://localhost:3000/login?next=%2Fdiary',
+    );
     expect(unauthDiaryRes.headers.get('Cache-Control')).toBe(AUTH_CACHE_CONTROL_HEADER);
 
     for (const apiPath of [

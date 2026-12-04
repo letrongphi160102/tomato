@@ -22,7 +22,11 @@ import {
   thumbHashBase64ToRgba,
 } from '@/lib/diary/thumbhash';
 import { createPinProtectedKeyBackup } from '@/lib/e2ee/pin-backup';
-import { computeDeviceKeyFingerprint, getWebCrypto, normalizePublicP256Jwk } from '@/lib/e2ee/utils';
+import {
+  computeDeviceKeyFingerprint,
+  getWebCrypto,
+  normalizePublicP256Jwk,
+} from '@/lib/e2ee/utils';
 import type { E2eeDeviceKeyPairMaterial } from '@/lib/e2ee/types';
 
 async function generateTestKeyMaterial(userPublicId: string): Promise<E2eeDeviceKeyPairMaterial> {
@@ -177,7 +181,10 @@ describe('Unit Diary Client Lib — Zero-Knowledge E2EE, ThumbHash, Drafts & Sea
         ciphertext: forgedByBootstrap.ciphertext,
         cryptoHeader: forgedByBootstrap.cryptoHeader,
         localKeyMaterials: [syncKey, bootstrapDevice],
-        trustedSigningFingerprints: new Set([syncKey.keyFingerprint, bootstrapDevice.keyFingerprint]),
+        trustedSigningFingerprints: new Set([
+          syncKey.keyFingerprint,
+          bootstrapDevice.keyFingerprint,
+        ]),
         excludedBootstrapKeyFingerprint: bootstrapDevice.keyFingerprint,
       }),
     ).rejects.toThrow();

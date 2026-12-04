@@ -84,7 +84,11 @@ export interface DiaryEntryComposerProps {
   readonly excludedBootstrapKeyFingerprint: string;
   readonly autoOpenPhotoPicker?: boolean;
   readonly onConsumeAutoOpenPhotoPicker?: () => void;
-  readonly onSaved: (entry: DiaryEntryDto, decryptedText: string, decryptedImages: readonly DiaryDecryptedImageMeta[]) => void;
+  readonly onSaved: (
+    entry: DiaryEntryDto,
+    decryptedText: string,
+    decryptedImages: readonly DiaryDecryptedImageMeta[],
+  ) => void;
   readonly onCancelEdit?: () => void;
   readonly onRefreshToday: () => void;
 }
@@ -98,7 +102,10 @@ interface ApiErrorResponse {
 }
 
 function generateClientUuidV4(): string {
-  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.randomUUID === 'function') {
+  if (
+    typeof globalThis.crypto !== 'undefined' &&
+    typeof globalThis.crypto.randomUUID === 'function'
+  ) {
     return globalThis.crypto.randomUUID().toLowerCase();
   }
   const bytes = new Uint8Array(16);
@@ -399,9 +406,7 @@ export function DiaryEntryComposer({
 
       setPhotos((prev) => [...prev, ...processedItems].slice(0, MAX_DIARY_IMAGES));
     } catch (error) {
-      setErrorBanner(
-        translateE2eeError(error, messages, 'diary.composer.photoProcessError'),
-      );
+      setErrorBanner(translateE2eeError(error, messages, 'diary.composer.photoProcessError'));
     } finally {
       setProcessingPhotos(false);
     }
@@ -733,7 +738,9 @@ export function DiaryEntryComposer({
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <div className="space-y-1">
-              <p className="font-semibold text-foreground">{t('diary.composer.lockedBannerTitle')}</p>
+              <p className="font-semibold text-foreground">
+                {t('diary.composer.lockedBannerTitle')}
+              </p>
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {t('diary.composer.lockedBannerDescription')}
               </p>
@@ -749,15 +756,12 @@ export function DiaryEntryComposer({
             >
               <Copy className="size-3.5" aria-hidden="true" />
               <span>
-                {copiedNotice ? t('diary.composer.draftCopied') : t('diary.composer.copyDraftButton')}
+                {copiedNotice
+                  ? t('diary.composer.draftCopied')
+                  : t('diary.composer.copyDraftButton')}
               </span>
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={onRefreshToday}
-              className="gap-1.5 rounded-xl"
-            >
+            <Button type="button" size="sm" onClick={onRefreshToday} className="gap-1.5 rounded-xl">
               <RefreshCw className="size-3.5" aria-hidden="true" />
               <span>{t('diary.composer.switchToNewToday')}</span>
             </Button>
@@ -792,15 +796,12 @@ export function DiaryEntryComposer({
             >
               <Copy className="size-3.5" aria-hidden="true" />
               <span>
-                {copiedNotice ? t('diary.composer.draftCopied') : t('diary.composer.copyDraftButton')}
+                {copiedNotice
+                  ? t('diary.composer.draftCopied')
+                  : t('diary.composer.copyDraftButton')}
               </span>
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={onRefreshToday}
-              className="gap-1.5 rounded-xl"
-            >
+            <Button type="button" size="sm" onClick={onRefreshToday} className="gap-1.5 rounded-xl">
               <RefreshCw className="size-3.5" aria-hidden="true" />
               <span>{t('diary.composer.reloadLatestButton')}</span>
             </Button>
@@ -861,60 +862,60 @@ export function DiaryEntryComposer({
               ? (existingEntry?.photoPreviewUrls.get(photo.meta.imagePublicId) ?? photo.previewUrl)
               : photo.previewUrl;
           return (
-          <div
-            key={photo.key}
-            className="group relative aspect-[4/3] overflow-hidden rounded-2xl border border-border/70 bg-muted/40"
-          >
-            {resolvedPreviewUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={resolvedPreviewUrl}
-                alt={t('diary.viewer.photoAlt', { index: index + 1 })}
-                className="size-full object-cover"
-              />
-            ) : (
-              <div className="flex size-full items-center justify-center">
-                <Loader2 className="size-5 animate-spin text-primary/70" aria-hidden="true" />
-              </div>
-            )}
-
-            {/* Reorder & Remove Controls */}
-            {!saving ? (
-              <div className="absolute inset-x-1.5 top-1.5 flex items-center justify-between gap-1">
-                <div className="flex items-center gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
-                  {index > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => handleMovePhoto(index, -1)}
-                      aria-label={t('diary.composer.movePhotoLeftAria')}
-                      className="inline-flex size-7 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-xs hover:bg-black/75"
-                    >
-                      <ArrowLeft className="size-3.5" aria-hidden="true" />
-                    </button>
-                  ) : null}
-                  {index < photos.length - 1 ? (
-                    <button
-                      type="button"
-                      onClick={() => handleMovePhoto(index, 1)}
-                      aria-label={t('diary.composer.movePhotoRightAria')}
-                      className="inline-flex size-7 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-xs hover:bg-black/75"
-                    >
-                      <ArrowRight className="size-3.5" aria-hidden="true" />
-                    </button>
-                  ) : null}
+            <div
+              key={photo.key}
+              className="group relative aspect-[4/3] overflow-hidden rounded-2xl border border-border/70 bg-muted/40"
+            >
+              {resolvedPreviewUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={resolvedPreviewUrl}
+                  alt={t('diary.viewer.photoAlt', { index: index + 1 })}
+                  className="size-full object-cover"
+                />
+              ) : (
+                <div className="flex size-full items-center justify-center">
+                  <Loader2 className="size-5 animate-spin text-primary/70" aria-hidden="true" />
                 </div>
+              )}
 
-                <button
-                  type="button"
-                  onClick={() => handleRemovePhoto(index)}
-                  aria-label={t('diary.composer.removePhotoAria')}
-                  className="inline-flex size-7 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-xs transition-colors hover:bg-destructive"
-                >
-                  <X className="size-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            ) : null}
-          </div>
+              {/* Reorder & Remove Controls */}
+              {!saving ? (
+                <div className="absolute inset-x-1.5 top-1.5 flex items-center justify-between gap-1">
+                  <div className="flex items-center gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                    {index > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => handleMovePhoto(index, -1)}
+                        aria-label={t('diary.composer.movePhotoLeftAria')}
+                        className="inline-flex size-7 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-xs hover:bg-black/75"
+                      >
+                        <ArrowLeft className="size-3.5" aria-hidden="true" />
+                      </button>
+                    ) : null}
+                    {index < photos.length - 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => handleMovePhoto(index, 1)}
+                        aria-label={t('diary.composer.movePhotoRightAria')}
+                        className="inline-flex size-7 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-xs hover:bg-black/75"
+                      >
+                        <ArrowRight className="size-3.5" aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleRemovePhoto(index)}
+                    aria-label={t('diary.composer.removePhotoAria')}
+                    className="inline-flex size-7 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-xs transition-colors hover:bg-destructive"
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              ) : null}
+            </div>
           );
         })}
 

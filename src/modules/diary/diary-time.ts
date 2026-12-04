@@ -58,7 +58,11 @@ export function isValidIanaTimeZone(raw: string): boolean {
     return false;
   }
   const trimmed = raw.trim();
-  if (trimmed.length === 0 || trimmed.length > 64 || !IANA_GEOGRAPHIC_TIMEZONE_REGEX.test(trimmed)) {
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > 64 ||
+    !IANA_GEOGRAPHIC_TIMEZONE_REGEX.test(trimmed)
+  ) {
     return false;
   }
   const cached = validatedTimeZonesCache.get(trimmed);

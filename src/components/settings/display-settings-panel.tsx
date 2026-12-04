@@ -1,7 +1,17 @@
 'use client';
 
 import * as React from 'react';
-import { AlertCircle, Check, CheckCircle2, Clock, Globe, Loader2, Monitor, Moon, Sun } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Clock,
+  Globe,
+  Loader2,
+  Monitor,
+  Moon,
+  Sun,
+} from 'lucide-react';
 
 import { useDisplayPreferences } from '@/components/settings/display-preferences-context';
 import { Alert, AlertDescription } from '@/components/ui/alert';

@@ -177,7 +177,10 @@ function computeNextOutboxAttempt(now: Date, currentAttempts: number): Date {
   return new Date(now.getTime() + (OUTBOX_BACKOFF_MS[idx] ?? 24 * 60 * 60 * 1000));
 }
 
-function getMonthDateBounds(year: number, month: number): {
+function getMonthDateBounds(
+  year: number,
+  month: number,
+): {
   readonly startDate: string;
   readonly endDate: string;
 } {
@@ -454,7 +457,10 @@ export class DiaryService {
     if (current.timezoneChangedAt) {
       const unlockAtMs = current.timezoneChangedAt.getTime() + TIMEZONE_CHANGE_COOLDOWN_MS;
       if (currentNow.getTime() < unlockAtMs) {
-        const retryAfterSeconds = Math.max(1, Math.ceil((unlockAtMs - currentNow.getTime()) / 1000));
+        const retryAfterSeconds = Math.max(
+          1,
+          Math.ceil((unlockAtMs - currentNow.getTime()) / 1000),
+        );
         throw new DiaryDomainError({
           status: 429,
           code: 'DIARY_TIMEZONE_COOLDOWN',
@@ -808,7 +814,11 @@ export class DiaryService {
     rawImagePublicId: string,
     body: Buffer,
     contentTypeHeader: string | null,
-  ): Promise<{ readonly uploaded: true; readonly imagePublicId: string; readonly byteLength: number }> {
+  ): Promise<{
+    readonly uploaded: true;
+    readonly imagePublicId: string;
+    readonly byteLength: number;
+  }> {
     assertDiaryAuthorized(actor, 'diary:write');
     await this.consumeRateLimitOrThrow(
       `diary:upload-token:user:${actor.user.id}`,
@@ -1285,7 +1295,11 @@ export class DiaryService {
   async deleteEntry(
     actor: AuthenticatedPrincipal,
     rawEntryPublicId: string,
-  ): Promise<{ readonly deleted: true; readonly entryPublicId: string; readonly entryDate: string }> {
+  ): Promise<{
+    readonly deleted: true;
+    readonly entryPublicId: string;
+    readonly entryDate: string;
+  }> {
     assertDiaryAuthorized(actor, 'diary:write');
     await this.consumeRateLimitOrThrow(
       `diary:delete:user:${actor.user.id}`,

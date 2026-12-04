@@ -24,7 +24,8 @@ export const enDiary: DeepMessageShape<typeof viDiary> = {
     draftSaved: 'Draft auto-saved on this device.',
     emptyValidation: 'Write a few words or add at least 1 photo before saving.',
     maxPhotosNotice: 'Each diary entry can include up to 6 photos.',
-    photoProcessError: 'Couldn’t process this image. Please choose a PNG, JPG, or WebP under 10 MB.',
+    photoProcessError:
+      'Couldn’t process this image. Please choose a PNG, JPG, or WebP under 10 MB.',
     midnightCountdownOne: '1 minute left to edit today’s entry.',
     midnightCountdownOther: '{minutes} minutes left to edit today’s entry.',
     lockedBannerTitle: 'It’s past midnight — editing for this day has closed.',

@@ -102,7 +102,11 @@ function extractCookies(response: Response, previous: CookieJar = {}): CookieJar
 function createHeaders(
   jar: CookieJar,
   ip: string,
-  options: { readonly includeCsrf?: boolean; readonly json?: boolean; readonly ifMatch?: string } = {},
+  options: {
+    readonly includeCsrf?: boolean;
+    readonly json?: boolean;
+    readonly ifMatch?: string;
+  } = {},
 ): Record<string, string> {
   const includeCsrf = options.includeCsrf ?? false;
   const cookies: string[] = [];

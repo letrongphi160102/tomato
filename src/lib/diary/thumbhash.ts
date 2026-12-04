@@ -167,10 +167,10 @@ export function thumbHashToRGBA(hash: Uint8Array): {
   const pDc = ((header24 >> 6) & 63) / 31.5 - 1;
   const qDc = ((header24 >> 12) & 63) / 31.5 - 1;
   const lScale = ((header24 >> 18) & 31) / 31;
-  const hasAlpha = (header24 >> 23) !== 0;
+  const hasAlpha = header24 >> 23 !== 0;
   const pScale = ((header16 >> 3) & 63) / 63;
   const qScale = ((header16 >> 9) & 63) / 63;
-  const isLandscape = (header16 >> 15) !== 0;
+  const isLandscape = header16 >> 15 !== 0;
   const lx = max(3, isLandscape ? (hasAlpha ? 5 : 7) : header16 & 7);
   const ly = max(3, isLandscape ? header16 & 7 : hasAlpha ? 5 : 7);
   const aDc = hasAlpha ? ((hash[5] ?? 0) & 15) / 15 : 1;

@@ -180,11 +180,7 @@ export interface DiaryRepositoryLike {
     limit: number,
   ): Promise<readonly MaintenanceOutboxRecord[]>;
   completeStorageDeletionSystem(id: string): Promise<boolean>;
-  failStorageDeletionSystem(
-    id: string,
-    nextAttemptAt: Date,
-    lastError: string,
-  ): Promise<boolean>;
+  failStorageDeletionSystem(id: string, nextAttemptAt: Date, lastError: string): Promise<boolean>;
 }
 
 function asDbExecutor(tx: unknown, fallback: () => Database): Database | DatabaseTransaction {
@@ -671,11 +667,7 @@ export class DiaryRepository implements DiaryRepositoryLike {
       .limit(limit);
   }
 
-  async deletePendingImageForUser(
-    imageId: string,
-    userId: string,
-    tx?: unknown,
-  ): Promise<boolean> {
+  async deletePendingImageForUser(imageId: string, userId: string, tx?: unknown): Promise<boolean> {
     const db = asDbExecutor(tx, this.getDatabase);
     const deleted = await db
       .delete(diaryImages)
@@ -744,7 +736,8 @@ export class DiaryRepository implements DiaryRepositoryLike {
     const result = await this.getDatabase().execute(
       sql`SELECT id, storage_key, storage_url FROM public.diary_list_expired_pending_images(${cutoff.toISOString()}::timestamptz, ${limit}::integer)`,
     );
-    const rows = (result as unknown as { readonly rows?: readonly Record<string, unknown>[] }).rows ?? [];
+    const rows =
+      (result as unknown as { readonly rows?: readonly Record<string, unknown>[] }).rows ?? [];
     return rows.map((row) => ({
       id: String(row.id),
       storageKey: String(row.storage_key),
@@ -756,7 +749,8 @@ export class DiaryRepository implements DiaryRepositoryLike {
     const result = await this.getDatabase().execute(
       sql`SELECT public.diary_delete_pending_image_by_id(${id}::uuid) AS deleted`,
     );
-    const rows = (result as unknown as { readonly rows?: readonly Record<string, unknown>[] }).rows ?? [];
+    const rows =
+      (result as unknown as { readonly rows?: readonly Record<string, unknown>[] }).rows ?? [];
     return Boolean(rows[0]?.deleted);
   }
 
@@ -768,7 +762,8 @@ export class DiaryRepository implements DiaryRepositoryLike {
     const result = await this.getDatabase().execute(
       sql`SELECT id, storage_key, storage_url, attempts FROM public.diary_list_due_storage_deletions(${now.toISOString()}::timestamptz, ${maxAttempts}::integer, ${limit}::integer)`,
     );
-    const rows = (result as unknown as { readonly rows?: readonly Record<string, unknown>[] }).rows ?? [];
+    const rows =
+      (result as unknown as { readonly rows?: readonly Record<string, unknown>[] }).rows ?? [];
     return rows.map((row) => ({
       id: String(row.id),
       storageKey: String(row.storage_key),
@@ -781,7 +776,8 @@ export class DiaryRepository implements DiaryRepositoryLike {
     const result = await this.getDatabase().execute(
       sql`SELECT public.diary_complete_storage_deletion(${id}::uuid) AS deleted`,
     );
-    const rows = (result as unknown as { readonly rows?: readonly Record<string, unknown>[] }).rows ?? [];
+    const rows =
+      (result as unknown as { readonly rows?: readonly Record<string, unknown>[] }).rows ?? [];
     return Boolean(rows[0]?.deleted);
   }
 
@@ -793,7 +789,8 @@ export class DiaryRepository implements DiaryRepositoryLike {
     const result = await this.getDatabase().execute(
       sql`SELECT public.diary_fail_storage_deletion(${id}::uuid, ${nextAttemptAt.toISOString()}::timestamptz, ${lastError.slice(0, 256)}::varchar) AS updated`,
     );
-    const rows = (result as unknown as { readonly rows?: readonly Record<string, unknown>[] }).rows ?? [];
+    const rows =
+      (result as unknown as { readonly rows?: readonly Record<string, unknown>[] }).rows ?? [];
     return Boolean(rows[0]?.updated);
   }
 }

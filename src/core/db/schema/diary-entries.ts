@@ -68,7 +68,10 @@ export const diaryEntries = pgTable(
       table.entryDate.desc(),
       table.id.desc(),
     ),
-    check('chk_diary_entries_image_count_range', sql`${table.imageCount} >= 0 AND ${table.imageCount} <= 6`),
+    check(
+      'chk_diary_entries_image_count_range',
+      sql`${table.imageCount} >= 0 AND ${table.imageCount} <= 6`,
+    ),
     check('chk_diary_entries_version_positive', sql`${table.version} >= 1`),
     check(
       'chk_diary_entries_ciphertext_length',

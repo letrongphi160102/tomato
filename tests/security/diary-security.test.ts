@@ -15,10 +15,7 @@ import { GET as imageDownloadGet } from '@/app/api/v1/diary/images/[imagePublicI
 import { POST as imageUploadTokenPost } from '@/app/api/v1/diary/images/upload-token/route';
 import { GET as todayGet } from '@/app/api/v1/diary/today/route';
 import { PUT as localDiaryMediaPut } from '@/app/api/v1/media/local/diary/[imagePublicId]/route';
-import {
-  GET as timezoneGet,
-  PATCH as timezonePatch,
-} from '@/app/api/v1/users/me/timezone/route';
+import { GET as timezoneGet, PATCH as timezonePatch } from '@/app/api/v1/users/me/timezone/route';
 import { getEnv } from '@/core/config/env';
 import { generatePublicId, generateUuidV7 } from '@/core/crypto/id';
 import type {
@@ -119,7 +116,11 @@ function makePrincipal(user: UserRow): AuthenticatedPrincipal {
 
 function createAuthHeaders(
   token: string,
-  options: { readonly includeCsrf?: boolean; readonly json?: boolean; readonly ifMatch?: string } = {},
+  options: {
+    readonly includeCsrf?: boolean;
+    readonly json?: boolean;
+    readonly ifMatch?: string;
+  } = {},
 ): Record<string, string> {
   const includeCsrf = options.includeCsrf ?? false;
   return {
@@ -294,11 +295,10 @@ function makeMockRepository(state: {
       }
       return img;
     }),
-    listImagesByPublicIdsForUser: vi.fn(
-      async (userId: string, imagePublicIds: readonly string[]) =>
-        imagePublicIds
-          .map((id) => state.images.get(id))
-          .filter((img): img is DiaryImageRow => Boolean(img && img.userId === userId)),
+    listImagesByPublicIdsForUser: vi.fn(async (userId: string, imagePublicIds: readonly string[]) =>
+      imagePublicIds
+        .map((id) => state.images.get(id))
+        .filter((img): img is DiaryImageRow => Boolean(img && img.userId === userId)),
     ),
     listCommittedImagesForEntry: vi.fn(async (entryId: string) => {
       for (const rec of state.entries.values()) {
@@ -363,7 +363,9 @@ describe('Diary Security Suite (AuthN, CSRF, BOLA, UUIDv7, Same-Day Lock, OCC, S
         }),
       ),
       todayGet(new Request(`${origin}/api/v1/diary/today`, { method: 'GET' })),
-      calendarGet(new Request(`${origin}/api/v1/diary/calendar?year=2026&month=12`, { method: 'GET' })),
+      calendarGet(
+        new Request(`${origin}/api/v1/diary/calendar?year=2026&month=12`, { method: 'GET' }),
+      ),
       entriesListGet(new Request(`${origin}/api/v1/diary/entries`, { method: 'GET' })),
       entriesCreatePost(
         new Request(`${origin}/api/v1/diary/entries`, {
@@ -378,10 +380,9 @@ describe('Diary Security Suite (AuthN, CSRF, BOLA, UUIDv7, Same-Day Lock, OCC, S
           body: JSON.stringify({}),
         }),
       ),
-      entryGet(
-        new Request(`${origin}/api/v1/diary/entries/${randomUuid}`, { method: 'GET' }),
-        { params: Promise.resolve({ entryPublicId: randomUuid }) },
-      ),
+      entryGet(new Request(`${origin}/api/v1/diary/entries/${randomUuid}`, { method: 'GET' }), {
+        params: Promise.resolve({ entryPublicId: randomUuid }),
+      }),
       entryPatch(
         new Request(`${origin}/api/v1/diary/entries/${randomUuid}`, {
           method: 'PATCH',
@@ -797,7 +798,9 @@ describe('Diary Security Suite (AuthN, CSRF, BOLA, UUIDv7, Same-Day Lock, OCC, S
     const diaryPageRes = proxy(new NextRequest(`${origin}/diary`));
     expect(diaryPageRes.status).toBe(307);
     expect(diaryPageRes.headers.get('location')).toContain('/login?next=%2Fdiary');
-    expect(diaryPageRes.headers.get('Content-Security-Policy')).toContain("worker-src 'self' blob:");
+    expect(diaryPageRes.headers.get('Content-Security-Policy')).toContain(
+      "worker-src 'self' blob:",
+    );
 
     // /api/v1/diary/* sets no-store + strict API default-src 'none' CSP
     const apiRes = proxy(new NextRequest(`${origin}/api/v1/diary/today`));
@@ -838,7 +841,8 @@ describe('Diary Security Suite (AuthN, CSRF, BOLA, UUIDv7, Same-Day Lock, OCC, S
     expect(joinedLog).not.toContain('TOP_SECRET_RAW_CT');
 
     const scrubbed = scrubSentryEvent({
-      message: 'Failed with {"diaryCiphertext":"SECRET_A","thumbhash":"SECRET_B","contentPayload":"SECRET_C"}',
+      message:
+        'Failed with {"diaryCiphertext":"SECRET_A","thumbhash":"SECRET_B","contentPayload":"SECRET_C"}',
       extra: {
         diaryCiphertext: 'SECRET_D',
         contentPayload: 'SECRET_E',

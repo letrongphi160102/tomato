@@ -77,10 +77,7 @@ export function DiaryDeleteDialog({
             <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
               <AlertTriangle className="size-5" aria-hidden="true" />
             </span>
-            <h2
-              id="diary-delete-dialog-title"
-              className="text-base font-semibold text-foreground"
-            >
+            <h2 id="diary-delete-dialog-title" className="text-base font-semibold text-foreground">
               {t('diary.deleteDialog.title')}
             </h2>
           </div>
@@ -105,7 +102,10 @@ export function DiaryDeleteDialog({
         </p>
 
         {errorMessage ? (
-          <p role="alert" className="mt-3 rounded-xl bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <p
+            role="alert"
+            className="mt-3 rounded-xl bg-destructive/10 px-3 py-2 text-xs text-destructive"
+          >
             {errorMessage}
           </p>
         ) : null}
