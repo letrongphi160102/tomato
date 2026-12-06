@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -404,5 +406,17 @@ describe('Unit Diary Client Lib — Zero-Knowledge E2EE, ThumbHash, Drafts & Sea
     expect(picked).toHaveLength(2);
     expect(picked[0]?.name).toBe('a.png');
     expect(picked[1]?.name).toBe('b.jpg');
+  });
+
+  it('uses zero-collapse CSS Grid mirror and overflow-anchor:none in DiaryEntryComposer so mobile archive typing never jumps scroll', () => {
+    const composerSource = readFileSync(
+      join(process.cwd(), 'src/components/diary/diary-entry-composer.tsx'),
+      'utf8',
+    );
+    expect(composerSource).not.toContain("style.height = 'auto'");
+    expect(composerSource).not.toContain('style.height = "auto"');
+    expect(composerSource).toContain('data-diary-textarea-mirror="true"');
+    expect(composerSource).toContain('grid-cols-[minmax(0,1fr)]');
+    expect(composerSource).toContain('[overflow-anchor:none]');
   });
 });

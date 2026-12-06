@@ -136,6 +136,12 @@ async function runWithConcurrency<T>(
   await Promise.all(runners);
 }
 
+// Shared typography and box-model classes for the CSS Grid mirror + textarea pair so both
+// wrap lines at the exact same pixel width and grow smoothly in a single layout pass
+// without ever collapsing textarea height on mobile browsers.
+const DIARY_EDITOR_SHARED_CLASSES =
+  'col-start-1 row-start-1 min-h-[200px] w-full min-w-0 border-0 p-0 font-sans text-base leading-7 tracking-normal whitespace-pre-wrap break-words';
+
 export function DiaryEntryComposer({
   mode,
   userPublicId,
@@ -397,16 +403,6 @@ export function DiaryEntryComposer({
 
     return () => clearTimeout(timer);
   }, [draftHydrated, entryDate, existingEntry, mode, photos, text, userPublicId]);
-
-  // Auto-grow textarea height smoothly without scroll jump.
-  React.useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) {
-      return;
-    }
-    el.style.height = 'auto';
-    el.style.height = `${Math.max(200, el.scrollHeight)}px`;
-  }, [text]);
 
   async function handleFilesSelected(event: React.ChangeEvent<HTMLInputElement>) {
     const pickedFiles = snapshotAndClearFileInput(event.target);
@@ -702,7 +698,7 @@ export function DiaryEntryComposer({
   const displayDate = formatDiaryDateDdMmYyyy(entryDate);
 
   return (
-    <section className="flex flex-col rounded-3xl border border-border/60 bg-card p-6 shadow-xs sm:p-7">
+    <section className="flex flex-col rounded-3xl border border-border/60 bg-card p-6 shadow-xs [overflow-anchor:none] sm:p-7">
       {/* Top Date Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex items-center gap-2 text-base font-semibold text-foreground">
@@ -816,24 +812,39 @@ export function DiaryEntryComposer({
         </p>
       ) : null}
 
-      {/* Main Borderless Prose Textarea */}
-      <textarea
-        ref={textareaRef}
-        value={text}
-        onChange={(e) => {
-          if (e.target.value.length <= MAX_DIARY_TEXT_LENGTH) {
-            setText(e.target.value);
-            if (errorBanner) {
-              setErrorBanner(null);
+      {/* Main Borderless Prose Textarea (Zero-collapse CSS Grid mirror prevents mobile scroll jumping) */}
+      <div className="mt-5 grid min-w-0 grid-cols-[minmax(0,1fr)] [overflow-anchor:none]">
+        <div
+          aria-hidden="true"
+          data-diary-textarea-mirror="true"
+          className={cn(
+            DIARY_EDITOR_SHARED_CLASSES,
+            'pointer-events-none invisible select-none pb-4',
+          )}
+        >
+          {`${text}\u200b`}
+        </div>
+        <textarea
+          ref={textareaRef}
+          value={text}
+          onChange={(e) => {
+            if (e.target.value.length <= MAX_DIARY_TEXT_LENGTH) {
+              setText(e.target.value);
+              if (errorBanner) {
+                setErrorBanner(null);
+              }
             }
-          }
-        }}
-        placeholder={t('diary.composer.placeholder')}
-        aria-label={t('diary.composer.textAria')}
-        disabled={saving}
-        rows={8}
-        className="mt-5 w-full resize-none bg-transparent text-base leading-7 text-foreground placeholder:text-xl placeholder:font-normal placeholder:text-muted-foreground/65 focus:outline-none disabled:opacity-60"
-      />
+          }}
+          placeholder={t('diary.composer.placeholder')}
+          aria-label={t('diary.composer.textAria')}
+          disabled={saving}
+          rows={1}
+          className={cn(
+            DIARY_EDITOR_SHARED_CLASSES,
+            'resize-none overflow-hidden bg-transparent text-foreground placeholder:text-xl placeholder:font-normal placeholder:text-muted-foreground/65 focus:outline-none disabled:opacity-60',
+          )}
+        />
+      </div>
 
       {/* Photo Counter */}
       <div className="mt-4 flex items-center justify-end text-xs font-medium text-muted-foreground">

@@ -1129,7 +1129,7 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
           {/* Mobile: Calendar stacks above Entry Card; Desktop: Entry Card Left + Calendar Right (Mockup 3) */}
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
             {/* Left Entry Viewer / Editor (order-2 on mobile, order-1 on desktop) */}
-            <div className="order-2 lg:order-1">
+            <div className="order-2 min-w-0 lg:order-1">
               {loadingArchiveEntry ? (
                 <div className="flex min-h-[320px] items-center justify-center rounded-3xl border border-border/60 bg-card p-8 shadow-xs">
                   <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
@@ -1209,7 +1209,7 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
             </div>
 
             {/* Right Calendar Panel (order-1 on mobile, order-2 on desktop) */}
-            <div className="order-1 lg:order-2">
+            <div className="order-1 min-w-0 lg:order-2">
               <DiaryCalendarPanel
                 year={calYear}
                 month={calMonth}
