@@ -275,14 +275,23 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
   }
 
   return (
-    <div className="space-y-6">
-      <Card className="shadow-sm">
-        <CardHeader className="flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="text-lg">{t('settings.editProfile.avatarCardTitle')}</CardTitle>
-            <CardDescription>{t('settings.editProfile.avatarCardDescription')}</CardDescription>
+    <div className="space-y-5 sm:space-y-6">
+      <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+        <CardHeader className="flex flex-col gap-3 border-b border-border/50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
+          <div className="min-w-0 space-y-1">
+            <CardTitle className="text-base sm:text-lg">
+              {t('settings.editProfile.avatarCardTitle')}
+            </CardTitle>
+            <CardDescription className="text-xs leading-relaxed sm:text-sm">
+              {t('settings.editProfile.avatarCardDescription')}
+            </CardDescription>
           </div>
-          <Button asChild variant="outline" size="sm" className="w-fit shrink-0">
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="h-10 w-full shrink-0 rounded-xl sm:h-9 sm:w-fit"
+          >
             <Link href={`/u/${encodeURIComponent(savedProfile.handle)}`}>
               <span>{t('settings.editProfile.viewProfile')}</span>
               <ExternalLink className="size-3.5" aria-hidden="true" />
@@ -290,16 +299,16 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
           </Button>
         </CardHeader>
 
-        <CardContent className="space-y-4 pt-6">
-          <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+        <CardContent className="space-y-4 px-4 py-4 sm:px-6 sm:py-6">
+          <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-5">
             <UserAvatar
               fullName={savedProfile.fullName}
               avatarUrl={savedProfile.avatarUrl}
               size="xl"
             />
 
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center gap-2.5">
+            <div className="w-full min-w-0 space-y-2.5 sm:w-auto">
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5">
                 <input
                   ref={fileInputRef}
                   id="profile-avatar-file"
@@ -315,6 +324,7 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
                   size="sm"
                   disabled={uploadingAvatar || removingAvatar}
                   onClick={() => fileInputRef.current?.click()}
+                  className="h-10 w-full rounded-xl sm:h-9 sm:w-auto"
                 >
                   <Camera className="size-4" aria-hidden="true" />
                   <span>{t('settings.editProfile.changeAvatar')}</span>
@@ -327,7 +337,7 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
                     size="sm"
                     disabled={uploadingAvatar || removingAvatar}
                     onClick={() => void handleRemoveAvatar()}
-                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    className="h-10 w-full rounded-xl text-destructive hover:bg-destructive/10 hover:text-destructive sm:h-9 sm:w-auto"
                   >
                     {removingAvatar ? (
                       <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -363,13 +373,17 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
         </CardContent>
       </Card>
 
-      <Card className="shadow-sm">
-        <CardHeader className="border-b pb-4">
-          <CardTitle className="text-lg">{t('settings.editProfile.profileCardTitle')}</CardTitle>
-          <CardDescription>{t('settings.editProfile.profileCardDescription')}</CardDescription>
+      <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+        <CardHeader className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
+          <CardTitle className="text-base sm:text-lg">
+            {t('settings.editProfile.profileCardTitle')}
+          </CardTitle>
+          <CardDescription className="text-xs leading-relaxed sm:text-sm">
+            {t('settings.editProfile.profileCardDescription')}
+          </CardDescription>
         </CardHeader>
 
-        <CardContent className="pt-6">
+        <CardContent className="px-4 py-4 sm:px-6 sm:py-6">
           <form
             onSubmit={(event) => void handleSaveProfile(event)}
             className="space-y-5"
@@ -406,6 +420,7 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
                   setFullName(event.target.value);
                   setProfileSuccess(null);
                 }}
+                className="h-11 rounded-xl text-base sm:h-10 sm:text-sm"
               />
               {fieldErrors.fullName ? (
                 <p className="text-xs font-medium text-destructive">{fieldErrors.fullName}</p>
@@ -432,7 +447,7 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
                     setHandle(event.target.value.replace(/^@+/, ''));
                     setProfileSuccess(null);
                   }}
-                  className="pl-7"
+                  className="h-11 rounded-xl pl-7 text-base sm:h-10 sm:text-sm"
                 />
               </div>
               {fieldErrors.handle ? (
@@ -472,7 +487,7 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
                   setBio(event.target.value);
                   setProfileSuccess(null);
                 }}
-                className="flex min-h-[96px] w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex min-h-[104px] w-full resize-none rounded-xl border border-input bg-transparent px-3 py-2.5 text-base shadow-xs transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
               />
               {fieldErrors.bio ? (
                 <p className="text-xs font-medium text-destructive">{fieldErrors.bio}</p>
@@ -483,7 +498,7 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
               <Button
                 type="submit"
                 disabled={savingProfile || !hasProfileChanges}
-                className="min-w-[136px]"
+                className="h-11 w-full rounded-xl sm:h-10 sm:w-auto sm:min-w-[144px]"
               >
                 {savingProfile ? (
                   <>

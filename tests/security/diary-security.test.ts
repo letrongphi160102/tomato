@@ -200,6 +200,15 @@ function makeMockRepository(state: {
       }
       return rec.entry;
     }),
+    findEarliestEntryDateForUser: vi.fn(async (userId: string) => {
+      let earliest: string | null = null;
+      for (const rec of state.entries.values()) {
+        if (rec.entry.userId === userId && (earliest === null || rec.entry.entryDate < earliest)) {
+          earliest = rec.entry.entryDate;
+        }
+      }
+      return earliest;
+    }),
     listCalendarDaysForMonth: vi.fn(async (userId: string) =>
       Array.from(state.entries.values())
         .filter((r) => r.entry.userId === userId)
@@ -309,7 +318,24 @@ function makeMockRepository(state: {
       return [];
     }),
     deleteImagesByIds: vi.fn(async () => undefined),
-    commitAndOrderImagesForEntry: vi.fn(async () => []),
+    commitAndOrderImagesForEntry: vi.fn(async ({ entryId, items }) => {
+      const committed: DiaryImageRow[] = [];
+      for (const item of items) {
+        for (const [pubId, img] of state.images.entries()) {
+          if (img.id === item.imageId) {
+            const updated: DiaryImageRow = {
+              ...img,
+              entryId,
+              displayOrder: item.displayOrder,
+              status: 'committed',
+            };
+            state.images.set(pubId, updated);
+            committed.push(updated);
+          }
+        }
+      }
+      return committed.sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
+    }),
     enqueueStorageDeletions: vi.fn(async () => []),
     listExpiredPendingImagesForUser: vi.fn(async () => []),
     deletePendingImageForUser: vi.fn(async () => false),
@@ -516,7 +542,7 @@ describe('Diary Security Suite (AuthN, CSRF, BOLA, UUIDv7, Same-Day Lock, OCC, S
     }
   });
 
-  it('enforces strict cross-account BOLA (uniform 404), hides UUIDv7, sets no-store, allows 6-photo edit replacement upload-token, and rejects past-midnight edits', async () => {
+  it('enforces strict cross-account BOLA (uniform 404), hides UUIDv7, sets no-store, returns earliestEntryDate, allows 6-photo replacement & past-day edits, and blocks stale-date creates', async () => {
     const origin = getTestOrigin();
     const aliceUser = makeUserRow({ username: 'alice_diary' });
     const bobUser = makeUserRow({ username: 'bob_attacker' });
@@ -685,9 +711,13 @@ describe('Diary Security Suite (AuthN, CSRF, BOLA, UUIDv7, Same-Day Lock, OCC, S
     );
     expect(occConflictRes.status).toBe(409);
 
-    // 5. Advance clock past midnight (`editable_until`) -> both PATCH and upload-token return 403 DIARY_ENTRY_LOCKED.
+    // 5. Advance clock past midnight (`editable_until`):
+    //    - Alice CAN edit her past entry and request replacement upload tokens anytime (200).
+    //    - Bob STILL receives uniform 404 NOT_FOUND on past-entry PATCH & upload-token.
+    //    - Creating a new entry with yesterday's stale expectedEntryDate STILL returns 403 DIARY_ENTRY_LOCKED.
+    //    - /today and /calendar return earliestEntryDate: '2026-12-03' with zero UUIDv7 leakage.
     currentNow = new Date('2026-12-03T17:00:00.000Z');
-    const lockedPatchRes = await entryPatch(
+    const pastEditPatchRes = await entryPatch(
       new Request(`${origin}/api/v1/diary/entries/${entryPublicId}`, {
         method: 'PATCH',
         headers: createAuthHeaders('alice-token', {
@@ -703,12 +733,15 @@ describe('Diary Security Suite (AuthN, CSRF, BOLA, UUIDv7, Same-Day Lock, OCC, S
       }),
       { params: Promise.resolve({ entryPublicId }) },
     );
-    expect(lockedPatchRes.status).toBe(403);
-    expect(((await lockedPatchRes.json()) as { error: { code: string } }).error.code).toBe(
-      'DIARY_ENTRY_LOCKED',
-    );
+    expect(pastEditPatchRes.status).toBe(200);
+    expect(pastEditPatchRes.headers.get('ETag')).toBe('"v3"');
+    const pastEditJson = (await pastEditPatchRes.json()) as {
+      entry: { version: number; isEditable: boolean };
+    };
+    expect(pastEditJson.entry.version).toBe(3);
+    expect(pastEditJson.entry.isEditable).toBe(true);
 
-    const lockedTokenRes = await imageUploadTokenPost(
+    const pastTokenRes = await imageUploadTokenPost(
       new Request(`${origin}/api/v1/diary/images/upload-token`, {
         method: 'POST',
         headers: createAuthHeaders('alice-token', { includeCsrf: true, json: true }),
@@ -722,9 +755,72 @@ describe('Diary Security Suite (AuthN, CSRF, BOLA, UUIDv7, Same-Day Lock, OCC, S
         }),
       }),
     );
-    expect(lockedTokenRes.status).toBe(403);
-    expect(((await lockedTokenRes.json()) as { error: { code: string } }).error.code).toBe(
+    expect(pastTokenRes.status).toBe(200);
+
+    const bobPastPatchRes = await entryPatch(
+      new Request(`${origin}/api/v1/diary/entries/${entryPublicId}`, {
+        method: 'PATCH',
+        headers: createAuthHeaders('bob-token', {
+          includeCsrf: true,
+          json: true,
+          ifMatch: '"v3"',
+        }),
+        body: JSON.stringify({
+          ciphertext: 'U2FsdGVkX19ib2JfYXR0YWNr',
+          cryptoHeader: makeValidCryptoHeader(),
+          imagePublicIds: [],
+        }),
+      }),
+      { params: Promise.resolve({ entryPublicId }) },
+    );
+    expect(bobPastPatchRes.status).toBe(404);
+    expect(((await bobPastPatchRes.json()) as { error: { code: string } }).error.code).toBe(
+      'NOT_FOUND',
+    );
+
+    const staleCreateRes = await entriesCreatePost(
+      new Request(`${origin}/api/v1/diary/entries`, {
+        method: 'POST',
+        headers: createAuthHeaders('alice-token', { includeCsrf: true, json: true }),
+        body: JSON.stringify({
+          entryPublicId: generatePublicId(),
+          expectedEntryDate: '2026-12-03',
+          ciphertext: 'U2FsdGVkX19zdGFsZQ',
+          cryptoHeader: makeValidCryptoHeader(),
+          imagePublicIds: [],
+        }),
+      }),
+    );
+    expect(staleCreateRes.status).toBe(403);
+    expect(((await staleCreateRes.json()) as { error: { code: string } }).error.code).toBe(
       'DIARY_ENTRY_LOCKED',
+    );
+
+    const [todayRes, calRes] = await Promise.all([
+      todayGet(
+        new Request(`${origin}/api/v1/diary/today`, {
+          method: 'GET',
+          headers: createAuthHeaders('alice-token'),
+        }),
+      ),
+      calendarGet(
+        new Request(`${origin}/api/v1/diary/calendar?year=2026&month=12`, {
+          method: 'GET',
+          headers: createAuthHeaders('alice-token'),
+        }),
+      ),
+    ]);
+    expect(todayRes.status).toBe(200);
+    expect(calRes.status).toBe(200);
+    const todayRaw = await todayRes.text();
+    const calRaw = await calRes.text();
+    expect(todayRaw).not.toContain(internalEntryId);
+    expect(calRaw).not.toContain(internalEntryId);
+    expect((JSON.parse(todayRaw) as { earliestEntryDate: string | null }).earliestEntryDate).toBe(
+      '2026-12-03',
+    );
+    expect((JSON.parse(calRaw) as { earliestEntryDate: string | null }).earliestEntryDate).toBe(
+      '2026-12-03',
     );
   });
 

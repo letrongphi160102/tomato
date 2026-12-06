@@ -103,13 +103,13 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
   const [activeView, setActiveView] = React.useState<'today' | 'archive'>(initialView);
 
   const [todayState, setTodayState] = React.useState<DiaryTodayStateDto | null>(null);
-  const [serverTimeOffsetMs, setServerTimeOffsetMs] = React.useState(0);
+  const [earliestEntryDate, setEarliestEntryDate] = React.useState<string | null>(null);
   const [loadingToday, setLoadingToday] = React.useState(true);
   const [todayError, setTodayError] = React.useState<string | null>(null);
 
   const [todayEntryView, setTodayEntryView] = React.useState<DecryptedDiaryEntryView | null>(null);
   const [isEditingToday, setIsEditingToday] = React.useState(false);
-  const [autoOpenPhotoPicker, setAutoOpenPhotoPicker] = React.useState(false);
+  const [pendingQuickAddFiles, setPendingQuickAddFiles] = React.useState<readonly File[]>([]);
 
   // Archive & Calendar State
   const initialYm = React.useMemo(
@@ -133,7 +133,7 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
     selectedArchiveEntryRef.current = selectedArchiveEntry;
   }, [selectedArchiveEntry]);
   const [loadingArchiveEntry, setLoadingArchiveEntry] = React.useState(false);
-  const [isEditingArchiveToday, setIsEditingArchiveToday] = React.useState(false);
+  const [isEditingArchiveEntry, setIsEditingArchiveEntry] = React.useState(false);
 
   // Progressive In-Browser Search State (Session RAM only, cleared on logout)
   const [searchOpen, setSearchOpen] = React.useState(false);
@@ -468,11 +468,8 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
         }
       }
 
-      const serverNowMs = Date.parse(data.serverNow);
-      if (!Number.isNaN(serverNowMs)) {
-        setServerTimeOffsetMs(serverNowMs - Date.now());
-      }
       setTodayState(data);
+      setEarliestEntryDate(data.earliestEntryDate);
       if (!calendarMonthInitializedRef.current) {
         calendarMonthInitializedRef.current = true;
         const ym = parseYearMonthFromDate(data.todayDate);
@@ -527,7 +524,8 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
   const loadArchiveEntryByPublicId = React.useCallback(
     async (entryPublicId: string) => {
       setLoadingArchiveEntry(true);
-      setIsEditingArchiveToday(false);
+      setIsEditingArchiveEntry(false);
+      setPendingQuickAddFiles([]);
       try {
         const res = await authFetch(`/api/v1/diary/entries/${encodeURIComponent(entryPublicId)}`, {
           method: 'GET',
@@ -564,6 +562,7 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
         }
         const data = (await res.json()) as DiaryCalendarMonthDto;
         setCalendarDays(data.days);
+        setEarliestEntryDate(data.earliestEntryDate);
 
         const deepLinkDate = pendingDeepLinkDateRef.current;
         if (deepLinkDate) {
@@ -695,7 +694,8 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
   function switchView(nextView: 'today' | 'archive', dateParam?: string | null) {
     setActiveView(nextView);
     setIsEditingToday(false);
-    setIsEditingArchiveToday(false);
+    setIsEditingArchiveEntry(false);
+    setPendingQuickAddFiles([]);
     const nextUrl =
       nextView === 'archive'
         ? dateParam
@@ -743,6 +743,7 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
     savedDto: DiaryEntryDto,
     decryptedText: string,
     decryptedImages: readonly DiaryDecryptedImageMeta[],
+    uploadedBlobsByImagePublicId?: ReadonlyMap<string, Blob>,
   ) {
     const previousImages =
       todayEntryView?.dto.publicId === savedDto.publicId
@@ -756,16 +757,48 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
       .filter((id) => !nextImageIdSet.has(id));
     prunePhotoObjectUrls(removedImageIds);
 
+    // Seed newly uploaded local photo blobs immediately into RAM ObjectURL cache to avoid a blank flash.
+    if (uploadedBlobsByImagePublicId && uploadedBlobsByImagePublicId.size > 0) {
+      const seededUrls = new Map<string, string>();
+      for (const [imgId, blob] of uploadedBlobsByImagePublicId.entries()) {
+        const objectUrl = URL.createObjectURL(blob);
+        registerDiaryObjectUrl(imgId, objectUrl);
+        seededUrls.set(imgId, objectUrl);
+      }
+      setPhotoUrls((prev) => {
+        const next = new Map(prev);
+        for (const [imgId, url] of seededUrls.entries()) {
+          next.set(imgId, url);
+        }
+        return next;
+      });
+    }
+
     const view: DecryptedDiaryEntryView = {
       dto: savedDto,
       text: decryptedText,
       images: decryptedImages,
       decryptionFailed: false,
     };
-    setTodayState((prev) => (prev ? { ...prev, entry: savedDto } : prev));
-    setTodayEntryView(view);
+
+    const isTodaySaved =
+      savedDto.entryDate === todayState?.todayDate ||
+      todayEntryView?.dto.publicId === savedDto.publicId;
+    if (isTodaySaved) {
+      setTodayState((prev) => (prev ? { ...prev, entry: savedDto } : prev));
+      setTodayEntryView(view);
+    }
+
+    setEarliestEntryDate((prev) => {
+      if (!prev || savedDto.entryDate < prev) {
+        return savedDto.entryDate;
+      }
+      return prev;
+    });
+
     setIsEditingToday(false);
-    setIsEditingArchiveToday(false);
+    setIsEditingArchiveEntry(false);
+    setPendingQuickAddFiles([]);
     if (selectedArchiveEntry?.dto.publicId === savedDto.publicId) {
       setSelectedArchiveEntry(view);
     }
@@ -840,6 +873,7 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
       }
 
       const deletedId = deleteTarget.publicId;
+      const deletedEntryDate = deleteTarget.entryDate;
       const deletedImageIds = new Set<string>(deleteTarget.images.map((img) => img.imagePublicId));
       if (todayEntryView?.dto.publicId === deletedId) {
         for (const img of todayEntryView.images) {
@@ -867,7 +901,16 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
 
       if (selectedArchiveEntry?.dto.publicId === deletedId) {
         setSelectedArchiveEntry(null);
-        setIsEditingArchiveToday(false);
+        setIsEditingArchiveEntry(false);
+      }
+
+      // If the earliest entry was deleted, refresh authoritative calendar bounds so `<` disables accurately.
+      if (earliestEntryDate && deletedEntryDate <= earliestEntryDate) {
+        if (activeView === 'archive') {
+          void loadCalendarMonth(calYear, calMonth, false);
+        } else {
+          void loadTodayState();
+        }
       }
     } catch {
       setDeleteError(t('diary.errors.networkError'));
@@ -982,8 +1025,15 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
   }
 
   const todayDate = todayState?.todayDate ?? new Date().toISOString().slice(0, 10);
-  const todayEditableUntil = todayState?.todayEditableUntil ?? new Date().toISOString();
   const excludedBootstrapFp = todayState?.excludedBootstrapKeyFingerprint ?? '';
+
+  const todayYm = parseYearMonthFromDate(todayDate);
+  const minCalendarYm = earliestEntryDate ? parseYearMonthFromDate(earliestEntryDate) : todayYm;
+  const currentCalOrdinal = calYear * 12 + (calMonth - 1);
+  const minCalOrdinal = minCalendarYm.year * 12 + (minCalendarYm.month - 1);
+  const maxCalOrdinal = todayYm.year * 12 + (todayYm.month - 1);
+  const canGoPrevMonth = currentCalOrdinal > minCalOrdinal;
+  const canGoNextMonth = currentCalOrdinal < maxCalOrdinal;
 
   const todayPhotosDisplay = todayEntryView ? buildPhotoDisplayList(todayEntryView.images) : [];
   const archivePhotosDisplay = selectedArchiveEntry
@@ -1015,8 +1065,6 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
                 mode={todayEntryView ? 'edit' : 'create'}
                 userPublicId={currentUserPublicId}
                 entryDate={todayEntryView?.dto.entryDate ?? todayDate}
-                editableUntilIso={todayEntryView?.dto.editableUntil ?? todayEditableUntil}
-                serverTimeOffsetMs={serverTimeOffsetMs}
                 existingEntry={
                   todayEntryView
                     ? {
@@ -1030,8 +1078,8 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
                 syncKeyMaterial={syncKeyMaterial}
                 targetDevices={targetDevices}
                 excludedBootstrapKeyFingerprint={excludedBootstrapFp}
-                autoOpenPhotoPicker={autoOpenPhotoPicker}
-                onConsumeAutoOpenPhotoPicker={() => setAutoOpenPhotoPicker(false)}
+                initialPendingFiles={pendingQuickAddFiles}
+                onConsumeInitialPendingFiles={() => setPendingQuickAddFiles([])}
                 onSaved={handleEntrySaved}
                 onCancelEdit={todayEntryView ? () => setIsEditingToday(false) : undefined}
                 onRefreshToday={() => {
@@ -1045,8 +1093,8 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
                 isTodayEntry
                 photos={todayPhotosDisplay}
                 onEdit={() => setIsEditingToday(true)}
-                onQuickAddPhoto={() => {
-                  setAutoOpenPhotoPicker(true);
+                onQuickAddPhotos={(files) => {
+                  setPendingQuickAddFiles(files);
                   setIsEditingToday(true);
                 }}
                 onRequestDelete={() => setDeleteTarget(todayEntryView.dto)}
@@ -1086,14 +1134,12 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
                 <div className="flex min-h-[320px] items-center justify-center rounded-3xl border border-border/60 bg-card p-8 shadow-xs">
                   <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
                 </div>
-              ) : selectedArchiveEntry && isEditingArchiveToday ? (
+              ) : selectedArchiveEntry && isEditingArchiveEntry ? (
                 <DiaryEntryComposer
                   key={`archive-edit:${selectedArchiveEntry.dto.publicId}:${selectedArchiveEntry.dto.version}`}
                   mode="edit"
                   userPublicId={currentUserPublicId}
                   entryDate={selectedArchiveEntry.dto.entryDate}
-                  editableUntilIso={selectedArchiveEntry.dto.editableUntil}
-                  serverTimeOffsetMs={serverTimeOffsetMs}
                   existingEntry={{
                     dto: selectedArchiveEntry.dto,
                     text: selectedArchiveEntry.text,
@@ -1103,12 +1149,15 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
                   syncKeyMaterial={syncKeyMaterial}
                   targetDevices={targetDevices}
                   excludedBootstrapKeyFingerprint={excludedBootstrapFp}
-                  autoOpenPhotoPicker={autoOpenPhotoPicker}
-                  onConsumeAutoOpenPhotoPicker={() => setAutoOpenPhotoPicker(false)}
+                  initialPendingFiles={pendingQuickAddFiles}
+                  onConsumeInitialPendingFiles={() => setPendingQuickAddFiles([])}
                   onSaved={handleEntrySaved}
-                  onCancelEdit={() => setIsEditingArchiveToday(false)}
+                  onCancelEdit={() => {
+                    setPendingQuickAddFiles([]);
+                    setIsEditingArchiveEntry(false);
+                  }}
                   onRefreshToday={() => {
-                    setIsEditingArchiveToday(false);
+                    setIsEditingArchiveEntry(false);
                     void loadArchiveEntryByPublicId(selectedArchiveEntry.dto.publicId);
                   }}
                 />
@@ -1117,19 +1166,11 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
                   entry={selectedArchiveEntry}
                   isTodayEntry={selectedArchiveEntry.dto.entryDate === todayDate}
                   photos={archivePhotosDisplay}
-                  onEdit={
-                    selectedArchiveEntry.dto.isEditable
-                      ? () => setIsEditingArchiveToday(true)
-                      : undefined
-                  }
-                  onQuickAddPhoto={
-                    selectedArchiveEntry.dto.isEditable
-                      ? () => {
-                          setAutoOpenPhotoPicker(true);
-                          setIsEditingArchiveToday(true);
-                        }
-                      : undefined
-                  }
+                  onEdit={() => setIsEditingArchiveEntry(true)}
+                  onQuickAddPhotos={(files) => {
+                    setPendingQuickAddFiles(files);
+                    setIsEditingArchiveEntry(true);
+                  }}
                   onRequestDelete={() => setDeleteTarget(selectedArchiveEntry.dto)}
                   onOpenLightbox={(index) =>
                     setLightboxState({
@@ -1176,7 +1217,12 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
                 selectedEntryDate={selectedArchiveEntry?.dto.entryDate ?? null}
                 days={calendarDays}
                 loadingMonth={loadingCalendar}
+                canGoPrevMonth={canGoPrevMonth}
+                canGoNextMonth={canGoNextMonth}
                 onPrevMonth={() => {
+                  if (!canGoPrevMonth) {
+                    return;
+                  }
                   calendarMonthInitializedRef.current = true;
                   if (calMonth === 1) {
                     setCalYear((y) => y - 1);
@@ -1186,6 +1232,9 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
                   }
                 }}
                 onNextMonth={() => {
+                  if (!canGoNextMonth) {
+                    return;
+                  }
                   calendarMonthInitializedRef.current = true;
                   if (calMonth === 12) {
                     setCalYear((y) => y + 1);

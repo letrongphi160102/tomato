@@ -9,6 +9,7 @@ import {
   type DiaryPhotoDisplayItem,
 } from '@/components/diary/diary-types';
 import { MAX_DIARY_IMAGES } from '@/lib/diary/diary-cipher';
+import { snapshotAndClearFileInput } from '@/lib/diary/diary-image-processor';
 import { useI18n } from '@/lib/i18n/locale-context';
 
 export interface DiaryEntryViewerProps {
@@ -16,7 +17,7 @@ export interface DiaryEntryViewerProps {
   readonly isTodayEntry: boolean;
   readonly photos: readonly DiaryPhotoDisplayItem[];
   readonly onEdit?: () => void;
-  readonly onQuickAddPhoto?: () => void;
+  readonly onQuickAddPhotos?: (files: readonly File[]) => void;
   readonly onRequestDelete: () => void;
   readonly onOpenLightbox: (index: number) => void;
 }
@@ -26,15 +27,23 @@ export function DiaryEntryViewer({
   isTodayEntry,
   photos,
   onEdit,
-  onQuickAddPhoto,
+  onQuickAddPhotos,
   onRequestDelete,
   onOpenLightbox,
 }: DiaryEntryViewerProps) {
   const { t } = useI18n();
+  const quickFileInputRef = React.useRef<HTMLInputElement | null>(null);
   const displayDate = formatDiaryDateDdMmYyyy(entry.dto.entryDate);
-  const canEdit = entry.dto.isEditable && !entry.decryptionFailed && Boolean(onEdit);
+  const canEdit = !entry.decryptionFailed && Boolean(onEdit);
   const showTrailingAddPhoto =
-    canEdit && Boolean(onQuickAddPhoto) && photos.length < MAX_DIARY_IMAGES;
+    canEdit && Boolean(onQuickAddPhotos) && photos.length < MAX_DIARY_IMAGES;
+
+  function handleQuickFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const pickedFiles = snapshotAndClearFileInput(event.target);
+    if (pickedFiles.length > 0) {
+      onQuickAddPhotos?.(pickedFiles);
+    }
+  }
 
   return (
     <article className="flex flex-col rounded-3xl border border-border/60 bg-card p-6 shadow-xs sm:p-7">
@@ -128,14 +137,25 @@ export function DiaryEntryViewer({
               })}
 
               {showTrailingAddPhoto ? (
-                <button
-                  type="button"
-                  onClick={onQuickAddPhoto}
-                  className="flex aspect-[4/3] flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-primary/25 bg-primary/[0.025] text-primary/70 transition-colors hover:border-primary/45 hover:bg-primary/[0.06] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <ImagePlus className="size-5" aria-hidden="true" />
-                  <span className="text-xs font-medium">{t('diary.composer.addPhoto')}</span>
-                </button>
+                <>
+                  <input
+                    ref={quickFileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    multiple
+                    onChange={handleQuickFileChange}
+                    className="sr-only"
+                    aria-label={t('diary.composer.addPhotoAria')}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => quickFileInputRef.current?.click()}
+                    className="flex aspect-[4/3] flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-primary/25 bg-primary/[0.025] text-primary/70 transition-colors hover:border-primary/45 hover:bg-primary/[0.06] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <ImagePlus className="size-5" aria-hidden="true" />
+                    <span className="text-xs font-medium">{t('diary.composer.addPhoto')}</span>
+                  </button>
+                </>
               ) : null}
             </div>
           ) : null}

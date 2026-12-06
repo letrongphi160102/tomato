@@ -31,30 +31,30 @@ export function SettingsSidebarNav() {
 
   return (
     <nav aria-label={t('settings.nav.ariaLabel')} className="w-full">
-      <ul className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+      <ul className="grid grid-cols-3 gap-1.5 rounded-2xl border border-border/60 bg-card/95 p-1.5 shadow-2xs lg:flex lg:flex-col lg:gap-1 lg:rounded-3xl lg:p-2 lg:shadow-xs">
         {SETTINGS_NAV_ITEMS.map((item) => {
           const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
           const Icon = item.icon;
           return (
-            <li key={item.href} className="shrink-0 lg:shrink">
+            <li key={item.href} className="min-w-0">
               <Link
                 href={item.href}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
-                  'flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm transition-colors',
+                  'flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-center text-[11px] leading-tight transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-xs lg:min-h-[44px] lg:flex-row lg:justify-start lg:gap-3 lg:rounded-2xl lg:px-3.5 lg:py-2.5 lg:text-left lg:text-sm',
                   isActive
-                    ? 'border-primary/30 bg-primary/10 font-semibold text-primary'
-                    : 'border-transparent bg-background text-foreground hover:bg-muted/70 lg:bg-transparent',
+                    ? 'bg-primary/12 font-semibold text-primary shadow-2xs ring-1 ring-primary/20'
+                    : 'font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground',
                 )}
               >
                 <Icon
                   className={cn(
-                    'size-4 shrink-0',
+                    'size-4 shrink-0 transition-colors',
                     isActive ? 'text-primary' : 'text-muted-foreground',
                   )}
                   aria-hidden="true"
                 />
-                <p className="min-w-0 truncate leading-tight">{t(item.labelKey)}</p>
+                <span className="min-w-0 line-clamp-2 lg:truncate">{t(item.labelKey)}</span>
               </Link>
             </li>
           );

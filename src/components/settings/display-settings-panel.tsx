@@ -1,85 +1,14 @@
 'use client';
 
 import * as React from 'react';
-import {
-  AlertCircle,
-  Check,
-  CheckCircle2,
-  Clock,
-  Globe,
-  Loader2,
-  Monitor,
-  Moon,
-  Sun,
-} from 'lucide-react';
+import { Check, Globe, Monitor, Moon, Sun } from 'lucide-react';
 
 import { useDisplayPreferences } from '@/components/settings/display-preferences-context';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { authFetch } from '@/lib/auth-client';
 import type { I18nKey, Locale } from '@/lib/i18n';
-import { translateApiError } from '@/lib/i18n/error-translator';
-import { formatLocalizedDateTime } from '@/lib/i18n/formatters';
 import { useI18n } from '@/lib/i18n/locale-context';
 import type { UiThemeMode } from '@/lib/ui-preferences';
 import { cn } from '@/lib/utils';
-
-interface TimezoneResponseDto {
-  readonly timezone: string | null;
-  readonly effectiveTimezone: string;
-  readonly timezoneChangedAt: string | null;
-  readonly canChangeTimezoneAt: string | null;
-}
-
-interface ApiErrorPayload {
-  readonly error?: {
-    readonly code?: string;
-    readonly message?: string;
-  };
-}
-
-const CURATED_TIMEZONE_VALUES: readonly string[] = [
-  'Asia/Ho_Chi_Minh',
-  'Asia/Bangkok',
-  'Asia/Singapore',
-  'Asia/Jakarta',
-  'Asia/Manila',
-  'Asia/Hong_Kong',
-  'Asia/Taipei',
-  'Asia/Tokyo',
-  'Asia/Seoul',
-  'Asia/Kolkata',
-  'Asia/Dubai',
-  'Australia/Sydney',
-  'Australia/Melbourne',
-  'Pacific/Auckland',
-  'Europe/London',
-  'Europe/Paris',
-  'Europe/Berlin',
-  'Europe/Moscow',
-  'America/New_York',
-  'America/Chicago',
-  'America/Denver',
-  'America/Los_Angeles',
-  'America/Toronto',
-  'America/Sao_Paulo',
-  'UTC',
-] as const;
-
-function formatTimezoneOptionLabel(tz: string): string {
-  try {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz,
-      timeZoneName: 'shortOffset',
-    }).formatToParts(new Date());
-    const offset = parts.find((p) => p.type === 'timeZoneName')?.value ?? '';
-    const prettyName = tz.replaceAll('_', ' ');
-    return offset ? `${prettyName} (${offset})` : prettyName;
-  } catch {
-    return tz.replaceAll('_', ' ');
-  }
-}
 
 interface ThemeOptionCardSpec {
   readonly mode: UiThemeMode;
@@ -225,150 +154,9 @@ function LanguageMiniPreview({
   );
 }
 
-function isFutureIsoTimestamp(iso: string | null | undefined): boolean {
-  if (!iso) {
-    return false;
-  }
-  const targetMs = Date.parse(iso);
-  return Number.isFinite(targetMs) && targetMs > Date.now();
-}
-
 export function DisplaySettingsPanel() {
   const { preferences, resolvedTheme, setThemeMode } = useDisplayPreferences();
-  const { locale, messages, setLocale, t } = useI18n();
-  const messagesRef = React.useRef(messages);
-  React.useEffect(() => {
-    messagesRef.current = messages;
-  }, [messages]);
-
-  const [timezoneState, setTimezoneState] = React.useState<TimezoneResponseDto | null>(null);
-  const [selectedTimezone, setSelectedTimezone] = React.useState<string>('Asia/Ho_Chi_Minh');
-  const [cooldownActive, setCooldownActive] = React.useState(false);
-  const [loadingTimezone, setLoadingTimezone] = React.useState(true);
-  const [savingTimezone, setSavingTimezone] = React.useState(false);
-  const [timezoneNotice, setTimezoneNotice] = React.useState<{
-    readonly variant: 'success' | 'destructive';
-    readonly message: string;
-  } | null>(null);
-
-  const detectedBrowserTz = React.useMemo(() => {
-    try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
-    } catch {
-      return null;
-    }
-  }, []);
-
-  React.useEffect(() => {
-    let active = true;
-    async function loadTimezone() {
-      try {
-        const res = await authFetch('/api/v1/users/me/timezone', { method: 'GET' });
-        if (!active) {
-          return;
-        }
-        if (!res.ok) {
-          const errJson = (await res.json().catch(() => ({}))) as ApiErrorPayload;
-          setTimezoneNotice({
-            variant: 'destructive',
-            message: translateApiError(
-              {
-                code: errJson.error?.code,
-                message: errJson.error?.message,
-                fallbackKey: 'settings.display.timezoneLoadError',
-              },
-              messagesRef.current,
-            ),
-          });
-          return;
-        }
-        const data = (await res.json()) as TimezoneResponseDto;
-        setTimezoneState(data);
-        setSelectedTimezone(data.effectiveTimezone);
-        setCooldownActive(isFutureIsoTimestamp(data.canChangeTimezoneAt));
-      } catch {
-        if (active) {
-          setTimezoneNotice({
-            variant: 'destructive',
-            message: messagesRef.current.settings.display.timezoneLoadError,
-          });
-        }
-      } finally {
-        if (active) {
-          setLoadingTimezone(false);
-        }
-      }
-    }
-    void loadTimezone();
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const effectiveTimezone = timezoneState?.effectiveTimezone ?? null;
-
-  const timezoneOptions = React.useMemo(() => {
-    const ordered = new Set<string>();
-    if (effectiveTimezone) {
-      ordered.add(effectiveTimezone);
-    }
-    if (detectedBrowserTz) {
-      ordered.add(detectedBrowserTz);
-    }
-    for (const tz of CURATED_TIMEZONE_VALUES) {
-      ordered.add(tz);
-    }
-    return Array.from(ordered).map((tz) => ({
-      value: tz,
-      label: formatTimezoneOptionLabel(tz),
-    }));
-  }, [detectedBrowserTz, effectiveTimezone]);
-
-  async function handleSaveTimezone(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (savingTimezone || !selectedTimezone) {
-      return;
-    }
-    setSavingTimezone(true);
-    setTimezoneNotice(null);
-    try {
-      const res = await authFetch('/api/v1/users/me/timezone', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ timezone: selectedTimezone, mode: 'manual' }),
-      });
-      if (!res.ok) {
-        const errJson = (await res.json().catch(() => ({}))) as ApiErrorPayload;
-        setTimezoneNotice({
-          variant: 'destructive',
-          message: translateApiError(
-            {
-              code: errJson.error?.code,
-              message: errJson.error?.message,
-              fallbackKey: 'settings.display.timezoneSaveError',
-            },
-            messages,
-          ),
-        });
-        return;
-      }
-      const updated = (await res.json()) as TimezoneResponseDto;
-      setTimezoneState(updated);
-      setSelectedTimezone(updated.effectiveTimezone);
-      setCooldownActive(isFutureIsoTimestamp(updated.canChangeTimezoneAt));
-      setTimezoneNotice({
-        variant: 'success',
-        message: t('settings.display.timezoneSavedSuccess'),
-      });
-    } catch {
-      setTimezoneNotice({
-        variant: 'destructive',
-        message: t('settings.display.timezoneSaveError'),
-      });
-    } finally {
-      setSavingTimezone(false);
-    }
-  }
+  const { locale, setLocale, t } = useI18n();
 
   const handleThemeKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (
@@ -409,14 +197,28 @@ export function DisplaySettingsPanel() {
   };
 
   return (
-    <div className="space-y-6">
-      <Card className="shadow-sm">
-        <CardHeader className="border-b pb-4">
-          <CardTitle className="text-lg">{t('settings.display.themeTitle')}</CardTitle>
-          <CardDescription>{t('settings.display.themeDescription')}</CardDescription>
+    <div className="space-y-5 sm:space-y-6">
+      <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+        <CardHeader className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
+          <div className="flex items-start gap-3">
+            <span
+              aria-hidden="true"
+              className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+            >
+              <Sun className="size-4.5" />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <CardTitle className="text-base sm:text-lg">
+                {t('settings.display.themeTitle')}
+              </CardTitle>
+              <CardDescription className="text-xs leading-relaxed sm:text-sm">
+                {t('settings.display.themeDescription')}
+              </CardDescription>
+            </div>
+          </div>
         </CardHeader>
 
-        <CardContent className="space-y-4 pt-6">
+        <CardContent className="space-y-4 px-4 py-4 sm:px-6 sm:py-5">
           <div
             role="radiogroup"
             aria-label={t('settings.display.themeRadioGroupAria')}
@@ -488,16 +290,27 @@ export function DisplaySettingsPanel() {
         </CardContent>
       </Card>
 
-      <Card className="shadow-sm">
-        <CardHeader className="border-b pb-4">
-          <div className="flex items-center gap-2">
-            <Globe className="size-5 text-primary" aria-hidden="true" />
-            <CardTitle className="text-lg">{t('settings.display.languageTitle')}</CardTitle>
+      <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+        <CardHeader className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
+          <div className="flex items-start gap-3">
+            <span
+              aria-hidden="true"
+              className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+            >
+              <Globe className="size-4.5" />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <CardTitle className="text-base sm:text-lg">
+                {t('settings.display.languageTitle')}
+              </CardTitle>
+              <CardDescription className="text-xs leading-relaxed sm:text-sm">
+                {t('settings.display.languageDescription')}
+              </CardDescription>
+            </div>
           </div>
-          <CardDescription>{t('settings.display.languageDescription')}</CardDescription>
         </CardHeader>
 
-        <CardContent className="pt-6">
+        <CardContent className="px-4 py-4 sm:px-6 sm:py-5">
           <div
             role="radiogroup"
             aria-label={t('settings.display.languageRadioGroupAria')}
@@ -551,100 +364,6 @@ export function DisplaySettingsPanel() {
               );
             })}
           </div>
-        </CardContent>
-      </Card>
-
-      <Card className="shadow-sm">
-        <CardHeader className="border-b pb-4">
-          <div className="flex items-center gap-2">
-            <Clock className="size-5 text-primary" aria-hidden="true" />
-            <CardTitle className="text-lg">{t('settings.display.timezoneTitle')}</CardTitle>
-          </div>
-          <CardDescription>{t('settings.display.timezoneDescription')}</CardDescription>
-        </CardHeader>
-
-        <CardContent className="space-y-4 pt-6">
-          {timezoneNotice ? (
-            <Alert variant={timezoneNotice.variant}>
-              {timezoneNotice.variant === 'success' ? (
-                <CheckCircle2 aria-hidden="true" />
-              ) : (
-                <AlertCircle aria-hidden="true" />
-              )}
-              <AlertDescription>{timezoneNotice.message}</AlertDescription>
-            </Alert>
-          ) : null}
-
-          {loadingTimezone ? (
-            <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
-              <span>{t('common.actions.loading')}</span>
-            </div>
-          ) : (
-            <form onSubmit={(e) => void handleSaveTimezone(e)} className="space-y-4">
-              <div className="space-y-2">
-                <label
-                  htmlFor="display-timezone-select"
-                  className="block text-sm font-medium text-foreground"
-                >
-                  {t('settings.display.timezoneSelectLabel')}
-                </label>
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                  <select
-                    id="display-timezone-select"
-                    value={selectedTimezone}
-                    disabled={savingTimezone || cooldownActive}
-                    onChange={(event) => {
-                      setSelectedTimezone(event.target.value);
-                      setTimezoneNotice(null);
-                    }}
-                    className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 sm:max-w-md"
-                  >
-                    {timezoneOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  <Button
-                    type="submit"
-                    disabled={
-                      savingTimezone ||
-                      cooldownActive ||
-                      selectedTimezone === timezoneState?.effectiveTimezone
-                    }
-                    className="shrink-0"
-                  >
-                    {savingTimezone ? (
-                      <>
-                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                        {t('settings.display.timezoneSaving')}
-                      </>
-                    ) : (
-                      t('settings.display.timezoneSaveButton')
-                    )}
-                  </Button>
-                </div>
-              </div>
-
-              {timezoneState ? (
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {t('settings.display.timezoneCurrentHint', {
-                    timezone: formatTimezoneOptionLabel(timezoneState.effectiveTimezone),
-                  })}
-                </p>
-              ) : null}
-
-              {cooldownActive && timezoneState?.canChangeTimezoneAt ? (
-                <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
-                  {t('settings.display.timezoneCooldownHint', {
-                    time: formatLocalizedDateTime(timezoneState.canChangeTimezoneAt, locale),
-                  })}
-                </p>
-              ) : null}
-            </form>
-          )}
         </CardContent>
       </Card>
     </div>

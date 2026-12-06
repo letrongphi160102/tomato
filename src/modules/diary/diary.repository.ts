@@ -80,6 +80,7 @@ export interface DiaryRepositoryLike {
     endDate: string,
     tx?: unknown,
   ): Promise<readonly DiaryCalendarDayRecord[]>;
+  findEarliestEntryDateForUser(userId: string, tx?: unknown): Promise<string | null>;
   listEntriesCursor(
     input: {
       readonly userId: string;
@@ -313,6 +314,17 @@ export class DiaryRepository implements DiaryRepositoryLike {
       .for('update')
       .limit(1);
     return entry ?? null;
+  }
+
+  async findEarliestEntryDateForUser(userId: string, tx?: unknown): Promise<string | null> {
+    const db = asDbExecutor(tx, this.getDatabase);
+    const [row] = await db
+      .select({ entryDate: diaryEntries.entryDate })
+      .from(diaryEntries)
+      .where(eq(diaryEntries.userId, userId))
+      .orderBy(asc(diaryEntries.entryDate))
+      .limit(1);
+    return row?.entryDate ?? null;
   }
 
   async listCalendarDaysForMonth(

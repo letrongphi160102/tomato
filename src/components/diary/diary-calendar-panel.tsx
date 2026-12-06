@@ -19,6 +19,8 @@ export interface DiaryCalendarPanelProps {
   readonly selectedEntryDate: string | null;
   readonly days: readonly DiaryCalendarDayDto[];
   readonly loadingMonth: boolean;
+  readonly canGoPrevMonth: boolean;
+  readonly canGoNextMonth: boolean;
   readonly onPrevMonth: () => void;
   readonly onNextMonth: () => void;
   readonly onSelectDay: (day: DiaryCalendarDayDto) => void;
@@ -64,6 +66,8 @@ export function DiaryCalendarPanel({
   selectedEntryDate,
   days,
   loadingMonth,
+  canGoPrevMonth,
+  canGoNextMonth,
   onPrevMonth,
   onNextMonth,
   onSelectDay,
@@ -127,17 +131,19 @@ export function DiaryCalendarPanel({
         <div className="flex items-center gap-1">
           <button
             type="button"
+            disabled={!canGoPrevMonth}
             onClick={onPrevMonth}
             aria-label={t('diary.calendar.prevMonthAria')}
-            className="inline-flex size-8 items-center justify-center rounded-xl text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex size-8 items-center justify-center rounded-xl text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35"
           >
             <ChevronLeft className="size-4" aria-hidden="true" />
           </button>
           <button
             type="button"
+            disabled={!canGoNextMonth}
             onClick={onNextMonth}
             aria-label={t('diary.calendar.nextMonthAria')}
-            className="inline-flex size-8 items-center justify-center rounded-xl text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex size-8 items-center justify-center rounded-xl text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35"
           >
             <ChevronRight className="size-4" aria-hidden="true" />
           </button>

@@ -447,8 +447,8 @@ export function SecuritySessionsPanel() {
 
   if (loading) {
     return (
-      <Card className="shadow-sm">
-        <CardContent className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+      <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+        <CardContent className="flex flex-col items-center justify-center gap-3 px-4 py-14 text-center sm:px-6 sm:py-16">
           <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
           <p className="text-sm text-muted-foreground">{t('settings.security.sessions.loading')}</p>
         </CardContent>
@@ -461,7 +461,7 @@ export function SecuritySessionsPanel() {
   const localNetworkLabel = t('settings.security.sessions.localNetwork');
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       <div aria-live="polite">
         {notice ? (
           <Alert variant={notice.variant}>
@@ -478,27 +478,33 @@ export function SecuritySessionsPanel() {
         ) : null}
       </div>
 
-      <Card className="shadow-sm">
-        <CardHeader className="flex flex-col gap-4 border-b pb-4 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <MonitorSmartphone className="size-5 text-primary" aria-hidden="true" />
-              <CardTitle className="text-lg">
+      <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+        <CardHeader className="flex flex-col gap-3.5 border-b border-border/50 px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 sm:py-5">
+          <div className="flex min-w-0 items-start gap-3">
+            <span
+              aria-hidden="true"
+              className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+            >
+              <MonitorSmartphone className="size-4.5" />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <CardTitle className="text-base sm:text-lg">
                 {t('settings.security.sessions.activeTitle', { count: activeGroups.length })}
               </CardTitle>
+              <CardDescription className="text-xs leading-relaxed sm:text-sm">
+                {t('settings.security.sessions.activeDescription')}
+              </CardDescription>
             </div>
-            <CardDescription className="mt-1">
-              {t('settings.security.sessions.activeDescription')}
-            </CardDescription>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:flex sm:shrink-0 sm:flex-wrap sm:items-center">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => void handleRefreshSessions()}
               disabled={refreshing || revokingAll}
+              className="h-10 w-full rounded-xl sm:h-9 sm:w-auto"
             >
               <RefreshCw
                 className={refreshing ? 'size-4 animate-spin' : 'size-4'}
@@ -514,18 +520,20 @@ export function SecuritySessionsPanel() {
                 size="sm"
                 disabled={otherSessionsCount === 0 || revokingAll}
                 onClick={() => setConfirmRevokeAll(true)}
+                className="h-10 w-full rounded-xl sm:h-9 sm:w-auto"
               >
                 <ShieldAlert className="size-4" aria-hidden="true" />
                 {t('settings.security.sessions.revokeAllButton')}
               </Button>
             ) : (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                 <Button
                   type="button"
                   variant="destructive"
                   size="sm"
                   disabled={revokingAll}
                   onClick={handleRevokeAllOtherSessions}
+                  className="h-10 w-full rounded-xl sm:h-9 sm:w-auto"
                 >
                   {revokingAll ? (
                     <>
@@ -546,6 +554,7 @@ export function SecuritySessionsPanel() {
                   size="sm"
                   disabled={revokingAll}
                   onClick={() => setConfirmRevokeAll(false)}
+                  className="h-10 w-full rounded-xl sm:h-9 sm:w-auto"
                 >
                   {t('common.actions.cancel')}
                 </Button>
@@ -554,7 +563,7 @@ export function SecuritySessionsPanel() {
           </div>
         </CardHeader>
 
-        <CardContent className="divide-y pt-2">
+        <CardContent className="divide-y divide-border/50 px-4 py-1 sm:px-6 sm:py-2">
           {activeGroups.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted-foreground">
               {t('settings.security.sessions.emptyActive')}
@@ -572,13 +581,15 @@ export function SecuritySessionsPanel() {
               return (
                 <div key={group.groupKey} className="py-4">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-start gap-3">
-                      <div className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <div className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
                         {renderDeviceIcon(group.deviceInfo)}
                       </div>
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-medium text-foreground">{displayDevice}</p>
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                          <p className="break-words text-sm font-semibold text-foreground sm:text-base">
+                            {displayDevice}
+                          </p>
                           {group.hasCurrent ? (
                             <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                               {t('settings.security.sessions.currentDeviceBadge')}
@@ -660,13 +671,14 @@ export function SecuritySessionsPanel() {
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center justify-end">
+                    <div className="flex shrink-0 items-center sm:justify-end">
                       <Button
                         type="button"
                         variant={group.hasCurrent ? 'outline' : 'secondary'}
                         size="sm"
                         disabled={isGroupRevoking || revokingAll || Boolean(revokingKey)}
                         onClick={() => void handleRevokeDeviceGroup(group)}
+                        className="h-10 w-full rounded-xl sm:h-9 sm:w-auto"
                       >
                         {isGroupRevoking ? (
                           <>
@@ -684,7 +696,7 @@ export function SecuritySessionsPanel() {
                   </div>
 
                   {isExpanded && hasDetails ? (
-                    <div className="mt-3 ml-0 space-y-2 rounded-lg border bg-muted/25 p-3 sm:ml-13">
+                    <div className="mt-3 ml-0 space-y-2 rounded-2xl border border-border/60 bg-muted/25 p-3 sm:ml-13">
                       {group.sessions.length > 1 ? (
                         <div className="space-y-1.5">
                           <p className="text-xs font-medium text-foreground">
@@ -775,18 +787,27 @@ export function SecuritySessionsPanel() {
         </CardContent>
       </Card>
 
-      <Card className="shadow-sm">
-        <CardHeader className="border-b pb-4">
-          <div className="flex items-center gap-2">
-            <History className="size-5 text-muted-foreground" aria-hidden="true" />
-            <CardTitle className="text-lg">
-              {t('settings.security.sessions.historyTitle', { count: historyGroups.length })}
-            </CardTitle>
+      <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+        <CardHeader className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
+          <div className="flex items-start gap-3">
+            <span
+              aria-hidden="true"
+              className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground"
+            >
+              <History className="size-4.5" />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <CardTitle className="text-base sm:text-lg">
+                {t('settings.security.sessions.historyTitle', { count: historyGroups.length })}
+              </CardTitle>
+              <CardDescription className="text-xs leading-relaxed sm:text-sm">
+                {t('settings.security.sessions.historyDescription')}
+              </CardDescription>
+            </div>
           </div>
-          <CardDescription>{t('settings.security.sessions.historyDescription')}</CardDescription>
         </CardHeader>
 
-        <CardContent className="divide-y pt-2">
+        <CardContent className="divide-y divide-border/50 px-4 py-1 sm:px-6 sm:py-2">
           {historyGroups.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted-foreground">
               {t('settings.security.sessions.emptyHistory')}
@@ -802,13 +823,15 @@ export function SecuritySessionsPanel() {
               return (
                 <div key={group.groupKey} className="py-4">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
-                      <div className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <div className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted">
                         {renderDeviceIcon(group.deviceInfo, true)}
                       </div>
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-medium text-foreground">{displayDevice}</p>
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                          <p className="break-words text-sm font-medium text-foreground sm:text-base">
+                            {displayDevice}
+                          </p>
                           <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
                             {latest.historyStatus === 'logged_out'
                               ? t('settings.security.sessions.historyLoggedOutBadge')
@@ -866,7 +889,7 @@ export function SecuritySessionsPanel() {
                   </div>
 
                   {isExpanded && hasMultiple ? (
-                    <ul className="mt-3 ml-0 space-y-1.5 rounded-lg border bg-muted/25 p-3 sm:ml-13">
+                    <ul className="mt-3 ml-0 space-y-1.5 rounded-2xl border border-border/60 bg-muted/25 p-3 sm:ml-13">
                       {group.entries.map((entry) => (
                         <li
                           key={entry.public_id}

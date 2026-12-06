@@ -24,7 +24,8 @@ export const viDiary = {
     photoProcessError: 'Không thể xử lý ảnh này. Vui lòng chọn ảnh PNG, JPG hoặc WebP dưới 10 MB.',
     midnightCountdownOne: 'Còn 1 phút nữa để chỉnh sửa nhật ký hôm nay.',
     midnightCountdownOther: 'Còn {minutes} phút nữa để chỉnh sửa nhật ký hôm nay.',
-    lockedBannerTitle: 'Đã qua nửa đêm — trang nhật ký ngày này đã khóa chỉnh sửa.',
+    lockedBannerTitle:
+      'Đã sang ngày mới — vui lòng chuyển sang ngày hôm nay để tạo trang nhật ký mới.',
     lockedBannerDescription:
       'Nội dung bạn đang viết vẫn được giữ nguyên bên dưới để bạn sao chép nếu cần.',
     copyDraftButton: 'Sao chép nội dung',

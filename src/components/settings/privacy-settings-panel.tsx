@@ -296,19 +296,30 @@ export function PrivacySettingsPanel({
 
   return (
     <>
-      <div className="space-y-6">
-        <Card className="shadow-sm">
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Lock className="size-5 text-primary" aria-hidden="true" />
-              <CardTitle className="text-lg">{t('settings.privacy.accountTitle')}</CardTitle>
+      <div className="space-y-5 sm:space-y-6">
+        <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+          <CardHeader className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
+            <div className="flex items-start gap-3">
+              <span
+                aria-hidden="true"
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+              >
+                <Lock className="size-4.5" />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <CardTitle className="text-base sm:text-lg">
+                  {t('settings.privacy.accountTitle')}
+                </CardTitle>
+                <CardDescription className="text-xs leading-relaxed sm:text-sm">
+                  {t('settings.privacy.accountDescription')}
+                </CardDescription>
+              </div>
             </div>
-            <CardDescription>{t('settings.privacy.accountDescription')}</CardDescription>
           </CardHeader>
 
-          <CardContent className="space-y-4">
-            <div className="flex items-start justify-between gap-4 rounded-xl border bg-muted/20 p-4">
-              <div className="space-y-1">
+          <CardContent className="space-y-4 px-4 py-4 sm:px-6 sm:py-5">
+            <div className="flex items-start justify-between gap-3 rounded-2xl border border-border/60 bg-muted/25 p-3.5 sm:gap-4 sm:p-4">
+              <div className="min-w-0 space-y-1">
                 <p id="private-account-label" className="text-sm font-semibold text-foreground">
                   {t('settings.privacy.privateAccountLabel')}
                 </p>
@@ -329,14 +340,14 @@ export function PrivacySettingsPanel({
                 disabled={savingPrivacy}
                 onClick={handleTogglePrivateClick}
                 className={cn(
-                  'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
+                  'relative mt-0.5 inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
                   isPrivate ? 'bg-primary' : 'bg-input',
                 )}
               >
                 <span
                   aria-hidden="true"
                   className={cn(
-                    'pointer-events-none inline-block size-5 rounded-full bg-background shadow-sm transition-transform',
+                    'pointer-events-none inline-block size-6 rounded-full bg-background shadow-sm transition-transform',
                     isPrivate ? 'translate-x-5' : 'translate-x-0',
                   )}
                 />
@@ -344,12 +355,12 @@ export function PrivacySettingsPanel({
             </div>
 
             {pendingRequestsCount > 0 ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background px-4 py-3">
-                <div className="flex items-center gap-2.5 text-sm">
-                  <div className="flex size-8 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <div className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-background/80 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+                <div className="flex min-w-0 items-center gap-3 text-sm">
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                     <UserPlus className="size-4" aria-hidden="true" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="font-medium text-foreground">
                       {tCount(
                         'settings.privacy.pendingRequestsBannerOne',
@@ -367,6 +378,7 @@ export function PrivacySettingsPanel({
                   variant="outline"
                   size="sm"
                   onClick={() => setRequestsModalOpen(true)}
+                  className="h-10 w-full shrink-0 rounded-xl sm:h-9 sm:w-auto"
                 >
                   {t('settings.privacy.viewRequests')}
                 </Button>
@@ -388,18 +400,29 @@ export function PrivacySettingsPanel({
           </CardContent>
         </Card>
 
-        <Card className="shadow-sm">
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Activity className="size-5 text-primary" aria-hidden="true" />
-              <CardTitle className="text-lg">{t('settings.privacy.activityTitle')}</CardTitle>
+        <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+          <CardHeader className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
+            <div className="flex items-start gap-3">
+              <span
+                aria-hidden="true"
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+              >
+                <Activity className="size-4.5" />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <CardTitle className="text-base sm:text-lg">
+                  {t('settings.privacy.activityTitle')}
+                </CardTitle>
+                <CardDescription className="text-xs leading-relaxed sm:text-sm">
+                  {t('settings.privacy.activityDescription')}
+                </CardDescription>
+              </div>
             </div>
-            <CardDescription>{t('settings.privacy.activityDescription')}</CardDescription>
           </CardHeader>
 
-          <CardContent className="space-y-4">
-            <div className="flex items-start justify-between gap-4 rounded-xl border bg-muted/20 p-4">
-              <div className="space-y-1">
+          <CardContent className="space-y-3.5 px-4 py-4 sm:space-y-4 sm:px-6 sm:py-5">
+            <div className="flex items-start justify-between gap-3 rounded-2xl border border-border/60 bg-muted/25 p-3.5 sm:gap-4 sm:p-4">
+              <div className="min-w-0 space-y-1">
                 <p id="active-status-label" className="text-sm font-semibold text-foreground">
                   {t('settings.privacy.activeStatusLabel')}
                 </p>
@@ -422,22 +445,22 @@ export function PrivacySettingsPanel({
                   void submitActivitySettingChange({ showActiveStatus: !showActiveStatus })
                 }
                 className={cn(
-                  'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
+                  'relative mt-0.5 inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
                   showActiveStatus ? 'bg-primary' : 'bg-input',
                 )}
               >
                 <span
                   aria-hidden="true"
                   className={cn(
-                    'pointer-events-none inline-block size-5 rounded-full bg-background shadow-sm transition-transform',
+                    'pointer-events-none inline-block size-6 rounded-full bg-background shadow-sm transition-transform',
                     showActiveStatus ? 'translate-x-5' : 'translate-x-0',
                   )}
                 />
               </button>
             </div>
 
-            <div className="flex items-start justify-between gap-4 rounded-xl border bg-muted/20 p-4">
-              <div className="space-y-1">
+            <div className="flex items-start justify-between gap-3 rounded-2xl border border-border/60 bg-muted/25 p-3.5 sm:gap-4 sm:p-4">
+              <div className="min-w-0 space-y-1">
                 <p id="read-receipts-label" className="text-sm font-semibold text-foreground">
                   {t('settings.privacy.readReceiptsLabel')}
                 </p>
@@ -460,14 +483,14 @@ export function PrivacySettingsPanel({
                   void submitActivitySettingChange({ showReadReceipts: !showReadReceipts })
                 }
                 className={cn(
-                  'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
+                  'relative mt-0.5 inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
                   showReadReceipts ? 'bg-primary' : 'bg-input',
                 )}
               >
                 <span
                   aria-hidden="true"
                   className={cn(
-                    'pointer-events-none inline-block size-5 rounded-full bg-background shadow-sm transition-transform',
+                    'pointer-events-none inline-block size-6 rounded-full bg-background shadow-sm transition-transform',
                     showReadReceipts ? 'translate-x-5' : 'translate-x-0',
                   )}
                 />
@@ -489,16 +512,27 @@ export function PrivacySettingsPanel({
           </CardContent>
         </Card>
 
-        <Card className="shadow-sm">
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Ban className="size-5 text-primary" aria-hidden="true" />
-              <CardTitle className="text-lg">{t('settings.privacy.blockedTitle')}</CardTitle>
+        <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+          <CardHeader className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
+            <div className="flex items-start gap-3">
+              <span
+                aria-hidden="true"
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+              >
+                <Ban className="size-4.5" />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <CardTitle className="text-base sm:text-lg">
+                  {t('settings.privacy.blockedTitle')}
+                </CardTitle>
+                <CardDescription className="text-xs leading-relaxed sm:text-sm">
+                  {t('settings.privacy.blockedDescription')}
+                </CardDescription>
+              </div>
             </div>
-            <CardDescription>{t('settings.privacy.blockedDescription')}</CardDescription>
           </CardHeader>
 
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-4 px-4 py-4 sm:px-6 sm:py-5">
             {blocksMessage ? (
               <Alert>
                 <CheckCircle2 className="size-4 text-primary" aria-hidden="true" />
@@ -513,20 +547,20 @@ export function PrivacySettingsPanel({
             ) : null}
 
             {blockedItems.length === 0 ? (
-              <div className="rounded-xl border border-dashed bg-muted/20 px-5 py-10 text-center">
+              <div className="rounded-2xl border border-dashed border-border/70 bg-muted/20 px-4 py-8 text-center sm:px-5 sm:py-10">
                 <p className="text-sm font-medium text-foreground">
                   {t('settings.privacy.blockedEmptyTitle')}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                   {t('settings.privacy.blockedEmptyDescription')}
                 </p>
               </div>
             ) : (
-              <ul className="divide-y rounded-xl border">
+              <ul className="divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/60">
                 {blockedItems.map((item) => (
                   <li
                     key={item.public_id}
-                    className="flex items-center justify-between gap-3 px-4 py-3"
+                    className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3 sm:flex-nowrap sm:px-4"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <UserAvatar fullName={item.fullName} avatarUrl={item.avatarUrl} size="sm" />
@@ -546,7 +580,7 @@ export function PrivacySettingsPanel({
                         setUnblockError(null);
                         setConfirmUnblockTarget(item);
                       }}
-                      className="h-8 shrink-0 rounded-lg text-xs"
+                      className="h-9 shrink-0 rounded-xl px-3 text-xs"
                     >
                       {t('common.actions.unblock')}
                     </Button>
@@ -563,6 +597,7 @@ export function PrivacySettingsPanel({
                   size="sm"
                   disabled={loadingMoreBlocks}
                   onClick={() => void handleLoadMoreBlocks()}
+                  className="h-10 w-full rounded-xl sm:h-9 sm:w-auto"
                 >
                   {loadingMoreBlocks ? (
                     <>

@@ -466,16 +466,27 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
   const isUpdatingPassword = phase === 'update_password';
 
   return (
-    <Card className="shadow-sm">
-      <CardHeader className="border-b pb-4">
-        <div className="flex items-center gap-2">
-          <KeyRound className="size-5 text-primary" aria-hidden="true" />
-          <CardTitle className="text-lg">{t('settings.security.changePassword.title')}</CardTitle>
+    <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+      <CardHeader className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
+        <div className="flex items-start gap-3">
+          <span
+            aria-hidden="true"
+            className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+          >
+            <KeyRound className="size-4.5" />
+          </span>
+          <div className="min-w-0 space-y-1">
+            <CardTitle className="text-base sm:text-lg">
+              {t('settings.security.changePassword.title')}
+            </CardTitle>
+            <CardDescription className="text-xs leading-relaxed sm:text-sm">
+              {t('settings.security.changePassword.description')}
+            </CardDescription>
+          </div>
         </div>
-        <CardDescription>{t('settings.security.changePassword.description')}</CardDescription>
       </CardHeader>
 
-      <CardContent className="space-y-5 pt-5">
+      <CardContent className="space-y-5 px-4 py-4 sm:px-6 sm:py-5">
         <div aria-live="polite" className="space-y-3">
           {otpNotice ? (
             <Alert variant={otpNotice.variant}>
@@ -539,12 +550,12 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
 
         {!isUpdatingPassword ? (
           <div className="space-y-5">
-            <div className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-0.5 text-sm">
+            <div className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-muted/25 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+              <div className="min-w-0 space-y-0.5 text-sm">
                 <p className="font-medium text-foreground">
                   {t('settings.security.changePassword.step1Title')}
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs leading-relaxed text-muted-foreground">
                   {t('settings.security.changePassword.step1Description')}
                 </p>
               </div>
@@ -555,7 +566,7 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
                 size="sm"
                 onClick={() => void handleRequestOtp()}
                 disabled={otpRequesting || otpCooldownSeconds > 0 || isSubmitting}
-                className="shrink-0"
+                className="h-10 w-full shrink-0 rounded-xl sm:h-9 sm:w-auto"
               >
                 {otpRequesting ? (
                   <>
@@ -607,7 +618,11 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
                 </div>
 
                 <div className="flex justify-end pt-1">
-                  <Button type="submit" disabled={isBlocked || otpCode.length !== 6}>
+                  <Button
+                    type="submit"
+                    disabled={isBlocked || otpCode.length !== 6}
+                    className="h-10 w-full rounded-xl sm:h-9 sm:w-auto"
+                  >
                     {isSubmitting ? (
                       <>
                         <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -649,6 +664,7 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
                   name="currentPassword"
                   autoComplete="current-password"
                   placeholder={t('settings.security.changePassword.currentPasswordPlaceholder')}
+                  className="h-10 rounded-xl text-base sm:text-sm"
                   value={currentPassword}
                   onChange={(event) => {
                     setCurrentPassword(event.target.value);
@@ -682,6 +698,7 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
                     name="newPassword"
                     autoComplete="new-password"
                     placeholder={t('settings.security.changePassword.newPasswordPlaceholder')}
+                    className="h-10 rounded-xl text-base sm:text-sm"
                     value={newPassword}
                     onChange={(event) => {
                       setNewPassword(event.target.value);
@@ -720,6 +737,7 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
                     name="confirmPassword"
                     autoComplete="new-password"
                     placeholder={t('settings.security.changePassword.confirmPasswordPlaceholder')}
+                    className="h-10 rounded-xl text-base sm:text-sm"
                     value={confirmPassword}
                     onChange={(event) => {
                       setConfirmPassword(event.target.value);
@@ -745,7 +763,11 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
               </div>
 
               <div className="flex justify-end pt-1">
-                <Button type="submit" disabled={isBlocked}>
+                <Button
+                  type="submit"
+                  disabled={isBlocked}
+                  className="h-10 w-full rounded-xl sm:h-9 sm:w-auto"
+                >
                   {isSubmitting ? (
                     <>
                       <Loader2 className="size-4 animate-spin" aria-hidden="true" />

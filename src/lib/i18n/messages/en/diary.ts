@@ -28,7 +28,7 @@ export const enDiary: DeepMessageShape<typeof viDiary> = {
       'Couldn’t process this image. Please choose a PNG, JPG, or WebP under 10 MB.',
     midnightCountdownOne: '1 minute left to edit today’s entry.',
     midnightCountdownOther: '{minutes} minutes left to edit today’s entry.',
-    lockedBannerTitle: 'It’s past midnight — editing for this day has closed.',
+    lockedBannerTitle: 'A new day has started — please switch to today to create a new entry.',
     lockedBannerDescription:
       'Your text is still preserved below so you can copy anything you need.',
     copyDraftButton: 'Copy text',

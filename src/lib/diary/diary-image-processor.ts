@@ -15,6 +15,20 @@ export interface ProcessedDiaryImageResult {
   readonly thumbhash?: string;
 }
 
+/**
+ * Snapshots a browser `<input type="file">` live `FileList` into a detached `File[]`
+ * BEFORE resetting `input.value = ''`. Clearing `value` first empties the live `FileList`
+ * in Chrome/Firefox/Safari, silently dropping every picked photo.
+ */
+export function snapshotAndClearFileInput(input: {
+  readonly files: ArrayLike<File> | null;
+  value: string;
+}): File[] {
+  const pickedFiles = input.files ? Array.from(input.files) : [];
+  input.value = '';
+  return pickedFiles;
+}
+
 const THUMBHASH_MAX_DIM = 100;
 
 interface WorkerOutcome {

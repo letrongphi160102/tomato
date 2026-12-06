@@ -7,7 +7,6 @@ import {
   ArrowRight,
   Calendar,
   Check,
-  Clock,
   Copy,
   ImagePlus,
   Loader2,
@@ -33,7 +32,10 @@ import {
   saveDiaryDraft,
   type DiaryDraftLocalPhoto,
 } from '@/lib/diary/diary-draft-store';
-import { prepareDiaryImageFile } from '@/lib/diary/diary-image-processor';
+import {
+  prepareDiaryImageFile,
+  snapshotAndClearFileInput,
+} from '@/lib/diary/diary-image-processor';
 import { thumbHashBase64ToDataUrl } from '@/lib/diary/thumbhash';
 import type { E2eeDeviceKeyPairMaterial } from '@/lib/e2ee/types';
 import { translateApiError, translateE2eeError } from '@/lib/i18n/error-translator';
@@ -71,8 +73,6 @@ export interface DiaryEntryComposerProps {
   readonly mode: 'create' | 'edit';
   readonly userPublicId: string;
   readonly entryDate: string;
-  readonly editableUntilIso: string;
-  readonly serverTimeOffsetMs: number;
   readonly existingEntry?: {
     readonly dto: DiaryEntryDto;
     readonly text: string;
@@ -82,12 +82,13 @@ export interface DiaryEntryComposerProps {
   readonly syncKeyMaterial: E2eeDeviceKeyPairMaterial;
   readonly targetDevices: readonly DiaryTargetKeyInfo[];
   readonly excludedBootstrapKeyFingerprint: string;
-  readonly autoOpenPhotoPicker?: boolean;
-  readonly onConsumeAutoOpenPhotoPicker?: () => void;
+  readonly initialPendingFiles?: readonly File[];
+  readonly onConsumeInitialPendingFiles?: () => void;
   readonly onSaved: (
     entry: DiaryEntryDto,
     decryptedText: string,
     decryptedImages: readonly DiaryDecryptedImageMeta[],
+    uploadedBlobsByImagePublicId?: ReadonlyMap<string, Blob>,
   ) => void;
   readonly onCancelEdit?: () => void;
   readonly onRefreshToday: () => void;
@@ -139,22 +140,22 @@ export function DiaryEntryComposer({
   mode,
   userPublicId,
   entryDate,
-  editableUntilIso,
-  serverTimeOffsetMs,
   existingEntry,
   syncKeyMaterial,
   targetDevices,
   excludedBootstrapKeyFingerprint,
-  autoOpenPhotoPicker = false,
-  onConsumeAutoOpenPhotoPicker,
+  initialPendingFiles,
+  onConsumeInitialPendingFiles,
   onSaved,
   onCancelEdit,
   onRefreshToday,
 }: DiaryEntryComposerProps) {
-  const { t, tCount, messages } = useI18n();
+  const { t, messages } = useI18n();
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
   const localObjectUrlsRef = React.useRef<Set<string>>(new Set());
+  const photosLengthRef = React.useRef<number>(existingEntry?.images.length ?? 0);
+  const consumedInitialPendingRef = React.useRef<readonly File[] | null>(null);
 
   const [text, setText] = React.useState<string>(existingEntry?.text ?? '');
   const [photos, setPhotos] = React.useState<ComposerPhotoItem[]>(() => {
@@ -183,7 +184,10 @@ export function DiaryEntryComposer({
   const [lockedByMidnight, setLockedByMidnight] = React.useState(false);
   const [conflictDetected, setConflictDetected] = React.useState(false);
   const [copiedNotice, setCopiedNotice] = React.useState(false);
-  const [minutesUntilMidnight, setMinutesUntilMidnight] = React.useState<number | null>(null);
+
+  React.useEffect(() => {
+    photosLengthRef.current = photos.length;
+  }, [photos.length]);
 
   // Revoke any composer-owned local preview ObjectURLs on unmount.
   React.useEffect(() => {
@@ -200,13 +204,70 @@ export function DiaryEntryComposer({
     };
   }, []);
 
-  // Auto-open file picker if user clicked "Add photo" tile from Today's saved entry card.
+  const processCandidateFiles = React.useCallback(
+    async (pickedFiles: readonly File[]) => {
+      if (pickedFiles.length === 0) {
+        return;
+      }
+
+      const availableSlots = MAX_DIARY_IMAGES - photosLengthRef.current;
+      if (availableSlots <= 0) {
+        setErrorBanner(t('diary.composer.maxPhotosNotice'));
+        return;
+      }
+
+      const selectedFiles = pickedFiles.slice(0, availableSlots);
+      const overLimit = pickedFiles.length > availableSlots;
+
+      setProcessingPhotos(true);
+      setErrorBanner(overLimit ? t('diary.composer.maxPhotosNotice') : null);
+
+      try {
+        const processedItems: ComposerLocalPhotoItem[] = [];
+        for (const file of selectedFiles) {
+          const prepared = await prepareDiaryImageFile(file);
+          const clientId = generateClientUuidV4();
+          const previewUrl = URL.createObjectURL(prepared.blob);
+          localObjectUrlsRef.current.add(previewUrl);
+          processedItems.push({
+            kind: 'local',
+            key: `local:${clientId}`,
+            clientId,
+            blob: prepared.blob,
+            mimeType: prepared.mimeType,
+            width: prepared.width,
+            height: prepared.height,
+            thumbhash: prepared.thumbhash,
+            previewUrl,
+          });
+        }
+
+        setPhotos((prev) => [...prev, ...processedItems].slice(0, MAX_DIARY_IMAGES));
+      } catch (error) {
+        setErrorBanner(translateE2eeError(error, messages, 'diary.composer.photoProcessError'));
+      } finally {
+        setProcessingPhotos(false);
+      }
+    },
+    [messages, t],
+  );
+
+  // Immediately process photos picked synchronously from the saved entry's "Add photo" tile.
+  // Track consumed array reference in a ref so clearing the parent state or React StrictMode
+  // double-invocation never aborts or duplicates processing.
   React.useEffect(() => {
-    if (autoOpenPhotoPicker && fileInputRef.current) {
-      fileInputRef.current.click();
-      onConsumeAutoOpenPhotoPicker?.();
+    if (
+      !initialPendingFiles ||
+      initialPendingFiles.length === 0 ||
+      consumedInitialPendingRef.current === initialPendingFiles
+    ) {
+      return;
     }
-  }, [autoOpenPhotoPicker, onConsumeAutoOpenPhotoPicker]);
+    consumedInitialPendingRef.current = initialPendingFiles;
+    const filesToProcess = [...initialPendingFiles];
+    onConsumeInitialPendingFiles?.();
+    void processCandidateFiles(filesToProcess);
+  }, [initialPendingFiles, onConsumeInitialPendingFiles, processCandidateFiles]);
 
   // Restore crash-safe IndexedDB draft on mount if matching mode & entryDate.
   React.useEffect(() => {
@@ -275,7 +336,13 @@ export function DiaryEntryComposer({
             previewUrl,
           });
         }
-        setPhotos(restoredPhotos);
+        setPhotos((prev) => {
+          const restoredKeys = new Set(restoredPhotos.map((item) => item.key));
+          const newlyPickedLocals = prev.filter(
+            (item) => item.kind === 'local' && !restoredKeys.has(item.key),
+          );
+          return [...restoredPhotos, ...newlyPickedLocals].slice(0, MAX_DIARY_IMAGES);
+        });
         setDraftRestoredNotice(true);
       } finally {
         if (active) {
@@ -331,30 +398,6 @@ export function DiaryEntryComposer({
     return () => clearTimeout(timer);
   }, [draftHydrated, entryDate, existingEntry, mode, photos, text, userPublicId]);
 
-  // Subtle <30 min countdown before midnight lock boundary (using server clock offset).
-  React.useEffect(() => {
-    const editableUntilMs = Date.parse(editableUntilIso);
-    if (Number.isNaN(editableUntilMs)) {
-      return;
-    }
-
-    function updateCountdown() {
-      const approxServerNowMs = Date.now() + serverTimeOffsetMs;
-      const remainingMs = editableUntilMs - approxServerNowMs;
-      if (remainingMs <= 0) {
-        setMinutesUntilMidnight(0);
-      } else if (remainingMs <= 30 * 60 * 1000) {
-        setMinutesUntilMidnight(Math.max(1, Math.ceil(remainingMs / 60_000)));
-      } else {
-        setMinutesUntilMidnight(null);
-      }
-    }
-
-    updateCountdown();
-    const interval = setInterval(updateCountdown, 15_000);
-    return () => clearInterval(interval);
-  }, [editableUntilIso, serverTimeOffsetMs]);
-
   // Auto-grow textarea height smoothly without scroll jump.
   React.useEffect(() => {
     const el = textareaRef.current;
@@ -366,50 +409,11 @@ export function DiaryEntryComposer({
   }, [text]);
 
   async function handleFilesSelected(event: React.ChangeEvent<HTMLInputElement>) {
-    const fileList = event.target.files;
-    event.target.value = '';
-    if (!fileList || fileList.length === 0) {
+    const pickedFiles = snapshotAndClearFileInput(event.target);
+    if (pickedFiles.length === 0) {
       return;
     }
-
-    const availableSlots = MAX_DIARY_IMAGES - photos.length;
-    if (availableSlots <= 0) {
-      setErrorBanner(t('diary.composer.maxPhotosNotice'));
-      return;
-    }
-
-    const selectedFiles = Array.from(fileList).slice(0, availableSlots);
-    const overLimit = fileList.length > availableSlots;
-
-    setProcessingPhotos(true);
-    setErrorBanner(overLimit ? t('diary.composer.maxPhotosNotice') : null);
-
-    try {
-      const processedItems: ComposerLocalPhotoItem[] = [];
-      for (const file of selectedFiles) {
-        const prepared = await prepareDiaryImageFile(file);
-        const clientId = generateClientUuidV4();
-        const previewUrl = URL.createObjectURL(prepared.blob);
-        localObjectUrlsRef.current.add(previewUrl);
-        processedItems.push({
-          kind: 'local',
-          key: `local:${clientId}`,
-          clientId,
-          blob: prepared.blob,
-          mimeType: prepared.mimeType,
-          width: prepared.width,
-          height: prepared.height,
-          thumbhash: prepared.thumbhash,
-          previewUrl,
-        });
-      }
-
-      setPhotos((prev) => [...prev, ...processedItems].slice(0, MAX_DIARY_IMAGES));
-    } catch (error) {
-      setErrorBanner(translateE2eeError(error, messages, 'diary.composer.photoProcessError'));
-    } finally {
-      setProcessingPhotos(false);
-    }
+    await processCandidateFiles(pickedFiles);
   }
 
   function handleRemovePhoto(index: number) {
@@ -665,8 +669,14 @@ export function DiaryEntryComposer({
       }
 
       const data = (await res.json()) as { readonly entry: DiaryEntryDto };
+      const uploadedBlobs = new Map<string, Blob>();
+      for (const item of photos) {
+        if (item.kind === 'local' && item.uploadedMeta) {
+          uploadedBlobs.set(item.uploadedMeta.imagePublicId, item.blob);
+        }
+      }
       await deleteDiaryDraft(userPublicId, entryDate);
-      onSaved(data.entry, sanitizedText, orderedImageMetas);
+      onSaved(data.entry, sanitizedText, orderedImageMetas, uploadedBlobs);
     } catch (error) {
       const apiCode =
         typeof error === 'object' && error !== null && 'apiCode' in error
@@ -693,25 +703,12 @@ export function DiaryEntryComposer({
 
   return (
     <section className="flex flex-col rounded-3xl border border-border/60 bg-card p-6 shadow-xs sm:p-7">
-      {/* Top Date Header & Subtle Countdown */}
+      {/* Top Date Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex items-center gap-2 text-base font-semibold text-foreground">
           <Calendar className="size-4 text-primary" aria-hidden="true" />
           <span>{displayDate}</span>
         </div>
-
-        {minutesUntilMidnight !== null && minutesUntilMidnight > 0 ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 px-3 py-1 text-xs font-medium text-amber-700 dark:text-amber-300">
-            <Clock className="size-3.5" aria-hidden="true" />
-            <span>
-              {tCount(
-                'diary.composer.midnightCountdownOne',
-                'diary.composer.midnightCountdownOther',
-                minutesUntilMidnight,
-              )}
-            </span>
-          </span>
-        ) : null}
       </div>
 
       {/* Draft Restored Subtle Hint */}

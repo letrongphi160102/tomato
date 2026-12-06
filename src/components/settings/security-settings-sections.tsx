@@ -9,7 +9,7 @@ export function SecuritySettingsSections() {
   const t = useT();
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 sm:space-y-6">
       <ChangePasswordCard />
 
       <section id="message-pin" aria-label={t('settings.security.messagePinSectionAria')}>

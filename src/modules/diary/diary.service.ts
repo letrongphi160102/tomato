@@ -98,6 +98,7 @@ export interface DiaryTodayStateDto {
   readonly canChangeTimezoneAt: string | null;
   readonly todayDate: string;
   readonly todayEditableUntil: string;
+  readonly earliestEntryDate: string | null;
   readonly excludedBootstrapKeyFingerprint: string;
   readonly entry: DiaryEntryDto | null;
 }
@@ -119,6 +120,7 @@ export interface DiaryCalendarDayDto {
 export interface DiaryCalendarMonthDto {
   readonly year: number;
   readonly month: number;
+  readonly earliestEntryDate: string | null;
   readonly days: readonly DiaryCalendarDayDto[];
 }
 
@@ -203,13 +205,13 @@ function toDiaryImageDto(row: DiaryImageRow): DiaryImageDto {
   };
 }
 
-function toDiaryEntryDto(record: DiaryEntryWithImagesRecord, now: Date): DiaryEntryDto {
+function toDiaryEntryDto(record: DiaryEntryWithImagesRecord): DiaryEntryDto {
   return {
     publicId: record.entry.publicId,
     entryDate: record.entry.entryDate,
     tzIana: record.entry.tzIana,
     editableUntil: record.entry.editableUntil.toISOString(),
-    isEditable: now.getTime() <= record.entry.editableUntil.getTime(),
+    isEditable: true,
     ciphertext: record.entry.ciphertext,
     cryptoHeader: record.entry.cryptoHeader,
     imageCount: record.entry.imageCount,
@@ -514,10 +516,17 @@ export class DiaryService {
     const tzDto = this.toTimezoneDto(tzRecord, currentNow);
     const dayWindow = getDiaryDayWindow(currentNow, tzDto.effectiveTimezone);
 
-    const found = await this.repository.runInRlsTx(actor.user.id, (tx) =>
-      this.repository.findEntryByDateForUser(actor.user.id, dayWindow.entryDate, tx),
+    const { found, earliestEntryDate } = await this.repository.runInRlsTx(
+      actor.user.id,
+      async (tx) => {
+        const [todayFound, earliest] = await Promise.all([
+          this.repository.findEntryByDateForUser(actor.user.id, dayWindow.entryDate, tx),
+          this.repository.findEarliestEntryDateForUser(actor.user.id, tx),
+        ]);
+        return { found: todayFound, earliestEntryDate: earliest };
+      },
     );
-    const entryDto = found ? toDiaryEntryDto(found, currentNow) : null;
+    const entryDto = found ? toDiaryEntryDto(found) : null;
 
     return {
       data: {
@@ -528,6 +537,7 @@ export class DiaryService {
         canChangeTimezoneAt: tzDto.canChangeTimezoneAt,
         todayDate: dayWindow.entryDate,
         todayEditableUntil: dayWindow.editableUntil.toISOString(),
+        earliestEntryDate,
         excludedBootstrapKeyFingerprint,
         entry: entryDto,
       },
@@ -557,13 +567,21 @@ export class DiaryService {
 
     const { year, month } = parsed.data;
     const { startDate, endDate } = getMonthDateBounds(year, month);
-    const rows = await this.repository.runInRlsTx(actor.user.id, (tx) =>
-      this.repository.listCalendarDaysForMonth(actor.user.id, startDate, endDate, tx),
+    const { rows, earliestEntryDate } = await this.repository.runInRlsTx(
+      actor.user.id,
+      async (tx) => {
+        const [monthRows, earliest] = await Promise.all([
+          this.repository.listCalendarDaysForMonth(actor.user.id, startDate, endDate, tx),
+          this.repository.findEarliestEntryDateForUser(actor.user.id, tx),
+        ]);
+        return { rows: monthRows, earliestEntryDate: earliest };
+      },
     );
 
     return {
       year,
       month,
+      earliestEntryDate,
       days: rows.map((row) => ({
         entryDate: row.entryDate,
         entryPublicId: row.publicId,
@@ -608,7 +626,6 @@ export class DiaryService {
       monthRange = getMonthDateBounds(Number(yearStr), Number(monthStr));
     }
 
-    const currentNow = this.now();
     const rows = await this.repository.runInRlsTx(actor.user.id, (tx) =>
       this.repository.listEntriesCursor(
         {
@@ -634,7 +651,7 @@ export class DiaryService {
         : null;
 
     return {
-      entries: pageRows.map((row) => toDiaryEntryDto(row, currentNow)),
+      entries: pageRows.map((row) => toDiaryEntryDto(row)),
       nextCursor,
     };
   }
@@ -650,7 +667,6 @@ export class DiaryService {
     );
 
     const entryPublicId = this.parsePublicIdOrNotFound(rawEntryPublicId);
-    const currentNow = this.now();
     const found = await this.repository.runInRlsTx(actor.user.id, (tx) =>
       this.repository.findEntryByPublicIdForUser(actor.user.id, entryPublicId, tx),
     );
@@ -664,7 +680,7 @@ export class DiaryService {
     }
 
     assertDiaryAuthorized(actor, 'diary:entry:access', { entry: found.entry });
-    const entry = toDiaryEntryDto(found, currentNow);
+    const entry = toDiaryEntryDto(found);
     return {
       entry,
       etag: formatDiaryVersionEtag(entry.version),
@@ -702,8 +718,8 @@ export class DiaryService {
     try {
       pendingRow = await this.repository.runInRlsTx(actor.user.id, async (tx) => {
         if (parsed.data.entryPublicId) {
-          // Edit mode: verify ownership & editable_until (intentionally do NOT reject when entry.imageCount === 6
-          // so users editing a 6-photo entry can upload a replacement photo before PATCH atomically swaps it).
+          // Edit mode: verify ownership (users can edit any diary entry at any time; intentionally do NOT reject
+          // when entry.imageCount === 6 so users can upload a replacement photo before PATCH atomically swaps it).
           const entry = await this.repository.lockEntryByPublicIdForUser(
             actor.user.id,
             parsed.data.entryPublicId,
@@ -714,13 +730,6 @@ export class DiaryService {
               status: 404,
               code: 'NOT_FOUND',
               message: DIARY_MESSAGES.notFound,
-            });
-          }
-          if (currentNow.getTime() > entry.editableUntil.getTime()) {
-            throw new DiaryDomainError({
-              status: 403,
-              code: 'DIARY_ENTRY_LOCKED',
-              message: DIARY_MESSAGES.entryLocked,
             });
           }
         } else {
@@ -1042,7 +1051,7 @@ export class DiaryService {
         return { entry: entryRow, images: committedImages };
       });
 
-      const dto = toDiaryEntryDto(created, currentNow);
+      const dto = toDiaryEntryDto(created);
       return {
         entry: dto,
         etag: formatDiaryVersionEtag(dto.version),
@@ -1116,16 +1125,8 @@ export class DiaryService {
       });
     }
 
-    // Fail fast BEFORE external storage checks so stale-midnight edits always receive 403 DIARY_ENTRY_LOCKED
-    // and stale multi-tab edits referencing removed images always receive 409 DIARY_VERSION_CONFLICT + ETag.
-    const preCheckNow = this.now();
-    if (preCheckNow.getTime() > existingEntryPreview.entry.editableUntil.getTime()) {
-      throw new DiaryDomainError({
-        status: 403,
-        code: 'DIARY_ENTRY_LOCKED',
-        message: DIARY_MESSAGES.entryLocked,
-      });
-    }
+    // Fail fast BEFORE external storage checks so stale multi-tab edits referencing removed images
+    // always receive 409 DIARY_VERSION_CONFLICT + ETag.
     if (existingEntryPreview.entry.version !== expectedVersion) {
       throw new DiaryDomainError({
         status: 409,
@@ -1156,15 +1157,6 @@ export class DiaryService {
           status: 404,
           code: 'NOT_FOUND',
           message: DIARY_MESSAGES.notFound,
-        });
-      }
-
-      // Tamper-proof server-side same-day edit enforcement inside the locked transaction.
-      if (currentNow.getTime() > lockedEntry.editableUntil.getTime()) {
-        throw new DiaryDomainError({
-          status: 403,
-          code: 'DIARY_ENTRY_LOCKED',
-          message: DIARY_MESSAGES.entryLocked,
         });
       }
 
@@ -1285,7 +1277,7 @@ export class DiaryService {
       await this.drainUserOutboxBestEffort(actor.user.id, txOutcome.outboxRows);
     }
 
-    const dto = toDiaryEntryDto(txOutcome.record, currentNow);
+    const dto = toDiaryEntryDto(txOutcome.record);
     return {
       entry: dto,
       etag: formatDiaryVersionEtag(dto.version),

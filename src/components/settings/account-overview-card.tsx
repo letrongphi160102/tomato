@@ -36,14 +36,21 @@ export function AccountOverviewCard({ user, avatarUrl = null }: AccountOverviewC
             : t('common.accountStatus.deleted');
 
   return (
-    <div className="space-y-6">
-      <Card className="shadow-sm">
-        <CardHeader className="flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="text-lg">{t('settings.account.title')}</CardTitle>
-            <CardDescription>{t('settings.account.description')}</CardDescription>
+    <div className="space-y-5 sm:space-y-6">
+      <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+        <CardHeader className="flex flex-col gap-3 border-b border-border/50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
+          <div className="min-w-0 space-y-1">
+            <CardTitle className="text-base sm:text-lg">{t('settings.account.title')}</CardTitle>
+            <CardDescription className="text-xs leading-relaxed sm:text-sm">
+              {t('settings.account.description')}
+            </CardDescription>
           </div>
-          <Button asChild variant="outline" size="sm" className="w-fit shrink-0">
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="h-10 w-full shrink-0 rounded-xl sm:h-9 sm:w-fit"
+          >
             <Link href="/settings/profile">
               <Pencil className="size-3.5" aria-hidden="true" />
               <span>{t('settings.account.editProfile')}</span>
@@ -51,12 +58,14 @@ export function AccountOverviewCard({ user, avatarUrl = null }: AccountOverviewC
           </Button>
         </CardHeader>
 
-        <CardContent className="space-y-6 pt-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-4">
+        <CardContent className="space-y-5 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6">
+          <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
               <UserAvatar fullName={user.fullName} avatarUrl={avatarUrl} size="lg" />
               <div className="min-w-0">
-                <p className="truncate text-lg font-semibold text-foreground">{user.fullName}</p>
+                <p className="truncate text-base font-semibold text-foreground sm:text-lg">
+                  {user.fullName}
+                </p>
                 <p className="truncate text-sm text-muted-foreground">@{user.username}</p>
               </div>
             </div>
@@ -67,23 +76,29 @@ export function AccountOverviewCard({ user, avatarUrl = null }: AccountOverviewC
             </span>
           </div>
 
-          <dl className="divide-y rounded-xl border bg-muted/20">
-            <div className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <dt className="text-sm text-muted-foreground">
+          <dl className="divide-y divide-border/50 overflow-hidden rounded-2xl border border-border/60 bg-muted/20">
+            <div className="flex flex-col gap-0.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <dt className="text-xs text-muted-foreground sm:text-sm">
                 {t('settings.account.fullNameLabel')}
               </dt>
-              <dd className="text-sm font-medium text-foreground">{user.fullName}</dd>
+              <dd className="break-words text-sm font-medium text-foreground">{user.fullName}</dd>
             </div>
-            <div className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <dt className="text-sm text-muted-foreground">{t('settings.account.handleLabel')}</dt>
-              <dd className="text-sm font-medium text-foreground">@{user.username}</dd>
+            <div className="flex flex-col gap-0.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <dt className="text-xs text-muted-foreground sm:text-sm">
+                {t('settings.account.handleLabel')}
+              </dt>
+              <dd className="break-words text-sm font-medium text-foreground">@{user.username}</dd>
             </div>
-            <div className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <dt className="text-sm text-muted-foreground">{t('settings.account.genderLabel')}</dt>
+            <div className="flex flex-col gap-0.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <dt className="text-xs text-muted-foreground sm:text-sm">
+                {t('settings.account.genderLabel')}
+              </dt>
               <dd className="text-sm font-medium text-foreground">{genderLabel}</dd>
             </div>
-            <div className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <dt className="text-sm text-muted-foreground">{t('settings.account.statusLabel')}</dt>
+            <div className="flex flex-col gap-0.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <dt className="text-xs text-muted-foreground sm:text-sm">
+                {t('settings.account.statusLabel')}
+              </dt>
               <dd className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
                 {statusLabel}
               </dd>
@@ -93,16 +108,32 @@ export function AccountOverviewCard({ user, avatarUrl = null }: AccountOverviewC
       </Card>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Card className="shadow-sm">
-          <CardHeader className="pb-3">
-            <div className="flex items-center gap-2">
-              <KeyRound className="size-4 text-primary" aria-hidden="true" />
-              <CardTitle className="text-base">{t('settings.account.securityCardTitle')}</CardTitle>
+        <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+          <CardHeader className="px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
+            <div className="flex items-start gap-3">
+              <span
+                aria-hidden="true"
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+              >
+                <KeyRound className="size-4" />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <CardTitle className="text-base">
+                  {t('settings.account.securityCardTitle')}
+                </CardTitle>
+                <CardDescription className="text-xs leading-relaxed">
+                  {t('settings.account.securityCardDescription')}
+                </CardDescription>
+              </div>
             </div>
-            <CardDescription>{t('settings.account.securityCardDescription')}</CardDescription>
           </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline" size="sm" className="w-full justify-between">
+          <CardContent className="px-4 pb-4 sm:px-5 sm:pb-5">
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-10 w-full justify-between rounded-xl sm:h-9"
+            >
               <Link href="/settings/security">
                 <span>{t('settings.account.changePasswordLink')}</span>
                 <ArrowRight className="size-4" aria-hidden="true" />
@@ -111,16 +142,32 @@ export function AccountOverviewCard({ user, avatarUrl = null }: AccountOverviewC
           </CardContent>
         </Card>
 
-        <Card className="shadow-sm">
-          <CardHeader className="pb-3">
-            <div className="flex items-center gap-2">
-              <MonitorSmartphone className="size-4 text-primary" aria-hidden="true" />
-              <CardTitle className="text-base">{t('settings.account.devicesCardTitle')}</CardTitle>
+        <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+          <CardHeader className="px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
+            <div className="flex items-start gap-3">
+              <span
+                aria-hidden="true"
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+              >
+                <MonitorSmartphone className="size-4" />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <CardTitle className="text-base">
+                  {t('settings.account.devicesCardTitle')}
+                </CardTitle>
+                <CardDescription className="text-xs leading-relaxed">
+                  {t('settings.account.devicesCardDescription')}
+                </CardDescription>
+              </div>
             </div>
-            <CardDescription>{t('settings.account.devicesCardDescription')}</CardDescription>
           </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline" size="sm" className="w-full justify-between">
+          <CardContent className="px-4 pb-4 sm:px-5 sm:pb-5">
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-10 w-full justify-between rounded-xl sm:h-9"
+            >
               <Link href="/settings/devices">
                 <span>{t('settings.account.manageDevicesLink')}</span>
                 <ArrowRight className="size-4" aria-hidden="true" />

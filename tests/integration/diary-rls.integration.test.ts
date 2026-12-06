@@ -333,7 +333,12 @@ describe('Integration: Diary PostgreSQL 16 RLS (NOBYPASSRLS), Deferred Slot Reor
       }),
     );
     expect(initialTodayRes.status).toBe(200);
-    const aliceTodayDate = ((await initialTodayRes.json()) as { todayDate: string }).todayDate;
+    const initialTodayJson = (await initialTodayRes.json()) as {
+      todayDate: string;
+      earliestEntryDate: string | null;
+    };
+    const aliceTodayDate = initialTodayJson.todayDate;
+    expect(initialTodayJson.earliestEntryDate).toBeNull();
 
     // 2. Alice uploads 2 encrypted diary images via upload-token + local PUT route.
     async function uploadEncryptedPhoto(
@@ -461,6 +466,12 @@ describe('Integration: Diary PostgreSQL 16 RLS (NOBYPASSRLS), Deferred Slot Reor
       }),
     );
     expect(todayRes.status).toBe(200);
+    const todayJson = (await todayRes.json()) as {
+      earliestEntryDate: string | null;
+      entry: { isEditable: boolean } | null;
+    };
+    expect(todayJson.earliestEntryDate).toBe(aliceTodayDate);
+    expect(todayJson.entry?.isEditable).toBe(true);
 
     const [yStr, mStr] = createdJson.entry.entryDate.split('-');
     const calRes = await calendarGet(
@@ -470,7 +481,11 @@ describe('Integration: Diary PostgreSQL 16 RLS (NOBYPASSRLS), Deferred Slot Reor
       }),
     );
     expect(calRes.status).toBe(200);
-    const calJson = (await calRes.json()) as { days: Array<{ entryPublicId: string }> };
+    const calJson = (await calRes.json()) as {
+      earliestEntryDate: string | null;
+      days: Array<{ entryPublicId: string }>;
+    };
+    expect(calJson.earliestEntryDate).toBe(aliceTodayDate);
     expect(calJson.days.some((d) => d.entryPublicId === createdJson.entry.publicId)).toBe(true);
 
     const grantRes = await imageDownloadGet(

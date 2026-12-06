@@ -15,6 +15,7 @@ import {
   loadDiaryDraft,
   saveDiaryDraft,
 } from '@/lib/diary/diary-draft-store';
+import { snapshotAndClearFileInput } from '@/lib/diary/diary-image-processor';
 import { searchDecryptedDiaryEntries } from '@/lib/diary/diary-search';
 import {
   rgbaToThumbHashBase64,
@@ -360,5 +361,48 @@ describe('Unit Diary Client Lib — Zero-Knowledge E2EE, ThumbHash, Drafts & Sea
       clearDiaryClientMemoryCache();
       await deleteDiaryDraft(userId, '2026-12-03');
     }
+  });
+
+  it('snapshots live browser FileList before clearing input.value so picked diary photos are never silently dropped', () => {
+    const file1 = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'a.png', {
+      type: 'image/png',
+    });
+    const file2 = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], 'b.jpg', {
+      type: 'image/jpeg',
+    });
+
+    // Simulate a live browser FileList that becomes empty the instant input.value = '' is assigned.
+    const backedFiles: File[] = [file1, file2];
+    let currentValue = 'C:\\fakepath\\a.png';
+    const liveFileList: ArrayLike<File> = {
+      get length() {
+        return backedFiles.length;
+      },
+      get 0() {
+        return backedFiles[0]!;
+      },
+      get 1() {
+        return backedFiles[1]!;
+      },
+    };
+    const fakeInput = {
+      files: liveFileList,
+      get value() {
+        return currentValue;
+      },
+      set value(next: string) {
+        currentValue = next;
+        if (next === '') {
+          backedFiles.length = 0;
+        }
+      },
+    };
+
+    const picked = snapshotAndClearFileInput(fakeInput);
+    expect(fakeInput.value).toBe('');
+    expect(fakeInput.files.length).toBe(0);
+    expect(picked).toHaveLength(2);
+    expect(picked[0]?.name).toBe('a.png');
+    expect(picked[1]?.name).toBe('b.jpg');
   });
 });

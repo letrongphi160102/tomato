@@ -184,6 +184,16 @@ class InMemoryDiaryRepository implements DiaryRepositoryLike {
     return null;
   }
 
+  async findEarliestEntryDateForUser(userId: string) {
+    let earliest: string | null = null;
+    for (const entry of this.entries.values()) {
+      if (entry.userId === userId && (earliest === null || entry.entryDate < earliest)) {
+        earliest = entry.entryDate;
+      }
+    }
+    return earliest;
+  }
+
   async listCalendarDaysForMonth(userId: string, startDate: string, endDate: string) {
     return Array.from(this.entries.values())
       .filter((e) => e.userId === userId && e.entryDate >= startDate && e.entryDate <= endDate)
@@ -549,7 +559,7 @@ class InMemoryDiaryRepository implements DiaryRepositoryLike {
   }
 }
 
-describe('Unit DiaryService — Timezone Cooldown, Same-Day Lock, OCC, Photo Swap & Zero-Orphan Outbox', () => {
+describe('Unit DiaryService — Timezone Cooldown, Anytime Editing, Calendar Bounds, OCC, Photo Swap & Zero-Orphan Outbox', () => {
   function setup(initialIso = '2026-12-03T10:00:00.000Z') {
     let currentTime = new Date(initialIso);
     const repo = new InMemoryDiaryRepository();
@@ -650,11 +660,17 @@ describe('Unit DiaryService — Timezone Cooldown, Same-Day Lock, OCC, Photo Swa
     expect(manual2.timezone).toBe('Asia/Ho_Chi_Minh');
   });
 
-  it('enforces 1 entry/day, allows uploading replacement photo on 6-photo entry, reorders & enqueues removed blob, enforces OCC ETag & frozen midnight lock', async () => {
+  it('enforces 1 entry/day, allows uploading replacement photo on 6-photo entry, reorders & enqueues removed blob, enforces OCC ETag, tracks earliestEntryDate & allows editing past entries anytime', async () => {
     // 2026-12-03 16:59:50 UTC == 2026-12-03 23:59:50 ICT (10 seconds before midnight!)
     const { service, storage, setTime } = setup('2026-12-03T16:59:50.000Z');
     const userA = makePrincipal();
     await service.updateOwnTimezone(userA, { timezone: 'Asia/Ho_Chi_Minh', mode: 'init' });
+
+    // Before any entry exists, earliestEntryDate is null in both /today and /calendar.
+    const emptyToday = await service.getTodayState(userA);
+    expect(emptyToday.data.earliestEntryDate).toBeNull();
+    const emptyCal = await service.getCalendarMonth(userA, { year: 2026, month: 12 });
+    expect(emptyCal.earliestEntryDate).toBeNull();
 
     const uploaded6 = [];
     for (let i = 0; i < 6; i += 1) {
@@ -674,8 +690,14 @@ describe('Unit DiaryService — Timezone Cooldown, Same-Day Lock, OCC, Photo Swa
     expect('id' in created.entry).toBe(false);
     expect(created.entry.entryDate).toBe('2026-12-03');
     expect(created.entry.editableUntil).toBe('2026-12-03T16:59:59.999Z');
+    expect(created.entry.isEditable).toBe(true);
     expect(created.entry.version).toBe(1);
     expect(created.entry.images.length).toBe(6);
+
+    const afterCreateToday = await service.getTodayState(userA);
+    expect(afterCreateToday.data.earliestEntryDate).toBe('2026-12-03');
+    const afterCreateCal = await service.getCalendarMonth(userA, { year: 2026, month: 12 });
+    expect(afterCreateCal.earliestEntryDate).toBe('2026-12-03');
 
     // Duplicate entry on the same day is rejected with 409 DIARY_ALREADY_EXISTS_TODAY.
     await expect(
@@ -743,31 +765,74 @@ describe('Unit DiaryService — Timezone Cooldown, Same-Day Lock, OCC, Photo Swa
       etag: '"v2"',
     });
 
-    // Cross midnight by 1ms (2026-12-03T17:00:00.000Z == 2026-12-04 00:00:00.000 ICT) -> 403 DIARY_ENTRY_LOCKED!
+    // Cross midnight by 1ms (2026-12-03T17:00:00.000Z == 2026-12-04 00:00:00.000 ICT):
+    // 1) Creating a new entry bound to yesterday's stale expectedEntryDate STILL rejects with 403 DIARY_ENTRY_LOCKED.
     setTime('2026-12-03T17:00:00.000Z');
     await expect(
-      service.updateEntry(userA, entryPublicId, {
-        version: 2,
-        ciphertext: 'E'.repeat(64),
+      service.createEntry(userA, {
+        entryPublicId: generatePublicId(),
+        expectedEntryDate: '2026-12-03',
+        ciphertext: 'Z'.repeat(64),
         cryptoHeader: makeCryptoHeader(),
-        imagePublicIds: nextOrderIds,
+        imagePublicIds: [],
       }),
     ).rejects.toMatchObject({ status: 403, code: 'DIARY_ENTRY_LOCKED' });
 
-    // Switching timezone to Pacific/Niue (still Dec 3 there) does NOT unlock frozen editable_until!
-    await service.updateOwnTimezone(userA, { timezone: 'Pacific/Niue', mode: 'manual' });
-    await expect(
-      service.updateEntry(userA, entryPublicId, {
+    // 2) Past-day entries remain editable anytime (both uploading replacement photos and PATCH).
+    const pastReplacementPhoto = await uploadPhoto(
+      service,
+      userA,
+      'past-day-replacement-photo-8',
+      entryPublicId,
+    );
+    const pastUpdatedOrder = [...nextOrderIds.slice(0, 5), pastReplacementPhoto.imagePublicId];
+    const editedPast = await service.updateEntry(
+      userA,
+      entryPublicId,
+      {
         version: 2,
         ciphertext: 'E'.repeat(64),
         cryptoHeader: makeCryptoHeader(),
-        imagePublicIds: nextOrderIds,
-      }),
-    ).rejects.toMatchObject({ status: 403, code: 'DIARY_ENTRY_LOCKED' });
+        imagePublicIds: pastUpdatedOrder,
+      },
+      '"v2"',
+    );
+    expect(editedPast.entry.version).toBe(3);
+    expect(editedPast.etag).toBe('"v3"');
+    expect(editedPast.entry.isEditable).toBe(true);
+    expect(storage.has(replacementPhoto.storageKey)).toBe(false);
+    expect(storage.has(pastReplacementPhoto.storageKey)).toBe(true);
 
-    // Cross-account BOLA returns uniform 404 NOT_FOUND on read/update/delete/download.
+    // Creating a second entry on 2026-12-04 keeps earliestEntryDate at 2026-12-03.
+    const day2PublicId = generatePublicId();
+    await service.createEntry(userA, {
+      entryPublicId: day2PublicId,
+      expectedEntryDate: '2026-12-04',
+      ciphertext: 'F'.repeat(64),
+      cryptoHeader: makeCryptoHeader(),
+      imagePublicIds: [],
+    });
+    expect((await service.getTodayState(userA)).data.earliestEntryDate).toBe('2026-12-03');
+
+    // Cross-account BOLA returns uniform 404 NOT_FOUND on read/update/delete/download/upload-token.
     const userB = makePrincipal();
     await expect(service.getEntry(userB, entryPublicId)).rejects.toMatchObject({
+      status: 404,
+      code: 'NOT_FOUND',
+    });
+    await expect(
+      service.updateEntry(
+        userB,
+        entryPublicId,
+        {
+          version: 3,
+          ciphertext: 'X'.repeat(64),
+          cryptoHeader: makeCryptoHeader(),
+          imagePublicIds: [],
+        },
+        '"v3"',
+      ),
+    ).rejects.toMatchObject({
       status: 404,
       code: 'NOT_FOUND',
     });
@@ -776,13 +841,20 @@ describe('Unit DiaryService — Timezone Cooldown, Same-Day Lock, OCC, Photo Swa
       code: 'NOT_FOUND',
     });
     await expect(
-      service.getImageDownload(userB, replacementPhoto.imagePublicId, {}),
+      service.getImageDownload(userB, pastReplacementPhoto.imagePublicId, {}),
     ).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
 
-    // Deleting a past locked entry succeeds at any time and cleans up all storage blobs.
+    // Deleting the oldest entry updates earliestEntryDate to 2026-12-04 and cleans up all storage blobs.
     await service.deleteEntry(userA, entryPublicId);
-    expect(storage.has(replacementPhoto.storageKey)).toBe(false);
+    expect(storage.has(pastReplacementPhoto.storageKey)).toBe(false);
     expect(storage.has(uploaded6[0]!.storageKey)).toBe(false);
+    expect(
+      (await service.getCalendarMonth(userA, { year: 2026, month: 12 })).earliestEntryDate,
+    ).toBe('2026-12-04');
+
+    // Deleting the last remaining entry resets earliestEntryDate back to null.
+    await service.deleteEntry(userA, day2PublicId);
+    expect((await service.getTodayState(userA)).data.earliestEntryDate).toBeNull();
   });
 
   it('frees today slot on delete, retries failed outbox deletes, and purges stale pending uploads > 2h', async () => {
@@ -830,7 +902,7 @@ describe('Unit DiaryService — Timezone Cooldown, Same-Day Lock, OCC, Photo Swa
     expect(DiaryDomainError).toBeDefined();
   });
 
-  it('returns 409 DIARY_VERSION_CONFLICT (with ETag) and 403 DIARY_ENTRY_LOCKED before verifying missing/removed images', async () => {
+  it('returns 409 DIARY_VERSION_CONFLICT (with ETag) before verifying missing/removed images even after midnight', async () => {
     const { service, setTime } = setup('2026-12-03T10:00:00.000Z');
     const userA = makePrincipal();
     await service.updateOwnTimezone(userA, { timezone: 'Asia/Ho_Chi_Minh', mode: 'init' });
@@ -878,23 +950,42 @@ describe('Unit DiaryService — Timezone Cooldown, Same-Day Lock, OCC, Photo Swa
       etag: '"v2"',
     });
 
-    // Advance past midnight -> PATCH referencing an unready/missing image MUST get 403 DIARY_ENTRY_LOCKED (not 400)!
+    // Advance past midnight: stale If-Match still gets 409 before validating images, while a valid version
+    // referencing an unready/missing image gets 400 VALIDATION_ERROR (since past entries stay editable).
     setTime('2026-12-03T17:00:00.000Z');
     await expect(
       service.updateEntry(
         userA,
         entryPublicId,
         {
-          version: 2,
+          version: 1,
           ciphertext: 'D'.repeat(64),
+          cryptoHeader: makeCryptoHeader(),
+          imagePublicIds: [generatePublicId()],
+        },
+        '"v1"',
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'DIARY_VERSION_CONFLICT',
+      etag: '"v2"',
+    });
+
+    await expect(
+      service.updateEntry(
+        userA,
+        entryPublicId,
+        {
+          version: 2,
+          ciphertext: 'E'.repeat(64),
           cryptoHeader: makeCryptoHeader(),
           imagePublicIds: [generatePublicId()],
         },
         '"v2"',
       ),
     ).rejects.toMatchObject({
-      status: 403,
-      code: 'DIARY_ENTRY_LOCKED',
+      status: 400,
+      code: 'VALIDATION_ERROR',
     });
   });
 });

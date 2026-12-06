@@ -58,20 +58,32 @@ export function MessagePinCard() {
 
   return (
     <>
-      <Card className="shadow-sm">
-        <CardHeader className="border-b pb-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <KeyRound className="size-5 text-primary" aria-hidden="true" />
-              <CardTitle className="text-lg">{t('settings.security.messagePin.title')}</CardTitle>
+      <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+        <CardHeader className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
+          <div className="flex flex-wrap items-start justify-between gap-2.5">
+            <div className="flex min-w-0 items-start gap-3">
+              <span
+                aria-hidden="true"
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+              >
+                <KeyRound className="size-4.5" />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <CardTitle className="text-base sm:text-lg">
+                  {t('settings.security.messagePin.title')}
+                </CardTitle>
+                <CardDescription className="text-xs leading-relaxed sm:text-sm">
+                  {t('settings.security.messagePin.description')}
+                </CardDescription>
+              </div>
             </div>
 
             {pinSyncState !== 'loading' ? (
               <span
                 className={
                   hasKeyBackup
-                    ? 'inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300'
-                    : 'inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground'
+                    ? 'inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300'
+                    : 'inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground'
                 }
               >
                 {hasKeyBackup ? (
@@ -85,10 +97,9 @@ export function MessagePinCard() {
               </span>
             ) : null}
           </div>
-          <CardDescription>{t('settings.security.messagePin.description')}</CardDescription>
         </CardHeader>
 
-        <CardContent className="space-y-4 pt-5">
+        <CardContent className="space-y-4 px-4 py-4 sm:px-6 sm:py-5">
           {feedbackKey ? (
             <Alert variant="success">
               <CheckCircle2 aria-hidden="true" />
@@ -102,12 +113,12 @@ export function MessagePinCard() {
               <span>{t('settings.security.messagePin.loading')}</span>
             </div>
           ) : !hasKeyBackup ? (
-            <div className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-0.5 text-sm">
+            <div className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-muted/25 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+              <div className="min-w-0 space-y-0.5 text-sm">
                 <p className="font-medium text-foreground">
                   {t('settings.security.messagePin.notCreatedTitle')}
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs leading-relaxed text-muted-foreground">
                   {t('settings.security.messagePin.notCreatedDescription')}
                 </p>
               </div>
@@ -118,7 +129,7 @@ export function MessagePinCard() {
                   setFeedbackKey(null);
                   setModalMode('create_mandatory');
                 }}
-                className="shrink-0"
+                className="h-10 w-full shrink-0 rounded-xl sm:h-9 sm:w-auto"
               >
                 <KeyRound className="size-4" aria-hidden="true" />
                 <span>{t('settings.security.messagePin.createPinButton')}</span>
@@ -127,7 +138,7 @@ export function MessagePinCard() {
           ) : (
             <div className="space-y-3">
               {pinSyncState === 'needs_restore' ? (
-                <div className="flex flex-col gap-3 rounded-xl border border-primary/20 bg-primary/5 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
                   <p className="text-xs leading-relaxed text-foreground">
                     {t('settings.security.messagePin.needsRestoreNotice')}
                   </p>
@@ -139,24 +150,24 @@ export function MessagePinCard() {
                       setFeedbackKey(null);
                       setModalMode('restore');
                     }}
-                    className="shrink-0"
+                    className="h-10 w-full shrink-0 rounded-xl sm:h-9 sm:w-auto"
                   >
                     {t('settings.security.messagePin.enterPinButton')}
                   </Button>
                 </div>
               ) : null}
 
-              <div className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="space-y-0.5 text-sm">
+              <div className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-muted/25 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+                <div className="min-w-0 space-y-0.5 text-sm">
                   <p className="font-medium text-foreground">
                     {t('settings.security.messagePin.manageTitle')}
                   </p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs leading-relaxed text-muted-foreground">
                     {t('settings.security.messagePin.manageDescription')}
                   </p>
                 </div>
 
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
                   <Button
                     type="button"
                     size="sm"
@@ -165,6 +176,7 @@ export function MessagePinCard() {
                       setFeedbackKey(null);
                       setModalMode('change');
                     }}
+                    className="h-10 rounded-xl sm:h-9"
                   >
                     {t('settings.security.messagePin.changePinButton')}
                   </Button>
@@ -176,7 +188,7 @@ export function MessagePinCard() {
                       setFeedbackKey(null);
                       setModalMode('forgot');
                     }}
-                    className="text-primary hover:text-primary"
+                    className="h-10 rounded-xl text-primary hover:bg-primary/10 hover:text-primary sm:h-9"
                   >
                     {t('settings.security.messagePin.forgotPinButton')}
                   </Button>

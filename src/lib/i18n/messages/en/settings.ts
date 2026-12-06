@@ -31,17 +31,6 @@ export const enSettings: DeepMessageShape<typeof viSettings> = {
     languageViDescription: 'Default language of Tomato.',
     languageEnLabel: 'English',
     languageEnDescription: 'Display the entire interface in English.',
-    timezoneTitle: 'Time zone',
-    timezoneDescription:
-      'Your time zone determines today’s date and the midnight cutoff for editing diary entries. You can change your time zone at most once every 24 hours.',
-    timezoneSelectLabel: 'Choose your time zone',
-    timezoneCurrentHint: 'Current time zone: {timezone}',
-    timezoneSaveButton: 'Save time zone',
-    timezoneSaving: 'Saving...',
-    timezoneSavedSuccess: 'Time zone updated successfully.',
-    timezoneCooldownHint: 'You can change your time zone again after {time}.',
-    timezoneLoadError: 'Unable to load your time zone setting right now.',
-    timezoneSaveError: 'Unable to update your time zone right now. Please try again.',
   },
   account: {
     title: 'Account overview',
