@@ -471,7 +471,10 @@ export class ChristmasMusicBox {
     overtone.frequency.setValueAtTime(frequency * 2, startTime);
     overtoneEnv.gain.setValueAtTime(0.0001, startTime);
     overtoneEnv.gain.linearRampToValueAtTime(0.14 * velocity, startTime + 0.007);
-    overtoneEnv.gain.exponentialRampToValueAtTime(0.0001, startTime + Math.min(0.36, release * 0.45));
+    overtoneEnv.gain.exponentialRampToValueAtTime(
+      0.0001,
+      startTime + Math.min(0.36, release * 0.45),
+    );
     overtone.connect(overtoneEnv);
     overtoneEnv.connect(destination);
     overtone.start(startTime);

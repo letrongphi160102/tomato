@@ -34,7 +34,9 @@ export function AppLeftSidebar() {
 
   const desktopLabelClass = cn(
     'truncate pr-3 text-sm whitespace-nowrap transition-opacity duration-150',
-    seeMoreOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+    seeMoreOpen
+      ? 'opacity-100'
+      : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
   );
 
   return (
@@ -72,11 +74,7 @@ export function AppLeftSidebar() {
             )}
           >
             <span className="flex size-12 shrink-0 items-center justify-center">
-              <Home
-                className="size-5"
-                strokeWidth={isHomeActive ? 2.25 : 1.9}
-                aria-hidden="true"
-              />
+              <Home className="size-5" strokeWidth={isHomeActive ? 2.25 : 1.9} aria-hidden="true" />
             </span>
             <span className={desktopLabelClass}>{t('navigation.sidebar.home')}</span>
           </Link>
@@ -160,7 +158,11 @@ export function AppLeftSidebar() {
                 : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground',
             )}
           >
-            <Home className="size-6 shrink-0" strokeWidth={isHomeActive ? 2.3 : 1.9} aria-hidden="true" />
+            <Home
+              className="size-6 shrink-0"
+              strokeWidth={isHomeActive ? 2.3 : 1.9}
+              aria-hidden="true"
+            />
             {isHomeActive ? (
               <span
                 aria-hidden="true"

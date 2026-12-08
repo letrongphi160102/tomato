@@ -133,7 +133,10 @@ describe('Seasonal Christmas Train Homepage Scene', () => {
 
   it('stays cleanly isolated from globals.css, app-shell.tsx, and CSP headers for effortless removal', () => {
     const globalsCss = readFileSync(join(process.cwd(), 'src/app/globals.css'), 'utf8');
-    const appShell = readFileSync(join(process.cwd(), 'src/components/layout/app-shell.tsx'), 'utf8');
+    const appShell = readFileSync(
+      join(process.cwd(), 'src/components/layout/app-shell.tsx'),
+      'utf8',
+    );
     const headersTs = readFileSync(join(process.cwd(), 'src/core/security/headers.ts'), 'utf8');
 
     expect(globalsCss).not.toContain('ct-stage');

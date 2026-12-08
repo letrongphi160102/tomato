@@ -9,6 +9,7 @@
 
 - **Plan-First**: Always inspect the actual source code and present an implementation plan (schema/migrations, API contracts, UI/UX, test scenarios) for user approval before writing code for any new milestone or architectural change.
 - **No Unprompted Git Operations**: Never run `git commit`, `git push`, `git tag`, or rewrite Git history without an explicit command from the user. Never commit `.env.local`, secret keys, or real PII to Git.
+- **Full CI Parity & `.agents/**` Exclusion**: Always run the exact repo-wide CI commands (`npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`, `npm run build` — never only narrowed subpaths) before pushing to GitHub. Keep `.agents/**` excluded in `eslint.config.mjs`, `.prettierignore`, and `tsconfig.json` so third-party/local skill scripts never break CI.
 
 ## 3. Modular Monolith & Zero-Cost Infrastructure (Ports & Adapters)
 

@@ -2,14 +2,7 @@
 
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  AlertCircle,
-  CheckCircle2,
-  Clock,
-  KeyRound,
-  Loader2,
-  ShieldCheck,
-} from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, KeyRound, Loader2, ShieldCheck } from 'lucide-react';
 
 import { PasswordInput } from '@/components/auth/password-input';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';

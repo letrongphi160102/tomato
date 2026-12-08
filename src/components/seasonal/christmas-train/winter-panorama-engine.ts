@@ -1187,7 +1187,8 @@ export class WinterPanoramaEngine {
       // Twinkling starfield
       ctx.fillStyle = '#f8fafc';
       for (const star of NIGHT_STARS) {
-        const twinkle = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(this.elapsedSeconds * star.speed + star.phase));
+        const twinkle =
+          0.4 + 0.6 * (0.5 + 0.5 * Math.sin(this.elapsedSeconds * star.speed + star.phase));
         ctx.globalAlpha = twinkle;
         ctx.beginPath();
         ctx.arc(star.nx * w + px * -4, star.ny * h + py * -2, star.r, 0, Math.PI * 2);
@@ -1322,7 +1323,10 @@ export class WinterPanoramaEngine {
     // Smooth 400ms Light <-> Dark crossfade synchronized with CSS transitions
     let transitionAlpha = 1;
     if (this.prevTheme && this.prevTheme !== this.activeTheme) {
-      const progress = Math.min(1, Math.max(0, (nowMs - this.themeTransitionStartMs) / THEME_TRANSITION_MS));
+      const progress = Math.min(
+        1,
+        Math.max(0, (nowMs - this.themeTransitionStartMs) / THEME_TRANSITION_MS),
+      );
       if (progress >= 1 || this.reducedMotion) {
         this.prevTheme = null;
       } else {
