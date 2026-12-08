@@ -1,5 +1,6 @@
 import { viAuth } from '@/lib/i18n/messages/vi/auth';
 import { viCalls } from '@/lib/i18n/messages/vi/calls';
+import { viCinema } from '@/lib/i18n/messages/vi/cinema';
 import { viCommon } from '@/lib/i18n/messages/vi/common';
 import { viDiary } from '@/lib/i18n/messages/vi/diary';
 import { viErrors } from '@/lib/i18n/messages/vi/errors';
@@ -19,5 +20,6 @@ export const viMessages = {
   settings: viSettings,
   games: viGames,
   diary: viDiary,
+  cinema: viCinema,
   errors: viErrors,
 } as const;

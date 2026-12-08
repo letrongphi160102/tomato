@@ -1,0 +1,21 @@
+export const CINEMA_MESSAGES = {
+  validationFailed: 'Thông tin phòng chiếu chưa hợp lệ. Vui lòng kiểm tra lại.',
+  unauthorized: 'Vui lòng đăng nhập để sử dụng Phòng chiếu chung.',
+  forbidden: 'Bạn không có quyền thực hiện thao tác này.',
+  notFound: 'Không tìm thấy phòng chiếu hoặc bạn không có quyền truy cập.',
+  activeRoomExists:
+    'Bạn đang có một phòng chiếu hoạt động. Hãy quay lại hoặc kết thúc phòng cũ trước.',
+  roomFull: 'Phòng chiếu đã đủ số người tối đa.',
+  roomEnded: 'Phòng chiếu này đã kết thúc.',
+  hostControlOnly: 'Chỉ chủ phòng mới có thể điều khiển phát lại lúc này.',
+  ownerOnly: 'Chỉ chủ phòng mới có thể thực hiện thao tác này.',
+  cannotKickSelf: 'Bạn không thể tự mời mình rời phòng.',
+  queueLimitReached: 'Danh sách phát đã đạt giới hạn 50 video.',
+  invalidYoutubeUrl: 'Liên kết YouTube chưa hợp lệ. Hãy dán đúng đường dẫn video YouTube.',
+  invalidInviteCode: 'Mã mời gồm 6 ký tự chữ hoặc số.',
+  invalidChatBody: 'Nội dung tin nhắn cần từ 1 đến 300 ký tự.',
+  rateLimited: 'Bạn thao tác quá nhanh. Vui lòng thử lại sau ít giây.',
+  memberNotFound: 'Không tìm thấy thành viên này trong phòng chiếu.',
+  voiceNotJoined: 'Hãy tham gia trò chuyện giọng nói trước khi kết nối.',
+  invalidQueueOrder: 'Thứ tự danh sách phát không khớp với phòng chiếu hiện tại.',
+} as const;

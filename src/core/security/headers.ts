@@ -12,6 +12,12 @@ export const NO_REFERRER_POLICY_VALUE = 'no-referrer';
 export const API_CSP_VALUE = "default-src 'none'; frame-ancestors 'none'";
 
 const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
+const YOUTUBE_SCRIPT_ORIGINS = ['https://www.youtube.com', 'https://s.ytimg.com'] as const;
+const YOUTUBE_FRAME_ORIGINS = [
+  'https://www.youtube-nocookie.com',
+  'https://www.youtube.com',
+] as const;
+const YOUTUBE_IMAGE_ORIGIN = 'https://i.ytimg.com';
 const VERCEL_BLOB_IMAGE_ORIGIN = 'https://*.public.blob.vercel-storage.com';
 const VERCEL_BLOB_CONNECT_ORIGINS = [
   'https://vercel.com',
@@ -79,6 +85,7 @@ export function buildContentSecurityPolicy(
     `'nonce-${context.nonce}'`,
     "'strict-dynamic'",
     TURNSTILE_ORIGIN,
+    ...YOUTUBE_SCRIPT_ORIGINS,
   ];
   if (!context.isProduction) {
     // React/Next.js dev mode requires eval for the dev error stack overlay; strictly forbidden in production.
@@ -112,15 +119,15 @@ export function buildContentSecurityPolicy(
     // Explicitly split `style-src-elem` (locking `<style>` elements to nonce/'self') and only open `style-src-attr` for dynamic `style="..."` attributes (pan/zoom, Radix, Turnstile).
     `style-src-elem ${styleSources.join(' ')}`,
     "style-src-attr 'unsafe-inline'",
-    // Keep `blob:` for URL.createObjectURL when rendering decrypted HD images / local image crops, and allowlist only the exact Vercel Blob domain.
-    `img-src 'self' data: blob: ${VERCEL_BLOB_IMAGE_ORIGIN}`,
+    // Keep `blob:` for URL.createObjectURL when rendering decrypted HD images / local image crops, and allowlist only exact trusted image origins.
+    `img-src 'self' data: blob: ${VERCEL_BLOB_IMAGE_ORIGIN} ${YOUTUBE_IMAGE_ORIGIN}`,
     // Allow playback of in-memory decrypted voice messages via ObjectURL (`blob:`).
     "media-src 'self' blob:",
     // Allow same-origin and blob Web Workers for client-side Diary image resizing/EXIF stripping.
     "worker-src 'self' blob:",
     "font-src 'self'",
     `connect-src ${connectSources.join(' ')}`,
-    `frame-src 'self' ${TURNSTILE_ORIGIN}`,
+    `frame-src 'self' ${TURNSTILE_ORIGIN} ${YOUTUBE_FRAME_ORIGINS.join(' ')}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

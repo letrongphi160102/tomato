@@ -9,6 +9,7 @@ export const viNavigation = {
     messagesUnreadOther: 'Tin nhắn ({count} cuộc trò chuyện chưa đọc)',
     games: 'Trò chơi',
     diary: 'Nhật ký',
+    cinema: 'Phòng chiếu chung',
     settings: 'Cài đặt',
     seeMore: 'Xem thêm',
     seeMoreAria: 'Mở menu xem thêm',

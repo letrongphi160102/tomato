@@ -9,6 +9,7 @@ import {
   RealtimePresenceContext,
   type CallRealtimeListener,
   type ChatRealtimeListener,
+  type CinemaRealtimeListener,
   type DeleteNotificationOutcome,
   type RealtimePresenceContextValue,
 } from '@/components/realtime/realtime-presence-context';
@@ -98,6 +99,7 @@ export function RealtimePresenceProvider({
   const exitTimersRef = React.useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const chatListenersRef = React.useRef<Set<ChatRealtimeListener>>(new Set());
   const callListenersRef = React.useRef<Set<CallRealtimeListener>>(new Set());
+  const cinemaListenersRef = React.useRef<Set<CinemaRealtimeListener>>(new Set());
   const connectionRef = React.useRef<RealtimeClientConnection | null>(null);
   const heartbeatIntervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
   const loggedOutRef = React.useRef(false);
@@ -631,6 +633,17 @@ export function RealtimePresenceProvider({
             // Isolate errors per call-event subscriber.
           }
         }
+        return;
+      }
+
+      if (incoming.event.startsWith('cinema.')) {
+        for (const listener of Array.from(cinemaListenersRef.current)) {
+          try {
+            listener(incoming);
+          } catch {
+            // Isolate errors per cinema-event subscriber.
+          }
+        }
       }
     },
     [setNotifications, setUnreadCount],
@@ -647,6 +660,13 @@ export function RealtimePresenceProvider({
     callListenersRef.current.add(listener);
     return () => {
       callListenersRef.current.delete(listener);
+    };
+  }, []);
+
+  const subscribeCinemaEvents = React.useCallback((listener: CinemaRealtimeListener) => {
+    cinemaListenersRef.current.add(listener);
+    return () => {
+      cinemaListenersRef.current.delete(listener);
     };
   }, []);
 
@@ -825,6 +845,7 @@ export function RealtimePresenceProvider({
       removeNotificationLocally,
       subscribeChatEvents,
       subscribeCallEvents,
+      subscribeCinemaEvents,
       ensureE2eeDeviceRegistered,
       disconnectAll,
     }),
@@ -848,6 +869,7 @@ export function RealtimePresenceProvider({
       removeNotificationLocally,
       subscribeCallEvents,
       subscribeChatEvents,
+      subscribeCinemaEvents,
       unreadCount,
     ],
   );

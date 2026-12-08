@@ -113,6 +113,13 @@
       "when": 1796320809745,
       "tag": "0015_add_diary_and_user_timezone_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796745584539,
+      "tag": "0016_add_cinema_rooms_rls",
+      "breakpoints": true
     }
   ]
 }

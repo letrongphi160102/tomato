@@ -8,4 +8,5 @@ next-env.d.ts
 docs
 src/core/db/migrations
 .agents
+graphify-out
 public/references

@@ -11,6 +11,11 @@ import {
   type PendingCallRealtimeDispatch,
 } from '@/modules/calls';
 import {
+  getCinemaService,
+  type CinemaService,
+  type PendingCinemaRealtimeDispatch,
+} from '@/modules/cinema';
+import {
   getNotificationService,
   type NotificationService,
   type PendingRealtimeDispatch,
@@ -124,6 +129,10 @@ export interface SocialServiceDependencies {
     CallSignalingService,
     'terminateActiveCallsOnBlockInTx' | 'dispatchPendingRealtimeEvents'
   > | null;
+  readonly cinemaService?: Pick<
+    CinemaService,
+    'evictActiveRoomMembersOnBlockInTx' | 'dispatchPendingRealtimeEvents'
+  > | null;
   readonly now?: () => Date;
   readonly privacyBatchSize?: number;
 }
@@ -150,6 +159,10 @@ export class SocialService {
     CallSignalingService,
     'terminateActiveCallsOnBlockInTx' | 'dispatchPendingRealtimeEvents'
   > | null;
+  private readonly cinemaService: Pick<
+    CinemaService,
+    'evictActiveRoomMembersOnBlockInTx' | 'dispatchPendingRealtimeEvents'
+  > | null;
   private readonly now: () => Date;
   private readonly privacyBatchSize: number;
 
@@ -174,6 +187,12 @@ export class SocialService {
         ? deps.callSignalingService
         : deps.repository === undefined
           ? getCallSignalingService()
+          : null;
+    this.cinemaService =
+      deps.cinemaService !== undefined
+        ? deps.cinemaService
+        : deps.repository === undefined
+          ? getCinemaService()
           : null;
     this.now = deps.now ?? (() => new Date());
     this.privacyBatchSize = Math.max(1, deps.privacyBatchSize ?? PRIVACY_PENDING_BATCH_SIZE);
@@ -1038,6 +1057,7 @@ export class SocialService {
     const currentTime = this.now();
     const pendingDispatches: (PendingRealtimeDispatch | null)[] = [];
     const pendingCallDispatches: PendingCallRealtimeDispatch[] = [];
+    const pendingCinemaDispatches: PendingCinemaRealtimeDispatch[] = [];
 
     const result = await this.repository.getDb().transaction(async (tx) => {
       const lockedUsers = await this.repository.lockUsersInCanonicalOrder(
@@ -1102,6 +1122,18 @@ export class SocialService {
           },
         );
         pendingCallDispatches.push(...terminatedCalls);
+      }
+
+      // Immediately evict shared active Cinema rooms neutrally without disclosing block status.
+      if (this.cinemaService) {
+        const cinemaEvictions = await this.cinemaService.evictActiveRoomMembersOnBlockInTx(tx, {
+          blockerId: lockedActor.id,
+          blockerPublicId: lockedActor.publicId,
+          blockedId: lockedTarget.id,
+          blockedPublicId: lockedTarget.publicId,
+          now: currentTime,
+        });
+        pendingCinemaDispatches.push(...cinemaEvictions);
       }
 
       // Purge all bidirectional notifications (including follow_request and message_request) between A and B in DB; stay silent toward B.
@@ -1178,6 +1210,10 @@ export class SocialService {
 
     if (this.callSignalingService && pendingCallDispatches.length > 0) {
       await this.callSignalingService.dispatchPendingRealtimeEvents(pendingCallDispatches);
+    }
+
+    if (this.cinemaService && pendingCinemaDispatches.length > 0) {
+      await this.cinemaService.dispatchPendingRealtimeEvents(pendingCinemaDispatches);
     }
 
     return result;

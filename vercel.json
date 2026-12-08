@@ -4,12 +4,19 @@
   "functions": {
     "src/app/api/schedules/diary-cleanup/route.ts": {
       "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    },
+    "src/app/api/schedules/cinema-cleanup/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
     }
   },
   "schedules": {
     "diary-cleanup": {
       "schedule": "0 3 * * *",
       "function": "api/schedules/diary-cleanup"
+    },
+    "cinema-cleanup": {
+      "schedule": "0 4 * * *",
+      "function": "api/schedules/cinema-cleanup"
     }
   }
 }

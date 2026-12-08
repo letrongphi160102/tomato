@@ -50,6 +50,12 @@ export const enErrors: DeepMessageShape<typeof viErrors> = {
     DIARY_IMAGE_LIMIT_REACHED: 'Each diary entry can include up to 6 photos.',
     DIARY_TIMEZONE_COOLDOWN:
       'You can only change your time zone once every 24 hours. Please try again later.',
+    CINEMA_ACTIVE_ROOM_EXISTS:
+      'You already have an active room. Rejoin or end it before creating another.',
+    CINEMA_ROOM_FULL: 'This screening room is full.',
+    CINEMA_QUEUE_LIMIT_REACHED: 'The queue has reached its 50-video limit.',
+    CINEMA_ROOM_ENDED: 'This screening room has ended.',
+    CINEMA_HOST_CONTROL_ONLY: 'Only the host can control playback right now.',
     PAYLOAD_TOO_LARGE: 'The submitted data exceeds the allowed size limit.',
     INTERNAL_ERROR: 'Something went wrong on our end. Please try again later.',
   },

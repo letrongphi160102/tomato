@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BookText, Gamepad2, Loader2, LogOut, Menu } from 'lucide-react';
+import { BookText, Clapperboard, Gamepad2, Loader2, LogOut, Menu } from 'lucide-react';
 
 import { useCall } from '@/components/calls/call-context';
 import { useChatLogoutActions } from '@/components/messages/chat-store-context';
@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { authFetch, clearAccessTokenFreshness } from '@/lib/auth-client';
+import { teardownActiveCinemaVoiceSession } from '@/lib/cinema/voice-session-registry';
 import { cleanupDiaryClientOnLogout } from '@/lib/diary/diary-draft-store';
 import { useT } from '@/lib/i18n/locale-context';
 import { disconnectAllRealtimeConnections } from '@/lib/realtime-client';
@@ -60,7 +61,8 @@ export function SeeMoreMenu({
 
   const isDiaryActive = pathname.startsWith('/diary');
   const isGamesActive = pathname.startsWith('/games');
-  const isSeeMoreRouteActive = isDiaryActive || isGamesActive;
+  const isCinemaActive = pathname.startsWith('/cinema');
+  const isSeeMoreRouteActive = isDiaryActive || isGamesActive || isCinemaActive;
 
   async function handleLogout() {
     if (loggingOut) {
@@ -69,6 +71,7 @@ export function SeeMoreMenu({
     setOpen(false);
     setLoggingOut(true);
     clearAccessTokenFreshness();
+    teardownActiveCinemaVoiceSession();
     call?.cleanupOnLogout();
     chatLogoutActions?.clearAllChatCache();
     void cleanupDiaryClientOnLogout();
@@ -191,6 +194,34 @@ export function SeeMoreMenu({
             />
             <span className="flex-1 truncate">{t('navigation.sidebar.diary')}</span>
             {isDiaryActive ? (
+              <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-primary" />
+            ) : null}
+          </Link>
+        </DropdownMenuItem>
+
+        <DropdownMenuItem
+          asChild
+          className={cn(
+            'min-h-11 rounded-xl px-3 py-2.5 text-sm',
+            isCinemaActive
+              ? 'bg-primary/10 font-semibold text-primary focus:bg-primary/15 focus:text-primary'
+              : 'font-medium text-foreground',
+          )}
+        >
+          <Link
+            href="/cinema"
+            aria-current={isCinemaActive ? 'page' : undefined}
+            onClick={() => setOpen(false)}
+          >
+            <Clapperboard
+              className={cn(
+                'size-4.5 shrink-0',
+                isCinemaActive ? 'text-primary' : 'text-muted-foreground',
+              )}
+              aria-hidden="true"
+            />
+            <span className="flex-1 truncate">{t('navigation.sidebar.cinema')}</span>
+            {isCinemaActive ? (
               <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-primary" />
             ) : null}
           </Link>

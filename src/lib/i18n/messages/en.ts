@@ -1,5 +1,6 @@
 import { enAuth } from '@/lib/i18n/messages/en/auth';
 import { enCalls } from '@/lib/i18n/messages/en/calls';
+import { enCinema } from '@/lib/i18n/messages/en/cinema';
 import { enCommon } from '@/lib/i18n/messages/en/common';
 import { enDiary } from '@/lib/i18n/messages/en/diary';
 import { enErrors } from '@/lib/i18n/messages/en/errors';
@@ -20,5 +21,6 @@ export const enMessages: I18nMessages = {
   settings: enSettings,
   games: enGames,
   diary: enDiary,
+  cinema: enCinema,
   errors: enErrors,
 };

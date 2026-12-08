@@ -951,26 +951,34 @@ export function FlappyOrbsGameView() {
                 <button
                   type="button"
                   onClick={() => setActiveSheet('maps')}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-2 text-xs font-semibold text-white transition-colors hover:bg-white/20"
+                  aria-label={t('games.flappyOrbs.mapButtonLabel')}
+                  title={t('games.flappyOrbs.mapButtonLabel')}
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-2 text-xs font-semibold text-white transition-colors hover:bg-white/20 sm:h-9"
                 >
-                  <MapIcon className="size-3.5 text-sky-300" aria-hidden="true" />
-                  <span>{t('games.flappyOrbs.mapButtonLabel')}</span>
+                  <MapIcon className="size-4 text-sky-300 sm:size-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">{t('games.flappyOrbs.mapButtonLabel')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveSheet('skins')}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-2 text-xs font-semibold text-white transition-colors hover:bg-white/20"
+                  aria-label={t('games.flappyOrbs.skinButtonLabel')}
+                  title={t('games.flappyOrbs.skinButtonLabel')}
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-2 text-xs font-semibold text-white transition-colors hover:bg-white/20 sm:h-9"
                 >
-                  <Sparkles className="size-3.5 text-pink-300" aria-hidden="true" />
-                  <span>{t('games.flappyOrbs.skinButtonLabel')}</span>
+                  <Sparkles className="size-4 text-pink-300 sm:size-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">{t('games.flappyOrbs.skinButtonLabel')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleOpenLeaderboard}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-2 text-xs font-semibold text-white transition-colors hover:bg-white/20"
+                  aria-label={t('games.flappyOrbs.leaderboardButtonLabel')}
+                  title={t('games.flappyOrbs.leaderboardButtonLabel')}
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-2 text-xs font-semibold text-white transition-colors hover:bg-white/20 sm:h-9"
                 >
-                  <Trophy className="size-3.5 text-amber-300" aria-hidden="true" />
-                  <span>{t('games.flappyOrbs.leaderboardButtonLabel')}</span>
+                  <Trophy className="size-4 text-amber-300 sm:size-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">
+                    {t('games.flappyOrbs.leaderboardButtonLabel')}
+                  </span>
                 </button>
               </div>
             </div>

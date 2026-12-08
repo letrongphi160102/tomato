@@ -33,5 +33,5 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", ".agents"]
+  "exclude": ["node_modules", ".agents", "graphify-out"]
 }

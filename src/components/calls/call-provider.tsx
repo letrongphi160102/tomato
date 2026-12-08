@@ -14,6 +14,7 @@ import { useRealtimePresence } from '@/components/realtime/realtime-presence-con
 import type { CallType } from '@/core/db/schema/enums';
 import type { IceServerConfigDto, IceServersResponseDto } from '@/core/webrtc/types';
 import { authFetch, getCsrfTokenFromDocumentCookie } from '@/lib/auth-client';
+import { teardownActiveCinemaVoiceSession } from '@/lib/cinema/voice-session-registry';
 import { translateApiError } from '@/lib/i18n/error-translator';
 import { useLocale } from '@/lib/i18n/locale-context';
 import {
@@ -331,6 +332,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
         return;
       }
 
+      teardownActiveCinemaVoiceSession();
       const attemptSeq = ++callAttemptSeqRef.current;
       dismissNotice();
       phaseRef.current = 'starting';
@@ -491,6 +493,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
       return;
     }
 
+    teardownActiveCinemaVoiceSession();
     const attemptSeq = ++callAttemptSeqRef.current;
     stopRingtone();
     clearCallTimers();

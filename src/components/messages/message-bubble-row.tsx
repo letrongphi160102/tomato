@@ -1,7 +1,9 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import {
+  Clapperboard,
   Copy,
   Forward,
   MoreHorizontal,
@@ -41,6 +43,7 @@ import {
 import { MessageMediaContent } from '@/components/messages/message-media-content';
 import { MessageReactionPicker } from '@/components/messages/message-reaction-picker';
 import { UserAvatar } from '@/components/profile/user-avatar';
+import { extractCinemaInviteFromMessage } from '@/lib/cinema/invite-link';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -470,7 +473,78 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
                       onOpenLightbox={onOpenLightbox}
                     />
                   ) : (
-                    item.plaintext
+                    (() => {
+                      const cinemaInvite =
+                        typeof item.plaintext === 'string'
+                          ? extractCinemaInviteFromMessage(
+                              item.plaintext,
+                              typeof window !== 'undefined' ? window.location.origin : undefined,
+                            )
+                          : null;
+
+                      if (!cinemaInvite) {
+                        return item.plaintext;
+                      }
+
+                      const cleanedText = item.plaintext
+                        .replace(/https?:\/\/[^\s]+|\/cinema\/[^\s]+/gi, '')
+                        .trim();
+
+                      return (
+                        <div className="flex flex-col gap-2">
+                          {cleanedText ? (
+                            <span className="whitespace-pre-wrap">{cleanedText}</span>
+                          ) : null}
+                          <Link
+                            href={cinemaInvite.href}
+                            className={cn(
+                              'group/invite flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors',
+                              isMine
+                                ? 'border-white/25 bg-black/20 text-primary-foreground hover:bg-black/30'
+                                : 'border-border/80 bg-background/80 text-foreground hover:bg-accent/70',
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                'flex size-8 shrink-0 items-center justify-center rounded-lg',
+                                isMine
+                                  ? 'bg-white/15 text-primary-foreground'
+                                  : 'bg-primary/12 text-primary',
+                              )}
+                            >
+                              <Clapperboard className="size-4" aria-hidden="true" />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-xs font-semibold">
+                                {t('cinema.inviteCard.badge')}
+                              </span>
+                              <span
+                                className={cn(
+                                  'block truncate text-[11px]',
+                                  isMine ? 'text-primary-foreground/80' : 'text-muted-foreground',
+                                )}
+                              >
+                                {cinemaInvite.inviteCode
+                                  ? t('cinema.inviteCard.codePrefix', {
+                                      code: cinemaInvite.inviteCode,
+                                    })
+                                  : t('cinema.inviteCard.joinAction')}
+                              </span>
+                            </span>
+                            <span
+                              className={cn(
+                                'shrink-0 rounded-lg px-2 py-1 text-[11px] font-semibold',
+                                isMine
+                                  ? 'bg-white/20 text-primary-foreground'
+                                  : 'bg-primary text-primary-foreground',
+                              )}
+                            >
+                              {t('cinema.inviteCard.joinAction')}
+                            </span>
+                          </Link>
+                        </div>
+                      );
+                    })()
                   )}
                 </div>
               </TooltipTrigger>

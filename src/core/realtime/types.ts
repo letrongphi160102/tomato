@@ -30,6 +30,14 @@ export const REALTIME_EVENT_NAMES = [
   'call.declined',
   'call.ended',
   'call.signal',
+  'cinema.room.updated',
+  'cinema.room.ended',
+  'cinema.member.changed',
+  'cinema.playback.synced',
+  'cinema.queue.updated',
+  'cinema.chat.created',
+  'cinema.reaction.burst',
+  'cinema.voice.signal',
 ] as const;
 
 export type RealtimeEventName = (typeof REALTIME_EVENT_NAMES)[number];

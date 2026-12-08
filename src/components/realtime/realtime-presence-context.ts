@@ -10,6 +10,7 @@ export interface DeleteNotificationOutcome {
 
 export type ChatRealtimeListener = (event: RealtimeClientEvent) => void;
 export type CallRealtimeListener = (event: RealtimeClientEvent) => void;
+export type CinemaRealtimeListener = (event: RealtimeClientEvent) => void;
 
 export interface RealtimePresenceContextValue {
   readonly notifications: readonly NotificationItemDto[];
@@ -32,6 +33,7 @@ export interface RealtimePresenceContextValue {
   readonly removeNotificationLocally: (publicId: string) => void;
   readonly subscribeChatEvents: (listener: ChatRealtimeListener) => () => void;
   readonly subscribeCallEvents: (listener: CallRealtimeListener) => () => void;
+  readonly subscribeCinemaEvents: (listener: CinemaRealtimeListener) => () => void;
   readonly ensureE2eeDeviceRegistered: () => Promise<boolean>;
   readonly disconnectAll: () => void;
 }

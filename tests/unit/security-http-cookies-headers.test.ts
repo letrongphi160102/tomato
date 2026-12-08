@@ -268,7 +268,7 @@ describe('Security Headers, Cookies & HTTP Error Response', () => {
       .split('; ')
       .find((directive) => directive.startsWith('script-src '));
     expect(scriptDirective).toBe(
-      `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com`,
+      `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com https://www.youtube.com https://s.ytimg.com`,
     );
     expect(scriptDirective).not.toContain("'unsafe-inline'");
     expect(scriptDirective).not.toContain("'unsafe-eval'");

@@ -25,6 +25,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { authFetch, clearAccessTokenFreshness } from '@/lib/auth-client';
+import { teardownActiveCinemaVoiceSession } from '@/lib/cinema/voice-session-registry';
 import { cleanupDiaryClientOnLogout } from '@/lib/diary/diary-draft-store';
 import { translateApiError } from '@/lib/i18n/error-translator';
 import { formatLocalizedDateTime } from '@/lib/i18n/formatters';
@@ -245,6 +246,7 @@ export function SecuritySessionsPanel() {
       if (response.ok) {
         if (sessionItem.isCurrent) {
           clearAccessTokenFreshness();
+          teardownActiveCinemaVoiceSession();
           call?.cleanupOnLogout();
           chatStore?.clearAllChatCache();
           void cleanupDiaryClientOnLogout(chatStore?.currentUserPublicId);

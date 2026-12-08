@@ -166,3 +166,45 @@ export const DIARY_IMAGE_STATUSES = ['pending', 'committed'] as const;
 export type DiaryImageStatus = (typeof DIARY_IMAGE_STATUSES)[number];
 
 export const diaryImageStatusEnum = pgEnum('diary_image_status', DIARY_IMAGE_STATUSES);
+
+export const CINEMA_ROOM_VISIBILITIES = ['mutual_friends', 'invite_only'] as const;
+
+export type CinemaRoomVisibility = (typeof CINEMA_ROOM_VISIBILITIES)[number];
+
+export const cinemaRoomVisibilityEnum = pgEnum('cinema_room_visibility', CINEMA_ROOM_VISIBILITIES);
+
+export const CINEMA_ROOM_CONTROL_MODES = ['host_only', 'collaborative'] as const;
+
+export type CinemaRoomControlMode = (typeof CINEMA_ROOM_CONTROL_MODES)[number];
+
+export const cinemaRoomControlModeEnum = pgEnum(
+  'cinema_room_control_mode',
+  CINEMA_ROOM_CONTROL_MODES,
+);
+
+export const CINEMA_ROOM_STATUSES = ['active', 'ended'] as const;
+
+export type CinemaRoomStatus = (typeof CINEMA_ROOM_STATUSES)[number];
+
+export const cinemaRoomStatusEnum = pgEnum('cinema_room_status', CINEMA_ROOM_STATUSES);
+
+export const CINEMA_PLAYBACK_STATES = ['idle', 'playing', 'paused'] as const;
+
+export type CinemaPlaybackState = (typeof CINEMA_PLAYBACK_STATES)[number];
+
+export const cinemaPlaybackStateEnum = pgEnum('cinema_playback_state', CINEMA_PLAYBACK_STATES);
+
+export const CINEMA_VIDEO_SOURCES = ['youtube'] as const;
+
+export type CinemaVideoSource = (typeof CINEMA_VIDEO_SOURCES)[number];
+
+export const cinemaVideoSourceEnum = pgEnum('cinema_video_source', CINEMA_VIDEO_SOURCES);
+
+export const CINEMA_DANMAKU_POSITIONS = ['scroll', 'top', 'bottom'] as const;
+
+export type CinemaDanmakuPosition = (typeof CINEMA_DANMAKU_POSITIONS)[number];
+
+export const cinemaDanmakuPositionEnum = pgEnum(
+  'cinema_danmaku_position',
+  CINEMA_DANMAKU_POSITIONS,
+);

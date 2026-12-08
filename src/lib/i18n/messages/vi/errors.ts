@@ -47,6 +47,12 @@ export const viErrors = {
     DIARY_IMAGE_LIMIT_REACHED: 'Mỗi trang nhật ký chỉ có thể đính kèm tối đa 6 ảnh.',
     DIARY_TIMEZONE_COOLDOWN:
       'Bạn chỉ có thể thay đổi múi giờ một lần mỗi 24 giờ. Vui lòng thử lại sau.',
+    CINEMA_ACTIVE_ROOM_EXISTS:
+      'Bạn đang có một phòng chiếu hoạt động. Hãy quay lại hoặc kết thúc phòng cũ trước.',
+    CINEMA_ROOM_FULL: 'Phòng chiếu đã đủ số người tối đa.',
+    CINEMA_QUEUE_LIMIT_REACHED: 'Danh sách phát đã đạt giới hạn 50 video.',
+    CINEMA_ROOM_ENDED: 'Phòng chiếu này đã kết thúc.',
+    CINEMA_HOST_CONTROL_ONLY: 'Chỉ chủ phòng mới có thể điều khiển phát lại lúc này.',
     PAYLOAD_TOO_LARGE: 'Kích thước dữ liệu vượt quá giới hạn cho phép.',
     INTERNAL_ERROR: 'Đã có lỗi hệ thống xảy ra. Vui lòng thử lại sau.',
   },

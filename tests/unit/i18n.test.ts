@@ -175,9 +175,9 @@ describe('Locale Cookie Parsing & Serialization', () => {
 });
 
 describe('Error-Code Translator & Zero English Bundle Leak', () => {
-  it('translates all 38 ApiErrorCode values cleanly in both vi and en', () => {
+  it('translates all 43 ApiErrorCode values cleanly in both vi and en', () => {
     const apiCodes = Object.keys(API_ERROR_CODE_KEYS);
-    expect(apiCodes.length).toBe(38);
+    expect(apiCodes.length).toBe(43);
 
     for (const code of apiCodes) {
       const viText = translateApiError({ code }, viMessages);
