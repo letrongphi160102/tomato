@@ -8,7 +8,6 @@ import {
   Clock,
   KeyRound,
   Loader2,
-  Mail,
   ShieldCheck,
 } from 'lucide-react';
 
@@ -581,10 +580,7 @@ export function ChangePasswordCard({ onPasswordChanged }: ChangePasswordCardProp
                     })}
                   </>
                 ) : (
-                  <>
-                    <Mail className="size-4" aria-hidden="true" />
-                    {t('settings.security.changePassword.sendOtpButton')}
-                  </>
+                  t('settings.security.changePassword.sendOtpButton')
                 )}
               </Button>
             </div>

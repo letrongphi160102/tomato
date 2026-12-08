@@ -115,3 +115,67 @@ describe('Auth UI Regression Guard — chống tràn nút w-full trong container
     expect(resetSource).toContain('grid grid-cols-1 gap-2 sm:grid-cols-2');
   });
 });
+
+describe('Navigation Restructure & Mobile Icon-Only Chrome Regression Guard', () => {
+  it('đưa Nhật ký, Trò chơi và Đăng xuất vào SeeMoreMenu an toàn CSP (modal={false})', () => {
+    const seeMoreSource = readFileSync(
+      join(process.cwd(), 'src/components/layout/see-more-menu.tsx'),
+      'utf8',
+    );
+    expect(seeMoreSource).toContain('<DropdownMenu modal={false}');
+    expect(seeMoreSource).toContain('href="/diary"');
+    expect(seeMoreSource).toContain('href="/games"');
+    expect(seeMoreSource).toContain('<DropdownMenuSeparator');
+    expect(seeMoreSource).toContain("'/api/v1/auth/logout'");
+  });
+
+  it('sidebar desktop dùng SeeMoreMenu ở cuối và thanh đáy di động chỉ hiển thị 3 tab icon-only có aria-label', () => {
+    const sidebarSource = readFileSync(
+      join(process.cwd(), 'src/components/layout/app-left-sidebar.tsx'),
+      'utf8',
+    );
+    expect(sidebarSource).toContain('<SeeMoreMenu');
+    expect(sidebarSource).toContain('variant="desktop-sidebar"');
+    expect(sidebarSource).not.toContain('href="/diary"');
+    expect(sidebarSource).not.toContain('href="/games"');
+    expect(sidebarSource).not.toContain('handleLogout');
+
+    const mobileNavStart = sidebarSource.indexOf("aria-label={t('navigation.sidebar.mobileAria')}");
+    expect(mobileNavStart).toBeGreaterThan(-1);
+    const mobileNavSlice = sidebarSource.slice(mobileNavStart);
+    expect(mobileNavSlice).toContain("aria-label={t('navigation.sidebar.home')}");
+    expect(mobileNavSlice).toContain('aria-label={messagesAriaLabel}');
+    expect(mobileNavSlice).toContain("aria-label={t('navigation.sidebar.settings')}");
+    expect(mobileNavSlice).not.toContain(">{t('navigation.sidebar.home')}<");
+    expect(mobileNavSlice).not.toContain(">{t('navigation.sidebar.messages')}<");
+    expect(mobileNavSlice).not.toContain(">{t('navigation.sidebar.settings')}<");
+  });
+
+  it('top bar đặt nút Xem thêm (mobile-header) ở bên trái logo Tomato', () => {
+    const topBarSource = readFileSync(
+      join(process.cwd(), 'src/components/layout/app-top-bar.tsx'),
+      'utf8',
+    );
+    const seeMoreIdx = topBarSource.indexOf('<SeeMoreMenu variant="mobile-header" />');
+    const logoIdx = topBarSource.indexOf('<TomatoLogo');
+    expect(seeMoreIdx).toBeGreaterThan(-1);
+    expect(logoIdx).toBeGreaterThan(seeMoreIdx);
+  });
+
+  it('nút nổi Tin nhắn ẩn chữ trên màn hình di động (hidden md:inline)', () => {
+    const launcherSource = readFileSync(
+      join(process.cwd(), 'src/components/messages/floating-messages-launcher.tsx'),
+      'utf8',
+    );
+    const widgetSource = readFileSync(
+      join(process.cwd(), 'src/components/messages/floating-messages-widget.tsx'),
+      'utf8',
+    );
+    expect(launcherSource).toContain(
+      '<span className="hidden md:inline">{t(\'messages.launcher.label\')}</span>',
+    );
+    expect(widgetSource).toContain(
+      '<span className="hidden md:inline">{t(\'messages.launcher.label\')}</span>',
+    );
+  });
+});

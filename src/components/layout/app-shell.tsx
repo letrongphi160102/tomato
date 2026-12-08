@@ -35,7 +35,7 @@ export function AppShell({
     >
       <ChatStoreProvider currentUserPublicId={user.public_id}>
         <CallProvider currentUserPublicId={user.public_id}>
-          <div className="flex min-h-dvh flex-col bg-muted/30">
+          <div className="flex min-h-dvh flex-col bg-canvas">
             <AppTopBar
               user={user}
               avatarUrl={profile?.avatarUrl ?? null}
@@ -45,7 +45,7 @@ export function AppShell({
               <AppLeftSidebar />
               {/* Fixed 72px desktop spacer rail to prevent layout shift (Zero Layout Shift) when the sidebar expands on hover */}
               <div className="hidden w-[72px] shrink-0 md:block" aria-hidden="true" />
-              <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-3.5 pt-5 pb-20 sm:px-6 md:py-8">
+              <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-3.5 pt-4 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-6 md:py-7">
                 {children}
               </main>
             </div>

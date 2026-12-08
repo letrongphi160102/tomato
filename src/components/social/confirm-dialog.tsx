@@ -59,17 +59,17 @@ export function ConfirmDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[3px] animate-in fade-in-0 duration-150"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !loading) {
           onClose();
         }
       }}
     >
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border bg-background shadow-2xl">
+      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-2xl animate-in zoom-in-95 duration-150">
         <div className="flex items-start justify-between gap-4 px-5 pt-5">
           <div className="space-y-1.5">
-            <h2 id={titleId} className="text-base font-semibold text-foreground">
+            <h2 id={titleId} className="text-base font-semibold tracking-tight text-foreground">
               {title}
             </h2>
             <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>
@@ -81,7 +81,7 @@ export function ConfirmDialog({
             aria-label={t('common.actions.closeDialog')}
             disabled={loading}
             onClick={onClose}
-            className="size-8 shrink-0 rounded-full"
+            className="size-9 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
           >
             <X className="size-4" aria-hidden="true" />
           </Button>
@@ -95,8 +95,15 @@ export function ConfirmDialog({
           </p>
         ) : null}
 
-        <div className="mt-5 flex items-center justify-end gap-2.5 border-t bg-muted/20 px-5 py-3.5">
-          <Button type="button" variant="outline" size="sm" disabled={loading} onClick={onClose}>
+        <div className="mt-5 flex items-center justify-end gap-2.5 border-t border-border/70 bg-muted/35 px-5 py-3.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={loading}
+            onClick={onClose}
+            className="min-h-9 px-4"
+          >
             {resolvedCancelLabel}
           </Button>
           <Button
@@ -105,6 +112,7 @@ export function ConfirmDialog({
             size="sm"
             disabled={loading}
             onClick={() => void onConfirm()}
+            className="min-h-9 px-4"
           >
             {loading ? (
               <>

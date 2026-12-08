@@ -23,7 +23,7 @@ export function AuthLanguageSwitcher({ className }: AuthLanguageSwitcherProps) {
       role="group"
       aria-label={t('common.languageSwitcher.ariaLabel')}
       className={cn(
-        'inline-flex items-center rounded-full border border-border/80 bg-background/85 p-0.5 text-xs shadow-2xs backdrop-blur-xs',
+        'inline-flex items-center rounded-full border border-border/80 bg-card/90 p-0.5 text-xs shadow-xs backdrop-blur-sm',
         className,
       )}
     >
@@ -41,9 +41,9 @@ export function AuthLanguageSwitcher({ className }: AuthLanguageSwitcherProps) {
             }
             onClick={() => void setLocale(option.locale)}
             className={cn(
-              'min-w-[34px] rounded-full px-2.5 py-1 font-semibold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'min-h-8 min-w-[38px] rounded-full px-3 py-1 font-semibold leading-tight transition-[color,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               isActive
-                ? 'bg-primary text-primary-foreground shadow-2xs'
+                ? 'bg-primary text-primary-foreground shadow-xs'
                 : 'text-muted-foreground hover:text-foreground',
             )}
           >

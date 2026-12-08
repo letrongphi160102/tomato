@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, CheckCircle2, Clock, KeyRound, Loader2, MailCheck } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, Loader2, MailCheck } from 'lucide-react';
 
 import { savePendingVerificationHint } from '@/components/auth/pending-verification-storage';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -316,10 +316,7 @@ export function ForgotPasswordForm() {
             ) : retryAfterSeconds > 0 ? (
               t('auth.common.retryInSeconds', { seconds: retryAfterSeconds })
             ) : (
-              <>
-                <KeyRound className="size-4" aria-hidden="true" />
-                {t('auth.forgotPassword.submit')}
-              </>
+              t('auth.forgotPassword.submit')
             )}
           </Button>
         </form>

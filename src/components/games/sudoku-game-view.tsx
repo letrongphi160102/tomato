@@ -714,10 +714,10 @@ export function SudokuGameView() {
                 onClick={() => requestDifficultySwitch(diffKey)}
                 aria-pressed={isSelected}
                 className={cn(
-                  'rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors sm:text-sm',
+                  'min-h-9 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors sm:text-sm',
                   isSelected
-                    ? 'bg-primary text-primary-foreground shadow-2xs'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground hover:bg-accent hover:text-foreground',
                 )}
               >
                 {diffLabel}
@@ -730,7 +730,7 @@ export function SudokuGameView() {
       {/* 9x9 board & control panel layout */}
       <section
         aria-label={t('games.sudoku.boardAria')}
-        className="rounded-2xl border border-border/70 bg-card p-4 shadow-xs sm:p-6"
+        className="rounded-2xl border border-border/75 bg-card p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_6px_20px_-10px_rgba(0,0,0,0.08)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.35)] sm:rounded-3xl sm:p-6"
       >
         {/* Game status strip */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3.5 text-sm">
@@ -778,12 +778,12 @@ export function SudokuGameView() {
               aria-label={
                 isPaused ? t('games.sudoku.resumeGameAria') : t('games.sudoku.pauseGameAria')
               }
-              className="inline-flex size-8 items-center justify-center rounded-full border border-border/80 bg-muted/40 text-foreground transition-colors hover:bg-muted disabled:opacity-40"
+              className="inline-flex size-9 items-center justify-center rounded-full border border-border/80 bg-muted/45 text-foreground transition-colors hover:bg-accent disabled:opacity-40"
             >
               {isPaused ? (
-                <Play className="size-3.5 fill-current" aria-hidden="true" />
+                <Play className="size-4 fill-current" aria-hidden="true" />
               ) : (
-                <Pause className="size-3.5" aria-hidden="true" />
+                <Pause className="size-4" aria-hidden="true" />
               )}
             </button>
           </div>
@@ -792,7 +792,7 @@ export function SudokuGameView() {
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,468px)_minmax(0,1fr)]">
           {/* Classic 9x9 Sudoku grid (full light & dark theme support) */}
           <div className="mx-auto w-full max-w-[468px]">
-            <div className="relative aspect-square w-full select-none overflow-hidden border-2 border-[#344861] bg-white shadow-xs dark:border-slate-500 dark:bg-slate-900">
+            <div className="relative aspect-square w-full select-none overflow-hidden rounded-xl border-2 border-[#344861] bg-white shadow-xs dark:border-slate-500 dark:bg-slate-900">
               <div
                 role="grid"
                 aria-label={t('games.sudoku.gridAria')}
@@ -1083,10 +1083,10 @@ export function SudokuGameView() {
                 aria-pressed={notesMode}
                 onClick={() => setNotesMode((prev) => !prev)}
                 className={cn(
-                  'relative flex flex-col items-center justify-center gap-1.5 rounded-2xl border px-3 py-3 text-xs font-semibold transition-colors disabled:opacity-45 sm:text-sm',
+                  'relative flex flex-col items-center justify-center gap-1.5 rounded-2xl border px-3 py-3 text-xs font-semibold transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.98] disabled:opacity-45 sm:text-sm',
                   notesMode
-                    ? 'border-[#0072e3] bg-[#0072e3]/10 text-[#0072e3]'
-                    : 'border-border/80 bg-muted/30 text-foreground hover:bg-muted',
+                    ? 'border-[#0072e3] bg-[#0072e3]/10 text-[#0072e3] dark:border-sky-400 dark:bg-sky-500/15 dark:text-sky-300'
+                    : 'border-border/80 bg-muted/35 text-foreground hover:bg-accent',
                 )}
               >
                 <span
@@ -1147,10 +1147,10 @@ export function SudokuGameView() {
                         : t('games.sudoku.numpadFillAria', { digit, remaining })
                     }
                     className={cn(
-                      'flex flex-col items-center justify-center rounded-xl border py-2.5 transition-colors sm:rounded-2xl sm:py-3.5',
+                      'flex min-h-[52px] flex-col items-center justify-center rounded-xl border py-2.5 transition-[color,background-color,border-color,transform] duration-150 active:scale-95 sm:rounded-2xl sm:py-3.5',
                       notesMode
-                        ? 'border-[#0072e3]/40 bg-[#0072e3]/5 text-[#0072e3] hover:bg-[#0072e3]/12'
-                        : 'border-border/80 bg-muted/25 text-[#0072e3] hover:bg-[#0072e3]/10',
+                        ? 'border-[#0072e3]/40 bg-[#0072e3]/5 text-[#0072e3] hover:bg-[#0072e3]/12 dark:border-sky-400/45 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20'
+                        : 'border-border/80 bg-muted/30 text-[#0072e3] hover:bg-[#0072e3]/10 dark:text-sky-300 dark:hover:bg-sky-500/15',
                       'disabled:pointer-events-none disabled:opacity-35',
                     )}
                   >

@@ -942,7 +942,7 @@ export function FloatingMessagesWidget({
 
   return (
     <TooltipProvider delayDuration={180}>
-      <div className="fixed right-4 bottom-16 z-30 md:bottom-5">
+      <div className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 md:right-5 md:bottom-5">
         {!isOpen ? (
           <button
             type="button"
@@ -956,16 +956,16 @@ export function FloatingMessagesWidget({
                   )
                 : t('messages.launcher.openAria')
             }
-            className="flex items-center gap-2.5 rounded-full border bg-background px-4 py-2.5 text-sm font-semibold text-foreground shadow-lg transition-all hover:bg-muted/60 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="relative flex size-12 cursor-pointer items-center justify-center rounded-full border border-border/80 bg-popover text-sm font-semibold text-popover-foreground shadow-[0_8px_24px_-6px_rgba(0,0,0,0.18),0_2px_6px_-2px_rgba(0,0,0,0.08)] transition-[background-color,box-shadow,transform] duration-150 hover:bg-accent/80 hover:shadow-xl active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:shadow-[0_10px_28px_-6px_rgba(0,0,0,0.55)] md:h-11 md:w-auto md:gap-2.5 md:px-4 md:py-2.5"
           >
             <span className="relative inline-flex items-center justify-center">
               <MessageCircle className="size-5 text-foreground" aria-hidden="true" />
             </span>
-            <span>{t('messages.launcher.label')}</span>
+            <span className="hidden md:inline">{t('messages.launcher.label')}</span>
             {unreadMessagesCount > 0 ? (
               <span
                 aria-hidden="true"
-                className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold leading-none text-destructive-foreground shadow-xs"
+                className="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold leading-none tabular-nums text-destructive-foreground shadow-xs ring-2 ring-background md:static md:ring-0"
               >
                 {unreadMessagesBadgeText}
               </span>
@@ -975,7 +975,7 @@ export function FloatingMessagesWidget({
           <section
             role="dialog"
             aria-label={t('messages.launcher.dialogAria')}
-            className="flex h-[520px] max-h-[calc(100dvh-5.5rem)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl sm:w-[368px]"
+            className="flex h-[520px] max-h-[calc(100dvh-9.5rem-env(safe-area-inset-bottom))] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-[0_16px_44px_-10px_rgba(0,0,0,0.22)] animate-in fade-in-0 zoom-in-95 duration-150 dark:shadow-[0_18px_48px_-10px_rgba(0,0,0,0.65)] sm:w-[372px] md:max-h-[calc(100dvh-6rem)]"
           >
             {needsMandatoryPinCreate && currentUserPublicId ? (
               <>
@@ -1057,9 +1057,9 @@ export function FloatingMessagesWidget({
                     aria-selected={activeTab === 'primary'}
                     onClick={() => chatStore?.setActiveTab('primary')}
                     className={cn(
-                      'border-b-2 py-2 text-xs font-semibold transition-colors',
+                      'min-h-9 border-b-2 py-2 text-xs font-semibold transition-colors',
                       activeTab === 'primary'
-                        ? 'border-foreground text-foreground'
+                        ? 'border-primary text-foreground'
                         : 'border-transparent text-muted-foreground hover:text-foreground',
                     )}
                   >
@@ -1072,9 +1072,9 @@ export function FloatingMessagesWidget({
                     aria-selected={activeTab === 'pending'}
                     onClick={() => chatStore?.setActiveTab('pending')}
                     className={cn(
-                      'inline-flex items-center justify-center gap-1.5 border-b-2 py-2 text-xs font-semibold transition-colors',
+                      'inline-flex min-h-9 items-center justify-center gap-1.5 border-b-2 py-2 text-xs font-semibold transition-colors',
                       activeTab === 'pending'
-                        ? 'border-foreground text-foreground'
+                        ? 'border-primary text-foreground'
                         : 'border-transparent text-muted-foreground hover:text-foreground',
                     )}
                   >

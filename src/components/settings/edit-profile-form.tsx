@@ -4,7 +4,7 @@ import * as React from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Camera, CheckCircle2, ExternalLink, Loader2, Trash2 } from 'lucide-react';
+import { ArrowLeft, Camera, CheckCircle2, Loader2, Trash2 } from 'lucide-react';
 
 import { UserAvatar } from '@/components/profile/user-avatar';
 
@@ -276,8 +276,23 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
-        <CardHeader className="flex flex-col gap-3 border-b border-border/50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
+      <header className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 space-y-1">
+          <Link
+            href={`/u/${encodeURIComponent(savedProfile.handle)}`}
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            <span>{t('settings.editProfile.viewProfile')}</span>
+          </Link>
+          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+            {t('settings.editProfile.profileCardTitle')}
+          </h1>
+        </div>
+      </header>
+
+      <Card className="gap-0 overflow-hidden rounded-2xl border-border/75 py-0 sm:rounded-3xl">
+        <CardHeader className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
           <div className="min-w-0 space-y-1">
             <CardTitle className="text-base sm:text-lg">
               {t('settings.editProfile.avatarCardTitle')}
@@ -286,17 +301,6 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
               {t('settings.editProfile.avatarCardDescription')}
             </CardDescription>
           </div>
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="h-10 w-full shrink-0 rounded-xl sm:h-9 sm:w-fit"
-          >
-            <Link href={`/u/${encodeURIComponent(savedProfile.handle)}`}>
-              <span>{t('settings.editProfile.viewProfile')}</span>
-              <ExternalLink className="size-3.5" aria-hidden="true" />
-            </Link>
-          </Button>
         </CardHeader>
 
         <CardContent className="space-y-4 px-4 py-4 sm:px-6 sm:py-6">
@@ -373,7 +377,7 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
         </CardContent>
       </Card>
 
-      <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+      <Card className="gap-0 overflow-hidden rounded-2xl border-border/75 py-0 sm:rounded-3xl">
         <CardHeader className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
           <CardTitle className="text-base sm:text-lg">
             {t('settings.editProfile.profileCardTitle')}
@@ -471,7 +475,7 @@ export function EditProfileForm({ initialProfile }: EditProfileFormProps) {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label htmlFor="profile-bio">{t('settings.editProfile.bioLabel')}</Label>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-xs tabular-nums text-muted-foreground">
                   {bio.length} / {BIO_MAX_LENGTH}
                 </span>
               </div>

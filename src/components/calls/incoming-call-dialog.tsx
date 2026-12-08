@@ -42,19 +42,19 @@ export function IncomingCallDialog({
       role="dialog"
       aria-modal="true"
       aria-label={isVideo ? t('calls.incoming.videoAria') : t('calls.incoming.audioAria')}
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in-0 duration-150"
     >
-      <div className="w-full max-w-xs overflow-hidden rounded-3xl border bg-background p-6 text-center shadow-2xl">
+      <div className="w-full max-w-xs overflow-hidden rounded-3xl border border-border/80 bg-popover p-6 text-center text-popover-foreground shadow-2xl animate-in zoom-in-95 duration-150">
         <div className="relative mx-auto flex size-24 items-center justify-center">
           <span
             aria-hidden="true"
-            className="absolute inset-0 animate-ping rounded-full bg-primary/20"
+            className="absolute inset-0 animate-ping rounded-full bg-primary/20 motion-reduce:animate-none"
           />
           <UserAvatar
             fullName={incomingCall.caller.fullName}
             avatarUrl={incomingCall.caller.avatarUrl}
             size="xl"
-            className="relative size-20 ring-4 ring-background"
+            className="relative size-20 ring-4 ring-popover"
           />
         </div>
 

@@ -1,0 +1,51 @@
+Building a multi-language system (i18n/l10n) with **Vietnamese (default)** and **English** looks straightforward at the outset, but without engineering standards from the ground up, the codebase will quickly run into SSR Hydration errors, broken layouts for accented characters, JS bundle bloat, and raw translation keys leaking into production. Below is an engineering-grade set of design rules for this problem.
+
+## 1. Identification, Storage & Routing Strategy (Locale Resolution)
+
+* **International Standard Identifiers:** Consistently use BCP 47 standard codes (`vi`, `en` for translation dictionaries; `vi-VN`, `en-US` when formatting numbers, currencies, and dates/times).
+* **URL Strategy Based on SEO Goals:**
+* **SEO-critical pages (landing pages, documentation, public content):** Use sub-path routing in `as-needed` mode—Vietnamese keeps the unprefixed root URL (`/pricing`), while English uses a prefix (`/en/pricing`). Declare complete `hreflang="vi"`, `hreflang="en"`, and `hreflang="x-default"` link tags pointing to the Vietnamese version so search engines index them accurately.
+* **Authenticated Web Apps (SaaS, interactive apps, social networks):** Do not embed the language code in the URL to keep paths clean and prevent mismatched display languages when users share links with one another.
+
+
+* **Locale Resolution Precedence:** Resolve strictly in the following order: **Account settings in the Database** (synced across devices) takes highest priority, followed by **Cookie** (`LOCALE`), and finally falling back to the **default `vi**`.
+* **Preventing SSR Hydration Mismatches:** Never rely solely on `localStorage` when using Server-Side Rendering (Next.js, Nuxt, Remix). Because the server cannot read `localStorage`, it will render the `vi` version, and the browser will then switch to `en`, causing UI flicker and hydration errors. You must sync the language selection to a **Cookie** so the server can read it immediately from the HTTP request and dynamically update the `lang` attribute on the root `html` tag (`lang="vi"` or `lang="en"`).
+* **Disabling Auto-Detection via `Accept-Language`:** For products intentionally defaulting to Vietnamese, do not automatically switch to English just because the browser's `Accept-Language` header is `en-US`. Many Vietnamese users configure their operating systems and browsers in English yet still expect the product to open in Vietnamese on their first visit.
+
+
+
+## 2. Key Architecture, Type-Safety & Vietnamese–English Grammar Pitfalls
+
+* **Domain-Based Semantic Keys & Namespace Splitting:** Name keys to describe their usage context (e.g., `auth.login.submitButton`, `chat.message.deleteConfirm`), and avoid using the display copy itself as the key, since editing a single word of copywriting will break the entire translation mapping. Split dictionaries into namespaces by route or feature for lazy-loading instead of bundling all application strings into the initial JavaScript bundle.
+* **No String Concatenation:** Vietnamese and English grammatical word orders are frequently reversed (e.g., *"Còn 3 tin nhắn chưa đọc"* vs. *"3 unread messages left"*). Every sentence containing dynamic variables must live in a single key, using **Interpolation** and the **ICU MessageFormat** standard instead of concatenating multiple translation calls with `+`.
+* **Design for Pluralization from Day One:** Vietnamese does not inflect nouns by quantity (`1 tệp`, `5 tệp`), whereas English requires it (`1 file`, `5 files`). Even when developing primarily in Vietnamese, every key containing a count variable must follow ICU pluralization rules (`one` / `other`, plus a `=0` branch if needed) from the first time it is written so you do not have to refactor component logic when translating to English.
+* **Strict Compile-Time Type Safety:** Treat `vi.json` as the Single Source of Truth and auto-generate TypeScript types for the `t()` translation function. Configure the compiler and CI to **fail the build immediately** if `en.json` is missing keys, contains unused dead keys, or has mismatched interpolation variable names (e.g., the Vietnamese version uses `{count}` while the English version mistakenly uses `{total}`).
+
+
+
+## 3. Data Localization with the `Intl` API (L10n)
+
+Do not write custom regex or install bloated formatting libraries; leverage the native `Intl` API built into browsers and Node.js:
+
+* **Numbers and Currencies (`Intl.NumberFormat`):** The `vi-VN` locale uses periods as thousands separators and commas for decimals (`1.500.000,50 ₫`), the exact opposite of `en-US` (`1,500,000.50`). A critical rule: **switching the UI language must never automatically change the currency unit** unless the system has a real-time currency conversion engine—preventing bugs where `100.000 ₫` turns into `$100,000`.
+* **Dates, Times, and Relative Time (`Intl.DateTimeFormat`, `Intl.RelativeTimeFormat`):** The Vietnamese standard is `dd/MM/yyyy` (`01/12/2026`), while the US standard is `MM/dd/yyyy` (`12/01/2026`). On the English interface, prefer formats with abbreviated month names (`Dec 1, 2026`) to eliminate any day/month ambiguity. Use `Intl.RelativeTimeFormat` for relative timestamps such as *"5 phút trước"* and *"5 minutes ago"*.
+* **Vietnamese Sorting and Searching (`Intl.Collator`):** Do not use default `.sort()` based on Unicode code points, as Vietnamese accented characters (`Đ`, `Ă`, `Â`, `Ô`, `Ơ`, `Ư`) will be sorted incorrectly to the end of the list. Always use `new Intl.Collator('vi')` for sorting, and apply Unicode `NFD` normalization combined with diacritic stripping at the search-matching layer so users typing without accents still get accurate matches.
+
+
+
+## 4. UI/UX & Typography Rules to Prevent Layout Breakage
+
+* **Managing Text Expansion:** On buttons and short labels, Vietnamese is on average **15% to 30%** longer than English (*"Lưu thay đổi"* vs. *"Save"*). Conversely, English has many long single words without spaces for line wrapping (*"Authentication"*, *"Synchronization"*). Designing the UI with Vietnamese as the baseline protects against most overflow issues, though you still need to test long English words on narrow screens (mobile).
+* **CSS Discipline for Stacked Diacritics:** Vietnamese characters with two-tier diacritics (such as `Ệ`, `Ữ`, `Ổ`) easily have their top accents clipped if `line-height` is too tight alongside `overflow: hidden`. Never hardcode fixed `width` and `height` values on buttons, tabs, or badges; always use `min-width`, `padding`, `flex-wrap`, `overflow-wrap: break-word`, and maintain a minimum `line-height` of `1.4` to `1.5`.
+* **Fonts and Subsetting:** Only choose typefaces designed with proper Vietnamese diacritics (such as Inter, Be Vietnam Pro, Plus Jakarta Sans, Noto Sans) and configure loading for both `latin` and `vietnamese` subsets. Omitting the `vietnamese` subset forces the browser to substitute local system fallback fonts for accented characters, breaking the visual consistency of the entire page.
+
+
+
+## 5. Backend Boundaries, Error Handling & Guardrails for AI Agents
+
+* **Backend Returns Error Codes Only; Frontend Translates Error Messages:** APIs must never return hardcoded, language-specific error message strings. The server should only return standardized error codes with parameters (e.g., `code: "RATE_LIMIT_EXCEEDED"`, `meta: { retryAfter: 60 }`), leaving the frontend responsible for mapping that code to a Vietnamese or English message. The sole exceptions are **transactional emails** and **push notifications**—in these cases, the backend must read the `preferredLocale` field from the user profile to render the correct template.
+* **Safe Runtime Fallback:** If the secondary language (`en`) is missing a key due to an unintended deployment issue, the runtime must fall back cleanly to the default `vi` string instead of rendering blank space or raw key strings, while logging a warning to the monitoring system (such as Sentry) so the team can patch it immediately.
+* **Guardrails When Working with AI Coding Agents (Antigravity / Claude Code):** Establish three automated guardrails in your project rules and CI pipeline to stop AI from introducing localization technical debt:
+1. Enable an ESLint rule prohibiting hardcoded display strings in the UI (such as `i18next/no-literal-string` or a custom AST rule for JSX/TSX).
+2. Add a key parity check script in pre-commit hooks and CI to ensure the key sets in `vi.json` and `en.json` match 100%, with no missing or extra keys.
+3. Explicitly specify in the agent's workflow: any UI-related change only meets the completion criteria once both language files are updated in sync and strict TypeScript checks pass.

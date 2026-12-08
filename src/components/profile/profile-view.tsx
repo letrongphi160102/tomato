@@ -301,7 +301,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
       <div className="mx-auto max-w-4xl space-y-8">
         <section
           aria-label={t('profile.sectionAria')}
-          className="rounded-2xl border bg-background p-6 shadow-sm sm:p-8"
+          className="rounded-2xl border border-border/75 bg-card p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_6px_20px_-10px_rgba(0,0,0,0.08)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.35)] sm:rounded-3xl sm:p-8"
         >
           <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start sm:gap-10">
             <div className="relative shrink-0">
@@ -334,13 +334,13 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
 
                 {profile.isOwnProfile ? (
                   <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-                    <Button asChild variant="outline" size="sm" className="h-8 rounded-lg">
-                      <Link href="/settings/profile">
+                    <Button asChild variant="outline" size="sm" className="h-9 rounded-xl px-3.5">
+                      <Link href="/profile/edit">
                         <Pencil className="size-3.5" aria-hidden="true" />
                         <span>{t('profile.editProfile')}</span>
                       </Link>
                     </Button>
-                    <Button asChild variant="outline" size="sm" className="h-8 rounded-lg">
+                    <Button asChild variant="outline" size="sm" className="h-9 rounded-xl px-3.5">
                       <Link href="/settings/privacy">
                         <Shield className="size-3.5" aria-hidden="true" />
                         <span>{t('profile.privacy')}</span>
@@ -352,11 +352,11 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                         variant="secondary"
                         size="sm"
                         onClick={() => setRequestsModalOpen(true)}
-                        className="h-8 rounded-lg"
+                        className="h-9 rounded-xl px-3.5"
                       >
                         <UserPlus className="size-3.5" aria-hidden="true" />
                         <span>{t('profile.followRequests')}</span>
-                        <span className="ml-0.5 inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">
+                        <span className="ml-0.5 inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold tabular-nums text-primary-foreground">
                           {pendingRequestsCount}
                         </span>
                       </Button>
@@ -369,7 +369,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                           variant="ghost"
                           size="icon"
                           aria-label={t('common.actions.moreOptions')}
-                          className="size-8 rounded-lg"
+                          className="size-9 rounded-xl"
                         >
                           <MoreHorizontal className="size-4" aria-hidden="true" />
                         </Button>
@@ -383,14 +383,14 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                     </DropdownMenu>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
                     <Button
                       type="button"
                       variant={profile.followStatus === 'none' ? 'default' : 'outline'}
                       size="sm"
                       disabled={followLoading}
                       onClick={handlePrimaryFollowClick}
-                      className="h-8 min-w-[116px] rounded-lg"
+                      className="h-9 min-w-[116px] rounded-xl px-4"
                     >
                       {followLoading ? (
                         <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
@@ -404,7 +404,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                       )}
                     </Button>
 
-                    <Button asChild variant="outline" size="sm" className="h-8 rounded-lg">
+                    <Button asChild variant="outline" size="sm" className="h-9 rounded-xl px-3.5">
                       <Link
                         href={`/messages?to=${encodeURIComponent(profile.public_id)}&handle=${encodeURIComponent(profile.handle)}`}
                       >
@@ -420,7 +420,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                           variant="ghost"
                           size="icon"
                           aria-label={t('common.actions.moreOptions')}
-                          className="size-8 rounded-lg"
+                          className="size-9 rounded-xl"
                         >
                           <MoreHorizontal className="size-4" aria-hidden="true" />
                         </Button>
@@ -459,24 +459,24 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                     <button
                       type="button"
                       onClick={() => setActiveListModal('followers')}
-                      className="group flex items-baseline gap-1.5 rounded-md px-1 py-0.5 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="group flex items-baseline gap-1.5 rounded-lg px-2 py-1 transition-colors hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <dt className="order-2 text-muted-foreground group-hover:text-foreground">
                         {t('profile.followers')}
                       </dt>
-                      <dd className="order-1 text-base font-semibold text-foreground">
+                      <dd className="order-1 text-base font-bold tabular-nums text-foreground">
                         {formatLocalizedNumber(profile.followersCount, locale)}
                       </dd>
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveListModal('following')}
-                      className="group flex items-baseline gap-1.5 rounded-md px-1 py-0.5 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="group flex items-baseline gap-1.5 rounded-lg px-2 py-1 transition-colors hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <dt className="order-2 text-muted-foreground group-hover:text-foreground">
                         {t('profile.following')}
                       </dt>
-                      <dd className="order-1 text-base font-semibold text-foreground">
+                      <dd className="order-1 text-base font-bold tabular-nums text-foreground">
                         {formatLocalizedNumber(profile.followingCount, locale)}
                       </dd>
                     </button>
@@ -485,13 +485,13 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                   <>
                     <div className="flex items-baseline gap-1.5">
                       <dt className="order-2 text-muted-foreground">{t('profile.followers')}</dt>
-                      <dd className="order-1 text-base font-semibold text-foreground">
+                      <dd className="order-1 text-base font-bold tabular-nums text-foreground">
                         {formatLocalizedNumber(profile.followersCount, locale)}
                       </dd>
                     </div>
                     <div className="flex items-baseline gap-1.5">
                       <dt className="order-2 text-muted-foreground">{t('profile.following')}</dt>
-                      <dd className="order-1 text-base font-semibold text-foreground">
+                      <dd className="order-1 text-base font-bold tabular-nums text-foreground">
                         {formatLocalizedNumber(profile.followingCount, locale)}
                       </dd>
                     </div>
@@ -527,35 +527,35 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
 
         {profile.isPrivate && !profile.canViewConnections ? (
           <section aria-label={t('profile.privateAccountAria')}>
-            <div className="rounded-2xl border bg-background px-6 py-14 text-center shadow-sm">
-              <div className="mx-auto flex size-14 items-center justify-center rounded-full border-2 border-border bg-muted/40 text-foreground">
+            <div className="rounded-2xl border border-border/75 bg-card px-6 py-14 text-center shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:rounded-3xl">
+              <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-muted text-foreground ring-1 ring-border/70">
                 <Lock className="size-6" aria-hidden="true" />
               </div>
               <h2 className="mt-4 text-base font-semibold text-foreground">
                 {t('profile.privateAccountTitle')}
               </h2>
-              <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted-foreground">
+              <p className="mx-auto mt-1.5 max-w-sm text-sm leading-relaxed text-muted-foreground">
                 {t('profile.privateAccountDescription')}
               </p>
             </div>
           </section>
         ) : (
           <section aria-label={t('profile.postsSectionAria')} className="space-y-4">
-            <div className="flex items-center justify-center border-t pt-3">
-              <div className="inline-flex items-center gap-2 border-t-2 border-foreground pt-2 text-xs font-semibold uppercase tracking-wider text-foreground">
-                <Grid3X3 className="size-3.5" aria-hidden="true" />
+            <div className="flex items-center justify-center border-t border-border/75">
+              <div className="-mt-px inline-flex items-center gap-2 border-t-2 border-primary px-3 pt-3 text-xs font-semibold text-foreground">
+                <Grid3X3 className="size-3.5 text-primary" aria-hidden="true" />
                 <span>{t('profile.postsTab')}</span>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-dashed bg-background/80 px-6 py-14 text-center">
-              <div className="mx-auto flex size-14 items-center justify-center rounded-full border bg-muted/40 text-muted-foreground">
+            <div className="rounded-2xl border border-dashed border-border/80 bg-card/85 px-6 py-14 text-center sm:rounded-3xl">
+              <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-muted/75 text-muted-foreground ring-1 ring-border/60">
                 <Camera className="size-6" aria-hidden="true" />
               </div>
               <h2 className="mt-4 text-base font-semibold text-foreground">
                 {t('profile.postsEmptyTitle')}
               </h2>
-              <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted-foreground">
+              <p className="mx-auto mt-1.5 max-w-sm text-sm leading-relaxed text-muted-foreground">
                 {profile.isOwnProfile ? t('profile.postsEmptyOwn') : t('profile.postsEmptyOther')}
               </p>
             </div>

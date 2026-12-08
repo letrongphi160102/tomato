@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { AlertCircle, CheckCircle2, Clock, KeyRound, Loader2, ShieldAlert } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, Loader2, ShieldAlert } from 'lucide-react';
 
 import { PasswordInput } from '@/components/auth/password-input';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -439,10 +439,7 @@ export function ResetPasswordForm() {
             ) : retryAfterSeconds > 0 ? (
               t('auth.common.retryInSeconds', { seconds: retryAfterSeconds })
             ) : (
-              <>
-                <KeyRound className="size-4" aria-hidden="true" />
-                {t('auth.resetPassword.submit')}
-              </>
+              t('auth.resetPassword.submit')
             )}
           </Button>
         </form>

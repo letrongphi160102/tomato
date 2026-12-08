@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { AlertCircle, CheckCircle2, Clock, Loader2, Mail, MailCheck, RotateCw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, Loader2, MailCheck } from 'lucide-react';
 
 import {
   clearPendingVerificationHint,
@@ -489,10 +489,7 @@ export function VerifyEmailForm() {
                     {t('auth.verifyEmail.resendCooldownButton', { seconds: resendCooldown })}
                   </>
                 ) : (
-                  <>
-                    <RotateCw className="size-3.5" aria-hidden="true" />
-                    {t('auth.verifyEmail.resendButton')}
-                  </>
+                  t('auth.verifyEmail.resendButton')
                 )}
               </Button>
             </div>
@@ -517,10 +514,7 @@ export function VerifyEmailForm() {
                   {t('auth.verifyEmail.resendCooldownButton', { seconds: resendCooldown })}
                 </>
               ) : (
-                <>
-                  <Mail className="size-4" aria-hidden="true" />
-                  {t('auth.verifyEmail.sendCodeButton')}
-                </>
+                t('auth.verifyEmail.sendCodeButton')
               )}
             </Button>
           </div>

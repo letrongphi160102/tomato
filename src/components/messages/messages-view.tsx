@@ -941,18 +941,18 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
 
   return (
     <TooltipProvider delayDuration={180}>
-      <div className="flex h-[calc(100dvh-10rem-2px)] min-h-0 overflow-hidden rounded-2xl border bg-background shadow-sm md:h-[calc(100dvh-7.5rem-2px)]">
+      <div className="flex h-[calc(100dvh-9.75rem-env(safe-area-inset-bottom))] min-h-0 overflow-hidden rounded-2xl border border-border/75 bg-card shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_-12px_rgba(0,0,0,0.08)] dark:shadow-[0_2px_16px_-4px_rgba(0,0,0,0.4)] md:h-[calc(100dvh-7.25rem)]">
         {/* Left column: Conversation list & Primary / Message Requests tabs */}
         <section
           aria-label={t('messages.inbox.listAria')}
           className={cn(
-            'flex w-full flex-col border-r sm:w-80 lg:w-96',
+            'flex w-full flex-col border-r border-border/75 sm:w-80 lg:w-96',
             selectedConversation ? 'hidden sm:flex' : 'flex',
           )}
         >
-          <div className="flex items-center justify-between border-b px-4 py-3.5">
+          <div className="flex items-center justify-between border-b border-border/75 px-4 py-3">
             <div className="min-w-0">
-              <h1 className="truncate text-base font-semibold text-foreground">
+              <h1 className="truncate text-base font-bold tracking-tight text-foreground">
                 @{currentUserHandle}
               </h1>
             </div>
@@ -973,13 +973,13 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                         : 'change',
                   )
                 }
-                className="relative size-8 rounded-full"
+                className="relative size-9 rounded-full text-foreground/80 hover:text-foreground"
               >
                 <KeyRound className="size-4" aria-hidden="true" />
                 {needsPinRestore ? (
                   <span
                     aria-hidden="true"
-                    className="absolute right-1 top-1 size-2 rounded-full bg-amber-500"
+                    className="absolute right-1.5 top-1.5 size-2 rounded-full bg-amber-500 ring-2 ring-card"
                   />
                 ) : null}
               </Button>
@@ -991,7 +991,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                 aria-label={t('messages.inbox.newMessageButtonAria')}
                 title={t('messages.inbox.newMessageButtonTitle')}
                 onClick={() => setNewMessageModalOpen(true)}
-                className="size-8 rounded-full"
+                className="size-9 rounded-full text-foreground/80 hover:text-foreground"
               >
                 <PenSquare className="size-4" aria-hidden="true" />
               </Button>
@@ -1002,7 +1002,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
           <div
             role="tablist"
             aria-label={t('messages.inbox.tabsAria')}
-            className="grid grid-cols-2 border-b"
+            className="grid grid-cols-2 border-b border-border/75"
           >
             <button
               type="button"
@@ -1010,9 +1010,9 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
               aria-selected={activeTab === 'primary'}
               onClick={() => chatStore?.setActiveTab('primary')}
               className={cn(
-                'border-b-2 py-2.5 text-xs font-semibold transition-colors',
+                'min-h-10 border-b-2 py-2.5 text-xs font-semibold transition-colors',
                 activeTab === 'primary'
-                  ? 'border-foreground text-foreground'
+                  ? 'border-primary text-foreground'
                   : 'border-transparent text-muted-foreground hover:text-foreground',
               )}
             >
@@ -1025,9 +1025,9 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
               aria-selected={activeTab === 'pending'}
               onClick={() => chatStore?.setActiveTab('pending')}
               className={cn(
-                'inline-flex items-center justify-center gap-1.5 border-b-2 py-2.5 text-xs font-semibold transition-colors',
+                'inline-flex min-h-10 items-center justify-center gap-1.5 border-b-2 py-2.5 text-xs font-semibold transition-colors',
                 activeTab === 'pending'
-                  ? 'border-foreground text-foreground'
+                  ? 'border-primary text-foreground'
                   : 'border-transparent text-muted-foreground hover:text-foreground',
               )}
             >
@@ -1263,20 +1263,20 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
         >
           {!selectedConversation ? (
             <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-              <div className="flex size-16 items-center justify-center rounded-full border-2 border-foreground/80 text-foreground">
+              <div className="flex size-16 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/20">
                 <MessageCircle className="size-7" aria-hidden="true" />
               </div>
-              <h2 className="mt-4 text-lg font-semibold text-foreground">
+              <h2 className="mt-4 text-lg font-bold tracking-tight text-foreground">
                 {t('messages.inbox.yourMessagesHeading')}
               </h2>
-              <p className="mt-1 max-w-xs text-sm text-muted-foreground">
+              <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-muted-foreground">
                 {t('messages.inbox.yourMessagesDescription')}
               </p>
               <Button
                 type="button"
                 size="sm"
                 onClick={() => setNewMessageModalOpen(true)}
-                className="mt-5 rounded-lg"
+                className="mt-5 h-9 rounded-xl px-4"
               >
                 {t('messages.inbox.sendMessageButton')}
               </Button>
@@ -1285,17 +1285,17 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
             <div className="flex min-h-0 flex-1">
               <div className="flex min-w-0 flex-1 flex-col">
                 {/* Conversation header bar */}
-                <header className="flex items-center justify-between border-b px-4 py-3">
-                  <div className="flex min-w-0 items-center gap-3">
+                <header className="flex items-center justify-between border-b border-border/75 px-3 py-2.5 sm:px-4 sm:py-3">
+                  <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
                       aria-label={t('messages.inbox.backToListAria')}
                       onClick={() => chatStore?.selectConversation(null)}
-                      className="size-8 rounded-full sm:hidden"
+                      className="size-10 shrink-0 rounded-full sm:hidden"
                     >
-                      <ArrowLeft className="size-4" aria-hidden="true" />
+                      <ArrowLeft className="size-5" aria-hidden="true" />
                     </Button>
 
                     <Link

@@ -198,7 +198,7 @@ export function DisplaySettingsPanel() {
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+      <Card className="gap-0 overflow-hidden rounded-2xl border-border/75 py-0 sm:rounded-3xl">
         <CardHeader className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
           <div className="flex items-start gap-3">
             <span
@@ -236,10 +236,10 @@ export function DisplaySettingsPanel() {
                   aria-checked={isSelected}
                   onClick={() => setThemeMode(option.mode)}
                   className={cn(
-                    'group relative flex flex-col rounded-2xl border p-3.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'group relative flex flex-col rounded-2xl border p-3.5 text-left transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     isSelected
-                      ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
-                      : 'border-border/80 bg-card hover:border-border hover:bg-muted/40',
+                      ? 'border-primary bg-primary/[0.06] ring-1 ring-primary/30'
+                      : 'border-border/80 bg-card hover:border-border hover:bg-accent/55',
                   )}
                 >
                   <ThemeMiniPreview mode={option.mode} />
@@ -290,7 +290,7 @@ export function DisplaySettingsPanel() {
         </CardContent>
       </Card>
 
-      <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+      <Card className="gap-0 overflow-hidden rounded-2xl border-border/75 py-0 sm:rounded-3xl">
         <CardHeader className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
           <div className="flex items-start gap-3">
             <span
@@ -327,10 +327,10 @@ export function DisplaySettingsPanel() {
                   aria-checked={isSelected}
                   onClick={() => void setLocale(option.locale)}
                   className={cn(
-                    'group relative flex flex-col rounded-2xl border p-3.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'group relative flex flex-col rounded-2xl border p-3.5 text-left transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     isSelected
-                      ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
-                      : 'border-border/80 bg-card hover:border-border hover:bg-muted/40',
+                      ? 'border-primary bg-primary/[0.06] ring-1 ring-primary/30'
+                      : 'border-border/80 bg-card hover:border-border hover:bg-accent/55',
                   )}
                 >
                   <LanguageMiniPreview

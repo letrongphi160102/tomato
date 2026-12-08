@@ -105,11 +105,11 @@ export function DiaryCalendarPanel({
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-3xl border border-border/60 bg-card p-5 shadow-xs">
+    <div className="flex flex-col gap-4 rounded-3xl border border-border/75 bg-card p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_6px_20px_-10px_rgba(0,0,0,0.08)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.35)]">
       {/* Soft Blush Month Header with Winking Tomato Mascot */}
       <div className="flex items-center justify-between gap-3 rounded-2xl bg-primary/10 px-4 py-3">
         <div className="flex items-center gap-3">
-          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-background/85 p-1 shadow-2xs">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-background/90 p-1 shadow-2xs">
             <Image
               src={tomatoIcon}
               alt="Tomato"
@@ -121,10 +121,10 @@ export function DiaryCalendarPanel({
             />
           </div>
           <div>
-            <h2 className="text-base font-extrabold tracking-wide text-primary leading-tight">
+            <h2 className="text-base leading-tight font-extrabold tracking-tight text-primary">
               {t(monthLabelKey)}
             </h2>
-            <p className="text-xs font-medium text-muted-foreground">{year}</p>
+            <p className="text-xs font-medium tabular-nums text-muted-foreground">{year}</p>
           </div>
         </div>
 
@@ -134,7 +134,7 @@ export function DiaryCalendarPanel({
             disabled={!canGoPrevMonth}
             onClick={onPrevMonth}
             aria-label={t('diary.calendar.prevMonthAria')}
-            className="inline-flex size-8 items-center justify-center rounded-xl text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35"
+            className="inline-flex size-9 items-center justify-center rounded-xl text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35"
           >
             <ChevronLeft className="size-4" aria-hidden="true" />
           </button>
@@ -143,7 +143,7 @@ export function DiaryCalendarPanel({
             disabled={!canGoNextMonth}
             onClick={onNextMonth}
             aria-label={t('diary.calendar.nextMonthAria')}
-            className="inline-flex size-8 items-center justify-center rounded-xl text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35"
+            className="inline-flex size-9 items-center justify-center rounded-xl text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35"
           >
             <ChevronRight className="size-4" aria-hidden="true" />
           </button>
@@ -156,13 +156,13 @@ export function DiaryCalendarPanel({
           <button
             type="button"
             onClick={onToggleSearch}
-            className="flex w-full items-center gap-2 rounded-xl border border-border/70 bg-muted/35 px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex min-h-10 w-full items-center gap-2 rounded-xl border border-border/75 bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Search className="size-3.5 shrink-0" aria-hidden="true" />
             <span>{t('diary.calendar.searchToggle')}</span>
           </button>
         ) : (
-          <div className="space-y-2 rounded-2xl border border-border/80 bg-muted/25 p-2.5">
+          <div className="space-y-2 rounded-2xl border border-border/80 bg-muted/30 p-2.5">
             <div className="flex items-center gap-2">
               <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <input
@@ -171,13 +171,13 @@ export function DiaryCalendarPanel({
                 onChange={(e) => onSearchQueryChange(e.target.value)}
                 placeholder={t('diary.calendar.searchPlaceholder')}
                 autoFocus
-                className="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+                className="w-full bg-transparent text-base text-foreground placeholder:text-muted-foreground focus:outline-none sm:text-xs"
               />
               <button
                 type="button"
                 aria-label={t('diary.calendar.searchClearAria')}
                 onClick={onToggleSearch}
-                className="inline-flex size-6 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 <X className="size-3.5" aria-hidden="true" />
               </button>
@@ -274,16 +274,17 @@ export function DiaryCalendarPanel({
               }
               aria-pressed={isSelected}
               className={cn(
-                'relative flex h-12 flex-col items-start justify-between rounded-xl p-1.5 text-left transition-all sm:h-[52px]',
+                'relative flex h-12 flex-col items-start justify-between rounded-xl p-1.5 text-left transition-colors sm:h-[52px]',
                 hasEntry
-                  ? 'cursor-pointer bg-primary/10 text-primary hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                  : 'cursor-default bg-muted/30 text-muted-foreground/75',
-                isSelected ? 'ring-2 ring-primary/70 bg-primary/15' : '',
+                  ? 'cursor-pointer bg-primary/10 text-primary hover:bg-primary/16 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                  : 'cursor-default bg-muted/35 text-muted-foreground/75',
+                isToday && !isSelected ? 'ring-1 ring-primary/40' : '',
+                isSelected ? 'bg-primary/18 ring-2 ring-primary/75' : '',
               )}
             >
               <span
                 className={cn(
-                  'text-[11px] leading-none font-semibold',
+                  'text-[11px] leading-none font-semibold tabular-nums',
                   hasEntry ? 'text-primary' : 'text-muted-foreground',
                 )}
               >

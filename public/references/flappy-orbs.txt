@@ -1,0 +1,89 @@
+For a fast-paced arcade game like **Flappy Orbs**, the core physics logic is very lean, allowing you to dedicate almost your entire 16.6ms frame budget (or 8.3ms on 120Hz displays) to the three pillars that define a top-tier product: **near-0ms control responsiveness**, **vivid, depth-rich graphics**, and **sustained, cool-running performance across all devices**.
+
+---
+
+## 1. Modern 2D Graphics Engine & Architecture (2026 Standard)
+
+To push 2D visuals to crisp quality with rich lighting and particle effects without tanking FPS on mid-range phones, **never use raw HTML5 Canvas 2D** (as CPU-bound rendering bottlenecks immediately when handling hundreds of glowing particles and semi-transparent background layers), and **do not pull Three.js into a 2D problem** to avoid unnecessary 3D scene-graph overhead.
+
+The two leading choices today are:
+
+* **PixiJS v8 (Top recommendation for this use case):** A pure, lightweight 2D rendering layer with the highest batching throughput on the web. Version v8 supports both **WebGPU** and **WebGL2** through a single unified API (with seamless automatic fallback). Practical note: although WebGPU in v8 is feature-complete, the official PixiJS documentation still recommends using **WebGL2 as the default for production** (or enabling WebGPU selectively with cross-device testing) to avoid inconsistencies across mobile browsers. For a mechanically simple game like Flappy Orbs, writing a lean custom circle–rectangle physics loop on top of PixiJS v8 keeps the bundle ultra-lightweight and grants total control over memory.
+* **Phaser 4 (April 2026 release):** Features a completely rewritten WebGL renderer built on a render-node architecture, adding `SpriteGPULayer` (pushing hundreds of thousands of sprites in a single draw call), a unified filter system, and built-in GPU-accelerated objects such as `Gradient`, `NoiseSimplex`, and `NoiseCell`. Well-suited if you plan to expand the game later into multiple complex game modes that benefit from out-of-the-box scene management, audio, and physics.
+* **Decoupled UI Layer (UI Overlay):** All map selection screens, skin selectors, score HUDs, and leaderboards should live in a DOM layer (HTML/CSS) overlaid on top of the Canvas rather than rendering complex UI inside the GPU game loop. Both layers should communicate through an **Event Bus** or an asynchronous state store—never sync the Orb's position every frame into React/Vue state, as doing so triggers re-renders that cause stuttering.
+
+
+
+---
+
+## 2. Techniques for Rich, Realistic, Non-Repeating Backgrounds
+
+The "cheap" feel of many web games usually stems from continuously scrolling a single repeating background image (`tilingSprite`). To give the background natural depth, fine detail, and **zero visible seams or repetition**, split the scene into 4 distinct processing layers:
+
+* **Layer 1 — Sky & Atmosphere via Fragment Shader (Infinite, Zero Repetition):** Do not use static images. Write a shader running on a full-screen quad to generate an atmospheric color gradient that transitions smoothly with gameplay progression (dawn → noon → sunset → aurora night), combined with FBM to produce drifting rim-lit clouds, twinkling stars, or solar eclipses. VRAM cost is virtually zero.
+* **Layer 2 — Distant & Midground Scenery via Deck-Shuffle Parallax:** Instead of looping a single wide image, break each map's environment into 8–12 independent scenic set pieces (e.g., mountain clusters, ancient ruins, giant trees, waterfalls, futuristic towers) either pre-drawn as high-quality textures or procedurally generated. Apply a **non-repeating draw system (Weighted Shuffle Deck)** paired with controlled randomization of height, horizontal flipping, parallax speed, and a depth fog layer (Atmospheric Fog). Even after 10 minutes of flying, the player still sees naturally evolving scenery layouts.
+* **Layer 3 — Environmental Lighting Interactions:** Add subtle, lightweight details that sell realism—such as a reflective water surface along the bottom edge of the screen (using a gentle sine-wave ripple shader resampling the upper scene), angled sunbeams (god rays using slowly rotating gradient sprites in `ADD` blend mode), or soft shadows aligned with each map's light direction.
+* **Layer 4 — Foreground Ecosystem (Ambient Life):** Occasionally send secondary elements passing across the foreground faster than the main gameplay layer (distant flocks of birds, fireflies, petals, floating dust motes, raindrops on the lens) to heighten the sense of speed and liveliness without visually cluttering the player's view while dodging obstacles.
+
+
+
+---
+
+## 3. Multi-Map & Multi-Skin Architecture (Data-Driven Design)
+
+To easily scale to 10–20 maps and dozens of Orb skins without turning the codebase into a tangled mess of `if/else` statements, design around a data-driven architecture:
+
+* **Map System (Biome Manifest):** Each map is an independent configuration declaring all of its properties: sky palette (Color Ramp), weather shader parameters (rain, snow, embers, energy storms), pillar/obstacle morphology (mossy stone columns, crystal spires, laser gates), optional subtle physics modifiers (such as updraft winds in a storm map), and its own ambient soundscape.
+* **Shader-Driven Orb Skin System (Procedural Orb Materials):** Because the main character is a sphere/circle, you have a massive graphical advantage: **do not just swap flat PNGs**. Combine a **Custom Orb Shader** powered by SDF with skin-specific parameters (`uniforms`):
+* *Fire/Magma Skin:* Swirling turbulent noise inside the core, an incandescent rim glow, and trailing embers falling behind.
+* *Glass / Water Droplet Skin:* Subtle refraction, a specular highlight whose angle shifts with falling velocity, and elastic squash-and-stretch deformation on every jump.
+* *Black Hole / Galaxy Skin:* A rotating accretion disk around the center that pulls tiny glowing dust particles inward toward the core.
+* *Cyber / Hologram Skin:* Scanline overlay, subtle glitch distortion on near-misses through narrow gaps, and a neon Ribbon Trail.
+
+
+* **Resource Management on Map/Skin Changes (Strict Disposal):** Lazy-load each map's assets on demand when selected by the player. Most importantly: the JavaScript garbage collector **cannot automatically free texture memory residing on the GPU**. Every time you switch maps or change skins that use dedicated textures, you must explicitly call `.destroy(true)` to release all old GPU textures and buffers, eliminating progressive lag and tab crashes on iOS Safari.
+
+
+
+---
+
+## 4. Performance Discipline: Instant Response, 60–120 FPS & Thermal Control
+
+A Flappy Bird clone lives or dies by its **game feel** and **never suffering unexpected micro-stutters** right in the middle of threading a tight gap.
+
+* **Ultra-Low Input Latency:**
+* Listen for `pointerdown` events directly on the canvas (never use `click`, which waits for pointer release and suffers gesture-detection delays on mobile). Apply CSS `touch-action: none` and `user-select: none` so the browser does not waste time trying to interpret scroll or zoom gestures.
+* Implement **Input Buffering (50–70ms)** and deliver visual feedback on the very next frame (Orb deformation, a small shockwave pulse, and instant audio feedback).
+
+
+* **Fixed Timestep with Visual Interpolation:** Completely decouple the physics simulation tick rate (e.g., a fixed 120 steps/second — 8.33ms) from the display refresh rate. Whether the player is on a 60Hz phone, a 120Hz ProMotion iPhone, or a 144Hz gaming monitor, gravity, jump impulse, and flight trajectory remain identical; meanwhile, interpolate positions (`lerp`) between consecutive physics steps for silky-smooth motion at any refresh rate.
+* **Direct Web Audio API for Sound:** Do not use HTML5 `<audio>` elements, as mobile playback latency frequently hits 50–150ms and throws off tap rhythm. Use `AudioContext` directly with pre-decoded in-memory buffers for sub-10ms audio playback, while allowing slight progressive pitch shifting on consecutive scoring streaks to build excitement.
+* **Zero-GC Architecture (Zero Allocations in the Game Loop):** The #1 cause of sudden FPS drops in web games is the Garbage Collector pausing the main thread for 15–40ms to sweep memory. Mandatory solution: pre-allocate an **Object Pool** at match start for all obstacles, particles (e.g., 500 particles stored in a `Float32Array`), and trail vertices. Throughout gameplay, only mutate existing coordinates and active flags—**never use `new`, never create object literals, and never call `.filter()` or `.map()` inside the `update()` loop**.
+* **Fill-Rate & Thermal Control:**
+* **Avoid Overusing Post-Processing Filters:** Full-screen Gaussian Blur or Bloom passes force the GPU to render multiple full-screen passes, rapidly overheating phones. Instead, achieve vibrant glows using a "fake bloom" technique (rendering a soft halo sprite/shader with `ADD` blend mode)—5–10x lighter while remaining visually striking.
+* **Pixel Density Cap (DPR Cap):** Cap canvas resolution at `Math.min(window.devicePixelRatio, 2)` (or `1.5` on low-end mobile devices). Native 3x rendering multiplies pixel fill workload by 2.25x compared to 2x, yet the human eye can barely tell the difference on fast-moving objects.
+* **Adaptive Quality & Offscreen Pausing:** Monitor rolling average frame time over the last 2 seconds; if it exceeds the target budget, automatically dial down particle density and disable secondary reflection passes to preserve frame rate. Immediately pause the game loop and audio when the `visibilitychange` event fires (when the user switches tabs or locks their device).
+
+
+
+
+
+---
+
+## 5. Building 100% on Antigravity: Stack & Strategy Selection
+
+Unlike a *Genshin Impact*-style 3D room (where you are forced to model assets and bake lighting externally in Blender), **Flappy Orbs can be built 100% from A to Z on Antigravity with zero external graphics software**—provided you commit to a **Code-First, Shader-First, and Procedural-First** strategy.
+
+AI coding agents excel at math, TypeScript, GLSL shaders, software architecture, and digital audio synthesis, but struggle if forced to hand-draw complex raster assets. Accordingly, here is the optimal stack to maximize Antigravity's strengths:
+
+* **Core Foundation:** **TypeScript (strict mode) + Vite + PixiJS v8**. Why PixiJS v8 over a heavier engine when building 100% via an agent: the codebase stays clean with minimal hidden magic abstractions, the agent can directly enforce a Zero-GC loop, and PixiJS v8 already has official guides/skills tailored for AI coding agents to prevent hallucinating outdated v7 syntax.
+* **UI Layer & State Management:** **Preact or React + Tailwind CSS** (for the map selector, skin shop, graphics quality settings, and HUD). Keep it strictly separated from `src/engine/` so the agent never bleeds UI logic into the game loop.
+* **100% Code-Generated Graphics (Zero External Assets):**
+* **Orbs & Collision Effects:** 100% **Custom GLSL Fragment Shaders (SDF + Simplex/Worley Noise)** combined with a GPU particle system and Ribbon Trails. A sphere is the ideal geometry for shader math—Antigravity can generate over a dozen energy, crystal, galaxy, fire, and ice skins with dynamic motion far superior to static PNGs, all in just a few dozen kilobytes.
+* **Realistic Non-Repeating Backgrounds:** Task Antigravity with building two coordinated layers: a **real-time GLSL Shader** for the sky, clouds, lighting, and water reflections, paired with **Procedural Offscreen Canvas Baking** for detailed mountains, architecture, and trees (at map load time, run Bezier curves + terrain noise + multi-layer shading to pre-bake 10–12 crisp scenic clusters into Texture buffers, then scroll them with non-repeating GPU parallax). This delivers high artistic detail while keeping in-game CPU overhead near zero.
+
+
+* **100% Code-Generated Audio:** Build a **Procedural Web Audio Synthesizer** right in TypeScript (using Oscillators, Noise Buffers, and low-pass/high-pass filters to synthesize crisp bounce sounds, ascending harmonic chimes on score streaks, energy shatter impacts on collision, and map-specific wind/rain ambience). Result: 0 KB of audio downloads, zero licensing concerns, and 0ms latency.
+* **Standard Antigravity Workflow for Quality Control:**
+* **Lock the Architecture Before Generating Code (Plan-First):** Instruct the agent to cleanly separate 5 independent modules (`core/loop`, `core/pool`, `render/shaders`, `content/biomes`, `audio/synth`) and sign off on the Map/Skin data schema before writing the first line of code.
+* **Use the Browser Subagent for Closed-Loop Verification:** Have Antigravity launch the browser to test both aspect ratios (16:9 desktop and 9:16 mobile), run an auto-play bot through 50 pillars to profile frame-time graphs, verify draw call counts (locking the target under 20 draw calls for the entire scene), stress-test cycling across all Maps and Skins 20 consecutive times to check for GPU/Heap memory leaks, and capture screenshots of every Map–Skin combination for direct visual review.

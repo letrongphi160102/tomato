@@ -367,6 +367,7 @@ export function getLocalizedRouteTitle(
       return titles.settingsPrivacy;
     case '/settings/account':
       return titles.settingsAccount;
+    case '/profile/edit':
     case '/settings/profile':
       return titles.settingsProfile;
     case '/settings/security':

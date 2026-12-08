@@ -11,7 +11,7 @@ export function SettingsPageHeader() {
     <header className="flex items-center gap-3">
       <span
         aria-hidden="true"
-        className="inline-flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary shadow-2xs sm:size-11"
+        className="inline-flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15 sm:size-11"
       >
         <Settings className="size-5" />
       </span>

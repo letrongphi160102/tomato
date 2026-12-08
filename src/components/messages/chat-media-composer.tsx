@@ -839,7 +839,9 @@ export function ChatComposerWithMedia({
           }}
           className={cn(
             'min-w-0 flex-1 resize-none bg-transparent px-1 leading-5 text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed disabled:opacity-50',
-            compact ? 'max-h-24 min-h-8 py-1.5 text-xs' : 'max-h-28 min-h-9 py-2 text-sm',
+            compact
+              ? 'max-h-24 min-h-8 py-1.5 text-base sm:text-xs'
+              : 'max-h-28 min-h-9 py-2 text-base sm:text-sm',
           )}
         />
 

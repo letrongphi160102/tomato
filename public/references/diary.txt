@@ -1,0 +1,106 @@
+At first glance, a private diary application (text entries with up to 6 photos, 1 entry per day, editable only on the same day, deletable at any time) looks like a basic CRUD problem. At production scale, however, it is a classic test of **timezone-safe immutability**, **zero-trust privacy**, **race condition prevention**, and an **orphan-free media storage lifecycle**.
+
+---
+
+## 1. The Most Error-Prone Problem: "Same-Day" Enforcement & Time Zones
+
+The most common mistake is relying on the user's browser clock (which can be rolled back to bypass locks and edit past entries) or cutting off days by UTC (meaning a user in Vietnam writing at 6:30 AM gets locked out at 7:00 AM when UTC rolls over to the next day).
+
+* **Separate the Logical Date from Absolute Timestamps:** Store the diary entry's date as a pure `DATE` type (e.g., `2026-12-03`) rather than deriving it from a `TIMESTAMP`. At the exact moment an entry is created, the server records the user's IANA time zone (e.g., `Asia/Ho_Chi_Minh`) and pre-calculates a fixed lock boundary `editable_until` (`TIMESTAMPTZ`), corresponding to `23:59:59.999` local time on that date converted to UTC.
+* **Enforce Immutability Strictly on the Server/Database:** The UI only hides the "Edit" button for UX polish; ultimate enforcement lives in the database. Every API endpoint that updates text or adds/removes images must verify that the current server time is less than or equal to `editable_until` within the same transaction.
+* **Prevent Timezone Spoofing:** Because `editable_until` is frozen upon record creation, changing the account's time zone to a lagging offset (such as UTC-11) after writing cannot unlock past entries. You should also rate-limit time zone changes in account settings (e.g., at most once every 24 hours).
+* **Handle the Midnight Edge Case (23:59 to 00:00):** If a user opens an entry to edit at 23:58 but clicks Save at 00:01, the server must consistently reject the request with an explicit error code (such as `403 ENTRY_LOCKED`). The frontend must never clear the text editor—it should preserve the local draft in the browser so the user can copy their text if needed, while displaying a subtle countdown timer when fewer than 30 minutes remain before midnight.
+* **Deleting Today's Entry:** When a user deletes an entry written on the current day, using a hard delete or a partial unique index automatically frees up that day's slot, allowing them to write a fresh entry if they wish.
+
+---
+
+## 2. Privacy & Security Architecture (Defense-in-Depth)
+
+Diaries contain some of the most sensitive personal data imaginable; a single data breach here will completely destroy product trust.
+
+* **Mandatory Layer (Zero-Trust Access Control):**
+* Enforce TLS 1.3 encryption in transit and Encryption at Rest on disk.
+* Enable **Row-Level Security (RLS)** directly at the PostgreSQL layer so that even if API code accidentally omits a `WHERE user_id = ...` clause, the database still blocks cross-account data access.
+* Strictly prevent BOLA (Broken Object Level Authorization) vulnerabilities: always extract `user_id` from a server-verified session or JWT—never accept `user_id` from request bodies or query parameters. Use **UUIDv7** (unpredictable, yet time-sortable for optimal B-Tree indexing) instead of auto-incrementing integer IDs.
+
+
+* **Gold-Standard Layer — Client-Side E2EE (Zero-Knowledge):**
+* For a privacy-first diary product, implement a **Zero-Knowledge** model: the browser encrypts all text and every image file before transmission. The server and cloud providers only store encrypted blobs and cannot read user data even if the database is compromised.
+* Use the **Web Crypto API (`AES-256-GCM`)** with an Envelope Encryption scheme. The user's master key is derived from their password/PIN via a brute-force-resistant key derivation function such as **Argon2id** (or wrapped with **WebAuthn PRF** / an offline-stored Recovery Key).
+* *Solving the E2EE search trade-off:* Because the server cannot read plaintext to run Full-Text Search, fetch the encrypted text payloads, decrypt them locally, and build the search index directly in the browser using **IndexedDB** paired with a lightweight in-memory search library (such as MiniSearch or FlexSearch). Even a user who writes daily for 10 years (3,650 entries) only accumulates roughly 5–10 MB of text—allowing near-instant browser-side full-text search (under 10ms) without sacrificing privacy.
+
+---
+
+## 3. Data Model & Race Condition Prevention (1 Entry/Day & Max 6 Images)
+
+Do not stuff the list of 6 images into a loose JSON array column, as doing so makes atomicity difficult to enforce, breeds orphaned files, and complicates per-file ownership checks. Separate them into two tightly coupled relational tables with constraints enforced directly in PostgreSQL:
+
+```sql
+CREATE TABLE diary_entries (
+  id UUID PRIMARY KEY, -- UUIDv7
+  user_id UUID NOT NULL,
+  entry_date DATE NOT NULL,
+  tz_iana TEXT NOT NULL,
+  editable_until TIMESTAMPTZ NOT NULL,
+  content_payload TEXT NOT NULL, -- Plaintext or Ciphertext + IV (if E2EE)
+  version INT NOT NULL DEFAULT 1, -- Optimistic Concurrency Control
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_user_daily_entry UNIQUE (user_id, entry_date)
+);
+
+CREATE TABLE diary_images (
+  id UUID PRIMARY KEY,
+  entry_id UUID NOT NULL REFERENCES diary_entries(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL,
+  storage_key TEXT NOT NULL UNIQUE,
+  mime_type TEXT NOT NULL,
+  size_bytes INT NOT NULL,
+  width INT NOT NULL,
+  height INT NOT NULL,
+  thumbhash TEXT,
+  display_order SMALLINT NOT NULL CHECK (display_order BETWEEN 0 AND 5),
+  status TEXT NOT NULL CHECK (status IN ('pending', 'committed')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_entry_image_slot UNIQUE (entry_id, display_order)
+);
+
+```
+
+* **Enforcing the 6-Image Cap via Physical Constraints:** If you merely run a `COUNT(*)` check in backend code before saving, 10 concurrent image upload requests can race past the check simultaneously. Combining `CHECK (display_order BETWEEN 0 AND 5)` with `UNIQUE (entry_id, display_order)` and parent row locking (`SELECT ... FOR UPDATE`) inside a transaction mathematically guarantees a 7th image can never exist.
+* **Preventing Lost Updates Across Devices on the Same Day:** Implement **Optimistic Concurrency Control (OCC)** using the `version` column (or the HTTP `If-Match` header). If a user edits today's entry on their phone and later returns to an older laptop tab and clicks Save, `UPDATE ... WHERE id = $1 AND version = $2` will affect 0 rows and return `409 Conflict` so the changes can be merged—preventing silent overwrites of recently written text.
+
+---
+
+## 4. Image Processing, Storage & Garbage Collection Pipeline (0–6 Images)
+
+* **Client-Side Pre-Processing:**
+* Offload image compression and resizing (e.g., capping the longest edge at 2048px in **WebP** or **AVIF** format) to a **Web Worker** using `OffscreenCanvas` and `createImageBitmap`. This reduces storage size by 70–85% without dropping UI frames.
+* **EXIF Stripping:** Smartphone photos embed exact GPS coordinates, device models, and edit history. Re-encoding via Canvas or using a binary stripping library in the browser completely purges EXIF metadata before the image ever leaves the user's device.
+* Generate a **ThumbHash** (~25 bytes) along with actual `width` and `height` dimensions to reserve layout space (preventing Cumulative Layout Shift / CLS) and display smooth blurred placeholders while loading the diary feed.
+
+
+* **Direct-to-Storage Uploads (Presigned URLs):**
+* Never proxy image uploads through your API server (which wastes RAM/CPU and hits payload size limits such as 4.5 MB on serverless platforms).
+* Use a two-phase upload flow: Client requests upload authorization → Backend validates the session, confirms the entry is still within `editable_until`, checks file size/MIME type and available slots within the 6-image limit → Inserts a `diary_images` row with status `pending` and issues a short-lived **Presigned PUT URL** (e.g., valid for 2–5 minutes) pointing directly to **Cloudflare R2** (top choice due to zero egress fees) or **AWS S3** → Client uploads the file directly to object storage (or the encrypted binary payload if using E2EE) → Calls the API to transition the status to `committed`.
+
+
+* **Strictly Private Image Access:** Public bucket access must be completely disabled. When a user views their diary, the backend issues short-lived **Signed GET URLs** (or proxies access through a session-authenticated Edge Worker) to eliminate any risk of link sharing or static URL scraping.
+* **Deletion Lifecycle & Automated Cleanup (Zero-Orphan Storage):**
+* **When a user deletes any diary entry:** Within a single transaction, the backend collects all `storage_key` values associated with the entry, deletes the record from `diary_entries` (cascading to `diary_images`) for instant UI updates, and enqueues an asynchronous event (via **Cloudflare Queues**, **Upstash QStash**, or **AWS SQS**) using the Transactional Outbox pattern so a background worker reliably deletes the files from R2/S3 with automatic retries.
+* **Orphan Garbage Collection:** If a user uploads 4 images and closes the browser without saving, the `pending` records are left dangling. A scheduled Cron Job (e.g., running nightly) scans all `pending` images older than 2 hours, deletes the files from object storage first, and then purges the database rows.
+
+---
+
+## 5. Frontend Engineering & Recommended Tech Stack
+
+* **Crash-Safe Draft Persistence with IndexedDB:** Avoid `localStorage`, which is capped at ~5 MB, blocks the main thread synchronously, and cannot natively store image `Blob` objects. Use **IndexedDB** (via a lightweight wrapper like `idb`) to continuously auto-save both text drafts and up to 6 selected image files, allowing full recovery after network drops or browser crashes.
+* **XSS Prevention for Entry Content:** Store text strictly as plain text or validated structured JSON from a modern rich-text editor (such as Lexical or TipTap); never persist or inject raw HTML strings into the DOM.
+* **Cursor-Based Pagination & RAM Leak Prevention:** Paginate the diary timeline using **Cursor-Based Pagination** on `(entry_date DESC, id DESC)` instead of `OFFSET/LIMIT` (which degrades on large datasets and shifts items when older entries are deleted). Pair this with **Virtualization** (such as TanStack Virtual) and always call `URL.revokeObjectURL()` on image `Blob URLs` (from E2EE decryption or upload previews) as soon as an entry card unmounts to prevent browser memory bloat.
+* **Recommended Production Stack:**
+* **Frontend:** React / Next.js + TypeScript + TanStack Query (enabling smooth Optimistic Updates when editing or deleting entries) + Web Crypto API + IndexedDB.
+* **Backend & Validation:** Next.js Route Handlers / Hono / Go paired with strict schema validation (Zod / Valibot).
+* **Database:** PostgreSQL (Neon, Supabase, or RDS) leveraging ACID transactions, native `DATE` types, slot constraints, and RLS.
+* **Storage & Async Workers:** Cloudflare R2 (zero egress fees) + Cloudflare Queues / Upstash QStash for durable image deletion and scheduled garbage collection.
+
+The crux of this architecture lies in a clean separation of concerns: the browser handles all compression, EXIF stripping, and encryption; Object Storage carries the binary transfer bandwidth; and PostgreSQL serves as the "ultimate arbiter" enforcing daily uniqueness, the 6-image limit, and tamper-proof edit locks.

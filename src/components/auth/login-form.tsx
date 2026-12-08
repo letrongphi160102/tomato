@@ -4,7 +4,7 @@ import * as React from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, CheckCircle2, Clock, Loader2, LogIn, ShieldAlert } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, Loader2, ShieldAlert } from 'lucide-react';
 
 import { PasswordInput } from '@/components/auth/password-input';
 import { savePendingVerificationHint } from '@/components/auth/pending-verification-storage';
@@ -243,9 +243,9 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
   const isBlocked = isSubmitting || retryAfterSeconds > 0 || status === 'success';
 
   return (
-    <div className="w-full space-y-5 rounded-2xl border border-border/70 bg-card p-6 shadow-sm lg:border-0 lg:bg-transparent lg:p-2 lg:shadow-none">
+    <div className="w-full space-y-5 rounded-2xl border border-border/75 bg-card p-6 shadow-[0_2px_18px_-8px_rgba(0,0,0,0.09)] dark:shadow-[0_2px_16px_-4px_rgba(0,0,0,0.4)] sm:p-7">
       <div className="space-y-1">
-        <h2 className="text-xl font-semibold tracking-tight text-foreground">
+        <h2 className="text-xl font-bold tracking-tight text-foreground sm:text-[22px]">
           {t('auth.login.heading')}
         </h2>
       </div>
@@ -399,10 +399,7 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
           ) : retryAfterSeconds > 0 ? (
             t('auth.common.retryInSeconds', { seconds: retryAfterSeconds })
           ) : (
-            <>
-              <LogIn className="size-4" aria-hidden="true" />
-              {t('auth.login.submit')}
-            </>
+            t('auth.login.submit')
           )}
         </Button>
 

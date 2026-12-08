@@ -206,13 +206,16 @@ export function NotificationBell() {
             : t('navigation.notifications.buttonAria')
         }
         onClick={handleToggleDropdown}
-        className="relative size-9 rounded-full"
+        className={cn(
+          'relative size-10 rounded-full',
+          open ? 'bg-accent text-foreground' : 'text-foreground/85',
+        )}
       >
-        <Bell className="size-4" aria-hidden="true" />
+        <Bell className="size-5 sm:size-4.5" aria-hidden="true" />
         {unreadCount > 0 ? (
           <span
             aria-hidden="true"
-            className="absolute -right-0.5 -top-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground shadow-sm ring-2 ring-background"
+            className="absolute right-0.5 top-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none tabular-nums text-destructive-foreground shadow-sm ring-2 ring-background"
           >
             {badgeText}
           </span>
@@ -223,7 +226,7 @@ export function NotificationBell() {
         <div
           role="dialog"
           aria-label={t('navigation.notifications.dialogAria')}
-          className="fixed inset-x-3 top-16 z-50 flex max-h-[75vh] flex-col overflow-hidden rounded-2xl border bg-background shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[390px]"
+          className="fixed inset-x-3 top-16 z-50 flex max-h-[75dvh] flex-col overflow-hidden rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-[0_14px_38px_-10px_rgba(0,0,0,0.2)] animate-in fade-in-0 zoom-in-95 duration-150 dark:shadow-[0_16px_42px_-10px_rgba(0,0,0,0.6)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[396px]"
         >
           <div className="flex items-center justify-between border-b px-4 py-3">
             <div className="flex items-center gap-2">

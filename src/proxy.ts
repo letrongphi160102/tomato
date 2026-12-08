@@ -21,6 +21,8 @@ function isProtectedAppRoute(pathname: string): boolean {
   return (
     pathname === '/settings' ||
     pathname.startsWith('/settings/') ||
+    pathname === '/profile' ||
+    pathname.startsWith('/profile/') ||
     pathname === '/u' ||
     pathname.startsWith('/u/') ||
     pathname === '/messages' ||

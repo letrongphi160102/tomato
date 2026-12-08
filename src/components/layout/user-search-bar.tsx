@@ -15,11 +15,12 @@ import type { UserSearchItemDto } from '@/modules/profile/profile.service';
 
 export interface UserSearchBarProps {
   readonly className?: string;
+  readonly autoFocus?: boolean;
 }
 
 const SEARCH_DEBOUNCE_MS = 280;
 
-export function UserSearchBar({ className }: UserSearchBarProps) {
+export function UserSearchBar({ className, autoFocus = false }: UserSearchBarProps) {
   const router = useRouter();
   const { messages, t } = useI18n();
   const messagesRef = React.useRef(messages);
@@ -181,6 +182,7 @@ export function UserSearchBar({ className }: UserSearchBarProps) {
           name="userSearch"
           type="search"
           autoComplete="off"
+          autoFocus={autoFocus}
           role="combobox"
           aria-label={t('navigation.search.inputAria')}
           aria-expanded={open}
@@ -191,7 +193,7 @@ export function UserSearchBar({ className }: UserSearchBarProps) {
           onFocus={() => setOpen(true)}
           onChange={(event) => handleQueryChange(event.target.value)}
           onKeyDown={handleKeyDown}
-          className="h-9 w-full rounded-full border border-border/80 bg-muted/50 pl-9 pr-8 text-sm text-foreground placeholder:text-muted-foreground transition-colors focus:border-primary/40 focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/15 [&::-webkit-search-cancel-button]:hidden"
+          className="h-10 w-full rounded-full border border-border/80 bg-muted/55 pl-9.5 pr-9 text-base text-foreground placeholder:text-muted-foreground transition-[color,background-color,border-color,box-shadow] duration-150 hover:border-foreground/20 focus:border-primary/45 focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/15 sm:h-9 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
         />
         {query.length > 0 ? (
           <button
@@ -201,7 +203,7 @@ export function UserSearchBar({ className }: UserSearchBarProps) {
               handleQueryChange('');
               inputRef.current?.focus();
             }}
-            className="absolute right-2.5 flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="absolute right-2 flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <X className="size-3.5" aria-hidden="true" />
           </button>
@@ -213,7 +215,7 @@ export function UserSearchBar({ className }: UserSearchBarProps) {
           id={resultsListId}
           role="listbox"
           aria-label={t('navigation.search.resultsAria')}
-          className="absolute left-0 right-0 z-50 mt-2 max-h-96 overflow-y-auto rounded-2xl border bg-background p-1.5 shadow-xl"
+          className="absolute left-0 right-0 z-50 mt-2 max-h-96 overflow-y-auto rounded-2xl border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-[0_12px_32px_-8px_rgba(0,0,0,0.16)] animate-in fade-in-0 zoom-in-95 duration-150 dark:shadow-[0_14px_36px_-8px_rgba(0,0,0,0.55)]"
         >
           {!hasMinChars ? (
             <p className="px-3 py-4 text-center text-xs text-muted-foreground">

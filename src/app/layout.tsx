@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { cookies, headers } from 'next/headers';
 import type { ReactNode } from 'react';
 
@@ -12,6 +12,12 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'Tomato - Kết nối và khám phá cùng nhau',
   description: 'Tomato - Kết nối và khám phá cùng nhau.',
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
@@ -38,7 +44,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       data-theme={initialPreferences.theme}
       data-csp-nonce={nonce ? 'enabled' : undefined}
     >
-      <body className="min-h-screen font-sans">
+      <body className="min-h-dvh font-sans antialiased selection:bg-primary/15 selection:text-foreground">
         <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages}>
           <DisplayPreferencesProvider initialPreferences={initialPreferences}>
             {children}

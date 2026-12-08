@@ -15,20 +15,22 @@ export function AuthCenteredShell({ children }: AuthCenteredShellProps) {
   const t = useT();
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center bg-gradient-to-b from-muted/50 via-background to-background px-4 py-10">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 pt-16 pb-[calc(2.5rem+env(safe-area-inset-bottom))] sm:py-12">
       <div className="absolute top-4 right-4 z-10 sm:top-6 sm:right-6">
         <AuthLanguageSwitcher />
       </div>
 
-      <div className="mb-6 flex flex-col items-center gap-1.5 text-center">
+      <div className="mb-6 flex flex-col items-center gap-2 text-center">
         <Link
           href="/"
           aria-label={t('common.brandHomeAria')}
-          className="inline-flex items-center rounded-lg px-2 py-1 transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex items-center rounded-xl px-2 py-1 transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <TomatoLogo size="md" priority />
         </Link>
-        <p className="text-sm text-muted-foreground">{t('common.brandTagline')}</p>
+        <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
+          {t('common.brandTagline')}
+        </p>
       </div>
 
       <main className="w-full max-w-md">{children}</main>

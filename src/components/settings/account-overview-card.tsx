@@ -51,7 +51,7 @@ export function AccountOverviewCard({ user, avatarUrl = null }: AccountOverviewC
             size="sm"
             className="h-10 w-full shrink-0 rounded-xl sm:h-9 sm:w-fit"
           >
-            <Link href="/settings/profile">
+            <Link href="/profile/edit">
               <Pencil className="size-3.5" aria-hidden="true" />
               <span>{t('settings.account.editProfile')}</span>
             </Link>

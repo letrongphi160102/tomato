@@ -254,7 +254,7 @@ export function ActiveCallScreen({
               {phase === 'outgoing_ringing' || phase === 'connecting' || phase === 'starting' ? (
                 <span
                   aria-hidden="true"
-                  className="absolute inset-0 animate-ping rounded-full bg-white/10"
+                  className="absolute inset-0 animate-ping rounded-full bg-white/10 motion-reduce:animate-none"
                 />
               ) : null}
               <UserAvatar
@@ -276,7 +276,7 @@ export function ActiveCallScreen({
         ) : null}
 
         {/* Compact top status bar shown over active video */}
-        <header className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/70 via-black/30 to-transparent px-5 py-4">
+        <header className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/75 via-black/35 to-transparent px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-4">
           <div className="flex min-w-0 items-center gap-3">
             {remoteVideoTrackLive ? (
               <>
@@ -337,7 +337,7 @@ export function ActiveCallScreen({
       </div>
 
       {/* Minimalist bottom pill control bar */}
-      <footer className="flex items-center justify-center gap-6 bg-gradient-to-t from-black/90 via-black/70 to-transparent px-6 pt-4 pb-8">
+      <footer className="flex items-center justify-center gap-6 bg-gradient-to-t from-black/90 via-black/70 to-transparent px-6 pt-4 pb-[calc(1.75rem+env(safe-area-inset-bottom))]">
         <button
           type="button"
           onClick={onToggleMicrophone}
@@ -345,7 +345,7 @@ export function ActiveCallScreen({
           aria-pressed={isMicMuted}
           title={isMicMuted ? t('calls.active.unmuteMic') : t('calls.active.muteMic')}
           className={cn(
-            'flex size-14 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
+            'flex size-14 items-center justify-center rounded-full backdrop-blur-md transition-[color,background-color,transform] duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
             isMicMuted
               ? 'bg-white text-zinc-950 hover:bg-zinc-200'
               : 'bg-white/15 text-white hover:bg-white/25',
@@ -367,7 +367,7 @@ export function ActiveCallScreen({
           aria-pressed={isCameraEnabled}
           title={isCameraEnabled ? t('calls.active.turnOffCamera') : t('calls.active.turnOnCamera')}
           className={cn(
-            'flex size-14 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
+            'flex size-14 items-center justify-center rounded-full backdrop-blur-md transition-[color,background-color,transform] duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
             !isCameraEnabled
               ? 'bg-white text-zinc-950 hover:bg-zinc-200'
               : 'bg-white/15 text-white hover:bg-white/25',
@@ -385,7 +385,7 @@ export function ActiveCallScreen({
           onClick={onEndCall}
           aria-label={t('calls.active.endCall')}
           title={t('calls.active.endCall')}
-          className="flex size-14 items-center justify-center rounded-full bg-red-600 text-white shadow-lg transition-colors hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="flex size-14 items-center justify-center rounded-full bg-red-600 text-white shadow-lg transition-[background-color,transform] duration-150 hover:bg-red-500 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           <PhoneOff className="size-6" aria-hidden="true" />
         </button>
