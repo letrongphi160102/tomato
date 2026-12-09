@@ -196,6 +196,8 @@ export function CinemaVoiceBar({
                     </span>
                   </div>
                   <input
+                    id={`cinema-peer-volume-${member.public_id}`}
+                    name={`cinemaPeerVolume_${member.public_id}`}
                     type="range"
                     min={0}
                     max={100}

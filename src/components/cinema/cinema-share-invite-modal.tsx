@@ -272,7 +272,10 @@ function CinemaShareInviteModalContent({
                   aria-hidden="true"
                 />
                 <input
+                  id="cinema-share-friend-search"
+                  name="cinemaShareFriendSearch"
                   type="text"
+                  autoComplete="off"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={t('cinema.shareModal.searchPlaceholder')}

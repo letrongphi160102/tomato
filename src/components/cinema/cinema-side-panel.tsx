@@ -10,6 +10,7 @@ import {
   Play,
   Plus,
   Send,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
 } from 'lucide-react';
@@ -17,7 +18,13 @@ import {
 import { EmojiPickerPopover } from '@/components/messages/emoji-picker-popover';
 import { UserAvatar } from '@/components/profile/user-avatar';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import type { CinemaDanmakuPosition } from '@/core/db/schema/enums';
+import type { DanmakuFontSize, DanmakuPreferences } from '@/lib/cinema/danmaku-engine';
 import { formatCinemaTimestamp } from '@/lib/cinema/sync-engine';
 import { useI18n } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
@@ -33,6 +40,8 @@ export interface CinemaSidePanelProps {
   readonly sendingChat: boolean;
   readonly addingQueue: boolean;
   readonly queueError: string | null;
+  readonly danmakuPrefs: DanmakuPreferences;
+  readonly onUpdateDanmakuPrefs: (next: DanmakuPreferences) => void;
   readonly onSendChat: (params: {
     readonly body: string;
     readonly flyAsDanmaku: boolean;
@@ -54,6 +63,8 @@ export function CinemaSidePanel({
   sendingChat,
   addingQueue,
   queueError,
+  danmakuPrefs,
+  onUpdateDanmakuPrefs,
   onSendChat,
   onAddQueueUrl,
   onSelectQueueItem,
@@ -239,6 +250,98 @@ export function CinemaSidePanel({
                 <Sparkles className="size-3" aria-hidden="true" />
                 <span>{t('cinema.room.flyAsDanmaku')}</span>
               </button>
+
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={t('cinema.room.danmakuSettingsAria')}
+                    title={t('cinema.room.danmakuSettingsAria')}
+                    className={cn(
+                      'inline-flex size-7 cursor-pointer items-center justify-center rounded-lg transition-colors hover:bg-accent hover:text-foreground',
+                      danmakuPrefs.enabled ? 'text-muted-foreground' : 'text-muted-foreground/50',
+                    )}
+                  >
+                    <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="end"
+                  side="top"
+                  sideOffset={8}
+                  className="z-[60] w-64 space-y-3 rounded-xl p-3.5"
+                >
+                  <label
+                    htmlFor="cinema-fly-enabled"
+                    className="flex cursor-pointer items-center justify-between gap-2 text-xs font-medium text-foreground"
+                  >
+                    <span>{t('cinema.room.danmakuToggle')}</span>
+                    <input
+                      id="cinema-fly-enabled"
+                      name="cinemaFlyEnabled"
+                      type="checkbox"
+                      checked={danmakuPrefs.enabled}
+                      onChange={(e) =>
+                        onUpdateDanmakuPrefs({ ...danmakuPrefs, enabled: e.target.checked })
+                      }
+                      className="size-4 accent-primary"
+                    />
+                  </label>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <label htmlFor="cinema-fly-opacity" className="font-medium text-foreground">
+                        {t('cinema.room.danmakuOpacity')}
+                      </label>
+                      <span className="tabular-nums text-muted-foreground">
+                        {Math.round(danmakuPrefs.opacity * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      id="cinema-fly-opacity"
+                      name="cinemaFlyOpacity"
+                      type="range"
+                      min={30}
+                      max={100}
+                      value={Math.round(danmakuPrefs.opacity * 100)}
+                      onChange={(e) =>
+                        onUpdateDanmakuPrefs({
+                          ...danmakuPrefs,
+                          opacity: Number(e.target.value) / 100,
+                        })
+                      }
+                      className="h-1.5 w-full cursor-pointer accent-primary"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="text-xs font-medium text-foreground">
+                      {t('cinema.room.danmakuSize')}
+                    </span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(['sm', 'md', 'lg'] as const).map((sz: DanmakuFontSize) => (
+                        <button
+                          key={sz}
+                          type="button"
+                          onClick={() => onUpdateDanmakuPrefs({ ...danmakuPrefs, fontSize: sz })}
+                          className={cn(
+                            'h-8 cursor-pointer rounded-lg border text-xs font-semibold transition-colors',
+                            danmakuPrefs.fontSize === sz
+                              ? 'border-primary bg-primary/12 text-primary'
+                              : 'border-border text-muted-foreground hover:text-foreground',
+                          )}
+                        >
+                          {sz === 'sm'
+                            ? t('cinema.room.sizeSm')
+                            : sz === 'md'
+                              ? t('cinema.room.sizeMd')
+                              : t('cinema.room.sizeLg')}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -249,7 +352,10 @@ export function CinemaSidePanel({
               />
               <input
                 ref={chatInputRef}
+                id="cinema-chat-input"
+                name="cinemaChatMessage"
                 type="text"
+                autoComplete="off"
                 maxLength={300}
                 value={chatText}
                 onChange={(e) => setChatText(e.target.value)}
@@ -282,7 +388,10 @@ export function CinemaSidePanel({
           >
             <div className="flex items-center gap-1.5">
               <input
+                id="cinema-queue-url-input"
+                name="cinemaQueueUrl"
                 type="text"
+                autoComplete="off"
                 value={queueUrlInput}
                 onChange={(e) => setQueueUrlInput(e.target.value)}
                 placeholder={t('cinema.room.queueUrlPlaceholder')}

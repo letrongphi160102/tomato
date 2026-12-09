@@ -274,7 +274,10 @@ export function CinemaHubView({ currentUserPublicId, currentUserDisplayName }: C
                 aria-hidden="true"
               />
               <input
+                id="cinema-invite-code-input"
+                name="cinemaInviteCode"
                 type="text"
+                autoComplete="off"
                 inputMode="text"
                 autoCapitalize="characters"
                 maxLength={6}
@@ -579,7 +582,9 @@ export function CinemaHubView({ currentUserPublicId, currentUserDisplayName }: C
                     </label>
                     <input
                       id="cinema-room-name"
+                      name="cinemaRoomName"
                       type="text"
+                      autoComplete="off"
                       required
                       maxLength={80}
                       autoFocus
@@ -599,7 +604,9 @@ export function CinemaHubView({ currentUserPublicId, currentUserDisplayName }: C
                     </label>
                     <input
                       id="cinema-room-youtube"
+                      name="cinemaRoomYoutube"
                       type="text"
+                      autoComplete="off"
                       value={youtubeInput}
                       onChange={(e) => setYoutubeInput(e.target.value)}
                       placeholder={t('cinema.createModal.youtubePlaceholder')}

@@ -120,7 +120,6 @@ export function CinemaRoomView({
   const [autoplayBlocked, setAutoplayBlocked] = React.useState(false);
   const [localVolume, setLocalVolume] = React.useState(85);
   const [localMuted, setLocalMuted] = React.useState(false);
-  const [captionsEnabled, setCaptionsEnabled] = React.useState(false);
   const [danmakuPrefs, setDanmakuPrefs] = React.useState<DanmakuPreferences>({
     enabled: true,
     topHalfOnly: true,
@@ -670,11 +669,6 @@ export function CinemaRoomView({
             setAutoplayBlocked(true);
           }
         },
-        onCaptionsChange: (enabled: boolean) => {
-          if (mountedRef.current) {
-            setCaptionsEnabled(enabled);
-          }
-        },
         onStateChange: (nativeState: CinemaPlayerNativeState) => {
           if (!mountedRef.current) {
             return;
@@ -1003,16 +997,6 @@ export function CinemaRoomView({
     if (item) {
       applyAuthoritativeRoomToPlayer(data.room, item.sourceVideoId);
     }
-  }
-
-  function handlePlayPause() {
-    const snap = snapshotRef.current;
-    if (!snap || !snap.canControlPlayback) {
-      return;
-    }
-    const pos = playerRef.current?.getCurrentTime() ?? displayTimeSec;
-    const action = snap.room.playbackState === 'playing' ? 'pause' : 'play';
-    void dispatchPlayback({ action, positionSec: Math.max(0, pos) });
   }
 
   function handleSeek(targetSec: number) {
@@ -1527,9 +1511,6 @@ export function CinemaRoomView({
             autoplayBlocked={autoplayBlocked}
             localVolume={localVolume}
             localMuted={localMuted}
-            captionsEnabled={captionsEnabled}
-            danmakuPrefs={danmakuPrefs}
-            onPlayPause={handlePlayPause}
             onSeek={handleSeek}
             onRateChange={handleRateChange}
             onLocalVolumeChange={(vol) => {
@@ -1539,11 +1520,6 @@ export function CinemaRoomView({
               }
             }}
             onToggleLocalMute={() => setLocalMuted((prev) => !prev)}
-            onToggleCaptions={() => {
-              const next = !captionsEnabled;
-              setCaptionsEnabled(next);
-              playerRef.current?.setCaptionsEnabled(next);
-            }}
             onUnmuteAndSync={() => {
               setLocalMuted(false);
               setAutoplayBlocked(false);
@@ -1551,7 +1527,6 @@ export function CinemaRoomView({
                 applyAuthoritativeRoomToPlayer(room, currentItem.sourceVideoId);
               }
             }}
-            onUpdateDanmakuPrefs={setDanmakuPrefs}
           />
 
           <CinemaVoiceBar
@@ -1594,6 +1569,8 @@ export function CinemaRoomView({
           sendingChat={sendingChat}
           addingQueue={addingQueue}
           queueError={queueError}
+          danmakuPrefs={danmakuPrefs}
+          onUpdateDanmakuPrefs={setDanmakuPrefs}
           onSendChat={handleSendChat}
           onAddQueueUrl={handleAddQueueUrl}
           onSelectQueueItem={handleSelectQueueItem}
