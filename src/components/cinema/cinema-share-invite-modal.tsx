@@ -178,7 +178,7 @@ function CinemaShareInviteModalContent({
       }}
     >
       <div className="flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
-        <div className="flex items-center justify-between border-b border-border/80 px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-border/80 px-4 py-3.5 sm:px-5">
           <h2 id="cinema-share-title" className="text-base font-bold text-foreground">
             {t('cinema.shareModal.title')}
           </h2>
@@ -192,10 +192,10 @@ function CinemaShareInviteModalContent({
           </button>
         </div>
 
-        <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5">
+        <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4 sm:p-5">
           {/* Code & Copy Strip */}
-          <div className="flex flex-col gap-2 rounded-2xl border border-border/80 bg-muted/35 p-3.5">
-            <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-col gap-2.5 rounded-2xl border border-border/80 bg-muted/35 p-3 sm:p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-muted-foreground">
                 {t('cinema.shareModal.codeLabel')}
               </span>
@@ -204,7 +204,7 @@ function CinemaShareInviteModalContent({
                   type="button"
                   disabled={rotating}
                   onClick={() => void handleRotate()}
-                  className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-primary disabled:opacity-50"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-primary disabled:opacity-50"
                 >
                   <RefreshCw
                     className={cn('size-3', rotating && 'animate-spin')}
@@ -215,22 +215,22 @@ function CinemaShareInviteModalContent({
               ) : null}
             </div>
 
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-2xl font-extrabold tracking-[0.22em] text-foreground">
+            <div className="flex flex-col gap-2.5">
+              <span className="font-mono text-xl font-extrabold tracking-[0.22em] text-foreground sm:text-2xl">
                 {inviteCode}
               </span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   size="sm"
                   variant="secondary"
                   onClick={() => void copyText(inviteCode, 'code')}
-                  className="h-9 gap-1.5 rounded-xl px-3 text-xs font-semibold"
+                  className="h-9 min-w-0 flex-1 gap-1.5 rounded-xl px-3 text-xs font-semibold whitespace-nowrap"
                 >
                   {copiedMode === 'code' ? (
-                    <Check className="size-3.5 text-emerald-500" aria-hidden="true" />
+                    <Check className="size-3.5 shrink-0 text-emerald-500" aria-hidden="true" />
                   ) : (
-                    <Copy className="size-3.5" aria-hidden="true" />
+                    <Copy className="size-3.5 shrink-0" aria-hidden="true" />
                   )}
                   <span>
                     {copiedMode === 'code'
@@ -243,12 +243,12 @@ function CinemaShareInviteModalContent({
                   size="sm"
                   variant="outline"
                   onClick={() => void copyText(shareUrl, 'link')}
-                  className="h-9 gap-1.5 rounded-xl px-3 text-xs font-semibold"
+                  className="h-9 min-w-0 flex-1 gap-1.5 rounded-xl px-3 text-xs font-semibold whitespace-nowrap"
                 >
                   {copiedMode === 'link' ? (
-                    <Check className="size-3.5 text-emerald-500" aria-hidden="true" />
+                    <Check className="size-3.5 shrink-0 text-emerald-500" aria-hidden="true" />
                   ) : (
-                    <Link2 className="size-3.5" aria-hidden="true" />
+                    <Link2 className="size-3.5 shrink-0" aria-hidden="true" />
                   )}
                   <span>
                     {copiedMode === 'link'
