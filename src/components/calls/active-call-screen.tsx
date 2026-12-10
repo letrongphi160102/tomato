@@ -345,7 +345,7 @@ export function ActiveCallScreen({
           aria-pressed={isMicMuted}
           title={isMicMuted ? t('calls.active.unmuteMic') : t('calls.active.muteMic')}
           className={cn(
-            'flex size-14 items-center justify-center rounded-full backdrop-blur-md transition-[color,background-color,transform] duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
+            'flex size-14 items-center justify-center rounded-full backdrop-blur-md transition-[color,background-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
             isMicMuted
               ? 'bg-white text-zinc-950 hover:bg-zinc-200'
               : 'bg-white/15 text-white hover:bg-white/25',
@@ -367,7 +367,7 @@ export function ActiveCallScreen({
           aria-pressed={isCameraEnabled}
           title={isCameraEnabled ? t('calls.active.turnOffCamera') : t('calls.active.turnOnCamera')}
           className={cn(
-            'flex size-14 items-center justify-center rounded-full backdrop-blur-md transition-[color,background-color,transform] duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
+            'flex size-14 items-center justify-center rounded-full backdrop-blur-md transition-[color,background-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
             !isCameraEnabled
               ? 'bg-white text-zinc-950 hover:bg-zinc-200'
               : 'bg-white/15 text-white hover:bg-white/25',
@@ -385,7 +385,7 @@ export function ActiveCallScreen({
           onClick={onEndCall}
           aria-label={t('calls.active.endCall')}
           title={t('calls.active.endCall')}
-          className="flex size-14 items-center justify-center rounded-full bg-red-600 text-white shadow-lg transition-[background-color,transform] duration-150 hover:bg-red-500 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="flex size-14 items-center justify-center rounded-full bg-red-500 text-white shadow-lg transition-[background-color] duration-150 hover:bg-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           <PhoneOff className="size-6" aria-hidden="true" />
         </button>

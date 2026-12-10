@@ -74,14 +74,14 @@ function ThemeMiniPreview({ mode }: { readonly mode: UiThemeMode }) {
           <div className="h-2 w-8 rounded-full bg-[#e5e7eb]" />
           <div className="space-y-1">
             <div className="h-2.5 w-11 rounded-md bg-[#f3f4f6]" />
-            <div className="ml-auto h-2.5 w-9 rounded-md bg-[#dc2626]" />
+            <div className="ml-auto h-2.5 w-9 rounded-md bg-[#ef5b5b]" />
           </div>
         </div>
         <div className="flex flex-col justify-between border-l border-white/10 bg-[#181a20] p-2">
           <div className="h-2 w-8 rounded-full bg-[#2b2f3a]" />
           <div className="space-y-1">
             <div className="h-2.5 w-11 rounded-md bg-[#262a34]" />
-            <div className="ml-auto h-2.5 w-9 rounded-md bg-[#e0483d]" />
+            <div className="ml-auto h-2.5 w-9 rounded-md bg-[#f27171]" />
           </div>
         </div>
       </div>
@@ -99,12 +99,12 @@ function ThemeMiniPreview({ mode }: { readonly mode: UiThemeMode }) {
     >
       <div className="flex items-center justify-between">
         <div className={cn('h-2 w-12 rounded-full', isDark ? 'bg-[#2e3340]' : 'bg-[#e5e7eb]')} />
-        <div className={cn('size-3 rounded-full', isDark ? 'bg-[#e0483d]' : 'bg-[#dc2626]')} />
+        <div className={cn('size-3 rounded-full', isDark ? 'bg-[#f27171]' : 'bg-[#ef5b5b]')} />
       </div>
       <div className="space-y-1.5">
         <div className={cn('h-2.5 w-3/5 rounded-md', isDark ? 'bg-[#262a34]' : 'bg-[#f3f4f6]')} />
         <div
-          className={cn('ml-auto h-2.5 w-2/5 rounded-md', isDark ? 'bg-[#e0483d]' : 'bg-[#dc2626]')}
+          className={cn('ml-auto h-2.5 w-2/5 rounded-md', isDark ? 'bg-[#f27171]' : 'bg-[#ef5b5b]')}
         />
       </div>
     </div>
@@ -236,10 +236,10 @@ export function DisplaySettingsPanel() {
                   aria-checked={isSelected}
                   onClick={() => setThemeMode(option.mode)}
                   className={cn(
-                    'group relative flex flex-col rounded-2xl border p-3.5 text-left transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'group relative flex flex-col rounded-2xl border p-3.5 text-left transition-[color,background-color,border-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     isSelected
-                      ? 'border-primary bg-primary/[0.06] ring-1 ring-primary/30'
-                      : 'border-border/80 bg-card hover:border-border hover:bg-accent/55',
+                      ? 'border-primary bg-primary/[0.06] shadow-[inset_0_1px_0_var(--surface-bevel),0_2.5px_0_color-mix(in_oklch,var(--primary)_45%,transparent),0_8px_18px_-8px_var(--btn-primary-glow)] ring-1 ring-primary/30'
+                      : 'hud-btn-outline',
                   )}
                 >
                   <ThemeMiniPreview mode={option.mode} />
@@ -327,10 +327,10 @@ export function DisplaySettingsPanel() {
                   aria-checked={isSelected}
                   onClick={() => void setLocale(option.locale)}
                   className={cn(
-                    'group relative flex flex-col rounded-2xl border p-3.5 text-left transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'group relative flex flex-col rounded-2xl border p-3.5 text-left transition-[color,background-color,border-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     isSelected
-                      ? 'border-primary bg-primary/[0.06] ring-1 ring-primary/30'
-                      : 'border-border/80 bg-card hover:border-border hover:bg-accent/55',
+                      ? 'border-primary bg-primary/[0.06] shadow-[inset_0_1px_0_var(--surface-bevel),0_2.5px_0_color-mix(in_oklch,var(--primary)_45%,transparent),0_8px_18px_-8px_var(--btn-primary-glow)] ring-1 ring-primary/30'
+                      : 'hud-btn-outline',
                   )}
                 >
                   <LanguageMiniPreview

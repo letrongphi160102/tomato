@@ -3,14 +3,13 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronRight, Search, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 
 import { TomatoLogo } from '@/components/brand/tomato-logo';
 import { NotificationBell } from '@/components/layout/notification-bell';
 import { SeeMoreMenu } from '@/components/layout/see-more-menu';
 import { UserSearchBar } from '@/components/layout/user-search-bar';
 import { UserAvatar } from '@/components/profile/user-avatar';
-import { Button } from '@/components/ui/button';
 import { useT } from '@/lib/i18n/locale-context';
 import { cn } from '@/lib/utils';
 import type { PublicUserProfile } from '@/modules/auth/session.service';
@@ -31,29 +30,25 @@ export function AppTopBar({ user, avatarUrl = null, handle }: AppTopBarProps) {
   const isOwnProfileActive = pathname === profilePath;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border/80 bg-background/92 shadow-[0_1px_0_rgba(0,0,0,0.03)] backdrop-blur-md">
-      <div className="flex h-14 w-full items-center justify-between gap-2 px-2.5 sm:gap-3 sm:px-5">
-        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-          <SeeMoreMenu variant="mobile-header" />
-
+    <header className="pointer-events-none sticky top-0 z-40">
+      <div className="flex h-14 w-full items-center justify-between gap-2 px-2.5 sm:gap-3 sm:px-4 md:px-5">
+        <div className="pointer-events-auto flex shrink-0 items-center">
           <Link
             href="/"
             aria-label={t('common.brandHomeAria')}
-            className="inline-flex shrink-0 items-center rounded-xl px-1 py-1 transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="hud-brand-pill inline-flex h-10 shrink-0 items-center rounded-full px-3 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <TomatoLogo size="sm" priority />
+            <TomatoLogo size="sm" priority className="h-6 sm:h-6.5" />
           </Link>
         </div>
 
-        <div className="hidden flex-1 justify-center px-3 sm:flex">
+        <div className="pointer-events-auto hidden flex-1 justify-center px-2 sm:flex lg:px-4">
           <UserSearchBar />
         </div>
 
-        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-          <Button
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          <button
             type="button"
-            variant="ghost"
-            size="icon"
             aria-label={
               mobileSearchOpen
                 ? t('navigation.topBar.closeSearchAria')
@@ -62,16 +57,16 @@ export function AppTopBar({ user, avatarUrl = null, handle }: AppTopBarProps) {
             aria-expanded={mobileSearchOpen}
             onClick={() => setMobileSearchOpen((prev) => !prev)}
             className={cn(
-              'size-10 rounded-full sm:hidden',
-              mobileSearchOpen ? 'bg-accent text-foreground' : 'text-foreground/85',
+              'hud-pill inline-flex size-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden',
+              mobileSearchOpen ? 'hud-pill-active' : null,
             )}
           >
             {mobileSearchOpen ? (
-              <X className="size-5" aria-hidden="true" />
+              <X className="size-4.5" aria-hidden="true" />
             ) : (
-              <Search className="size-5" aria-hidden="true" />
+              <Search className="size-4.5" aria-hidden="true" />
             )}
-          </Button>
+          </button>
 
           <NotificationBell />
 
@@ -80,28 +75,31 @@ export function AppTopBar({ user, avatarUrl = null, handle }: AppTopBarProps) {
             aria-label={t('navigation.topBar.profileAria', { name: user.fullName })}
             aria-current={isOwnProfileActive ? 'page' : undefined}
             className={cn(
-              'inline-flex min-h-10 items-center gap-2 rounded-full border py-1 pl-1 pr-2 transition-[color,background-color,border-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-2.5 sm:pl-1.5 sm:pr-2.5',
-              isOwnProfileActive
-                ? 'border-primary/35 bg-primary/10 shadow-2xs'
-                : 'border-border/80 bg-card/90 shadow-2xs hover:border-border hover:bg-accent/70',
+              'hud-pill inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:pl-1.5 sm:pr-3.5',
+              isOwnProfileActive ? 'hud-pill-active' : null,
             )}
           >
-            <UserAvatar fullName={user.fullName} avatarUrl={avatarUrl} size="sm" />
-            <div className="hidden min-w-0 text-left sm:block">
-              <p className="max-w-[136px] truncate text-xs font-semibold leading-tight text-foreground">
-                {user.fullName}
-              </p>
-              <p className="text-[11px] leading-tight text-muted-foreground">
-                {t('navigation.topBar.profileLabel')}
-              </p>
-            </div>
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span
+              className={cn(
+                'inline-flex shrink-0 rounded-full ring-[1.75px] transition-colors',
+                isOwnProfileActive
+                  ? 'ring-white/90'
+                  : 'ring-white/90 shadow-2xs dark:ring-amber-300/70',
+              )}
+            >
+              <UserAvatar fullName={user.fullName} avatarUrl={avatarUrl} size="sm" />
+            </span>
+            <span className="hidden max-w-[116px] truncate font-display text-[13px] font-bold tracking-[-0.01em] sm:block lg:max-w-[148px]">
+              {user.fullName}
+            </span>
           </Link>
+
+          <SeeMoreMenu variant="header" />
         </div>
       </div>
 
       {mobileSearchOpen ? (
-        <div className="border-t border-border/70 bg-background/98 px-3.5 py-2.5 shadow-sm animate-in fade-in-0 slide-in-from-top-1 duration-150 sm:hidden">
+        <div className="pointer-events-auto px-3 pt-1 pb-2.5 animate-in fade-in-0 slide-in-from-top-1 duration-150 sm:hidden">
           <UserSearchBar className="max-w-none" autoFocus />
         </div>
       ) : null}

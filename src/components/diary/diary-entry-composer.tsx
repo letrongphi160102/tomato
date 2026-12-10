@@ -698,10 +698,10 @@ export function DiaryEntryComposer({
   const displayDate = formatDiaryDateDdMmYyyy(entryDate);
 
   return (
-    <section className="flex flex-col rounded-3xl border border-border/60 bg-card p-6 shadow-xs [overflow-anchor:none] sm:p-7">
+    <section className="hud-card flex flex-col rounded-3xl border border-border/80 bg-card/96 p-6 backdrop-blur-xs [overflow-anchor:none] sm:p-7">
       {/* Top Date Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-2 text-base font-semibold text-foreground">
+        <div className="inline-flex items-center gap-2 font-mono text-sm font-semibold text-foreground sm:text-base">
           <Calendar className="size-4 text-primary" aria-hidden="true" />
           <span>{displayDate}</span>
         </div>

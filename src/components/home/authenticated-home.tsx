@@ -23,8 +23,8 @@ export function AuthenticatedHome(props: AuthenticatedHomeProps) {
   }
 
   return (
-    <div className="flex min-h-[calc(100dvh-11.5rem)] flex-col items-center justify-center px-4 text-center md:min-h-[calc(100dvh-9rem)]">
-      <div className="flex flex-col items-center rounded-3xl border border-border/70 bg-card px-8 py-9 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_-12px_rgba(0,0,0,0.08)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.35)]">
+    <div className="flex min-h-[calc(100dvh-7.5rem)] flex-col items-center justify-center px-4 text-center md:min-h-[calc(100dvh-9rem)]">
+      <div className="hud-card flex flex-col items-center rounded-3xl border border-border/80 bg-card/96 px-8 py-9 backdrop-blur-xs">
         <Image
           src={tomatoIcon}
           alt="Tomato"

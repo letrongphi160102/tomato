@@ -11,11 +11,11 @@ export function SettingsPageHeader() {
     <header className="flex items-center gap-3">
       <span
         aria-hidden="true"
-        className="inline-flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15 sm:size-11"
+        className="hud-pill inline-flex size-10 shrink-0 items-center justify-center rounded-2xl text-hud-foreground sm:size-11"
       >
-        <Settings className="size-5" />
+        <Settings className="size-5 text-primary" />
       </span>
-      <h1 className="min-w-0 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+      <h1 className="min-w-0 font-display text-xl font-bold tracking-tight text-foreground sm:text-2xl">
         {t('settings.layout.heading')}
       </h1>
     </header>

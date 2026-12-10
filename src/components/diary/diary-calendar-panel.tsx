@@ -105,7 +105,7 @@ export function DiaryCalendarPanel({
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-3xl border border-border/75 bg-card p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_6px_20px_-10px_rgba(0,0,0,0.08)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.35)]">
+    <div className="hud-card flex flex-col gap-4 rounded-3xl border border-border/80 bg-card/96 p-5 backdrop-blur-xs">
       {/* Soft Blush Month Header with Winking Tomato Mascot */}
       <div className="flex items-center justify-between gap-3 rounded-2xl bg-primary/10 px-4 py-3">
         <div className="flex items-center gap-3">

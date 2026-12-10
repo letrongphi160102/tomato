@@ -288,7 +288,7 @@ export function CinemaHubView({ currentUserPublicId, currentUserDisplayName }: C
                 }}
                 placeholder={t('cinema.hub.codePlaceholder')}
                 aria-label={t('cinema.hub.codePlaceholder')}
-                className="h-11 w-full rounded-xl border border-border bg-card px-9 text-center font-mono text-sm font-semibold tracking-widest text-foreground uppercase placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-muted-foreground/80 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+                className="hud-input h-11 w-full rounded-xl border border-input/95 bg-background/95 px-9 text-center font-mono text-sm font-bold tracking-widest text-foreground uppercase placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-muted-foreground/80 focus:border-primary/70 focus:outline-none focus:ring-2 focus:ring-primary/25"
               />
             </div>
             <Button
@@ -335,7 +335,7 @@ export function CinemaHubView({ currentUserPublicId, currentUserDisplayName }: C
       {myActiveRoom ? (
         <section
           aria-label={t('cinema.hub.myActiveBadge')}
-          className="relative overflow-hidden rounded-2xl border border-primary/30 bg-card shadow-sm"
+          className="hud-card relative overflow-hidden rounded-2xl border border-primary/40 bg-card/96 backdrop-blur-xs"
         >
           <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-3.5">
@@ -466,7 +466,7 @@ export function CinemaHubView({ currentUserPublicId, currentUserDisplayName }: C
                 key={room.public_id}
                 type="button"
                 onClick={() => router.push(`/cinema/${room.public_id}`)}
-                className="group cursor-pointer overflow-hidden rounded-2xl border border-border/80 bg-card text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="hud-card group cursor-pointer overflow-hidden rounded-2xl border border-border/80 bg-card/96 text-left backdrop-blur-xs transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:border-primary/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {/* 16:9 Screening Poster */}
                 <div className="relative aspect-video w-full overflow-hidden bg-zinc-950">

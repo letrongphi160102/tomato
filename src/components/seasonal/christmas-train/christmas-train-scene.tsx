@@ -293,7 +293,7 @@ export function ChristmasTrainScene() {
       onPointerUp={finishMobileDrag}
       onPointerCancel={finishMobileDrag}
       onPointerLeave={handleStagePointerLeave}
-      className="ct-stage fixed top-14 right-0 left-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 flex touch-pan-y flex-col justify-end select-none md:left-[72px] md:bottom-0"
+      className="ct-stage fixed inset-0 z-10 flex touch-pan-y flex-col justify-end select-none"
     >
       {/* Plane 1 — Unified Offscreen-Baked Canvas 2D Winter Panorama + Back-Depth Snowfall */}
       <canvas
@@ -329,7 +329,7 @@ export function ChristmasTrainScene() {
         className="pointer-events-none absolute inset-0 z-[32] h-full w-full"
       />
 
-      {/* Compact Icon-Only Christmas Music Toggle (44x44px touch target, muted by default) */}
+      {/* Compact Icon-Only Christmas Music Toggle (44x44px touch target, offset below floating header pills) */}
       <button
         type="button"
         aria-label={soundEnabled ? labels.soundOnAria : labels.soundOffAria}
@@ -337,7 +337,9 @@ export function ChristmasTrainScene() {
         title={soundEnabled ? labels.soundOnAria : labels.soundOffAria}
         onClick={handleToggleSound}
         onPointerDown={(event) => event.stopPropagation()}
-        className="absolute top-4 right-4 z-40 inline-flex size-11 items-center justify-center rounded-full border border-white/60 bg-white/80 text-slate-700 shadow-sm backdrop-blur-md transition-[background-color,border-color,color,transform] duration-150 hover:bg-white/95 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-white/15 dark:bg-slate-900/72 dark:text-amber-100 dark:hover:bg-slate-900/90 sm:top-5 sm:right-5"
+        className={`hud-pill absolute top-[4.5rem] right-3 z-40 inline-flex size-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:top-[4.75rem] sm:right-5 ${
+          soundEnabled ? 'hud-pill-active' : ''
+        }`}
       >
         {soundEnabled ? (
           <Volume2 className="size-5" aria-hidden="true" />
@@ -347,7 +349,7 @@ export function ChristmasTrainScene() {
         {soundEnabled ? (
           <span
             aria-hidden="true"
-            className="absolute top-2 right-2 size-2 rounded-full bg-primary shadow-[0_0_6px_rgba(239,68,68,0.8)]"
+            className="absolute top-2 right-2 size-2 rounded-full bg-white shadow-[0_0_6px_rgba(255,255,255,0.9)]"
           />
         ) : null}
       </button>

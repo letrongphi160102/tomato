@@ -16,7 +16,7 @@ export function DiarySideRail({ onOpenArchive }: DiarySideRailProps) {
   return (
     <aside className="flex flex-col gap-5">
       {/* Dear Diary Illustrated Card */}
-      <div className="flex flex-col items-center justify-center rounded-3xl border border-border/75 bg-card px-6 py-7 text-center shadow-[0_1px_2px_rgba(0,0,0,0.04),0_6px_20px_-10px_rgba(0,0,0,0.08)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.35)]">
+      <div className="hud-card flex flex-col items-center justify-center rounded-3xl border border-border/80 bg-card/96 px-6 py-7 text-center backdrop-blur-xs">
         <Image
           src={dearDiaryNotebook}
           alt={t('diary.sideRail.notebookAlt')}
@@ -31,7 +31,7 @@ export function DiarySideRail({ onOpenArchive }: DiarySideRailProps) {
         <button
           type="button"
           onClick={onOpenArchive}
-          className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-2xl bg-primary/10 px-5 py-2.5 text-sm font-semibold text-primary transition-[background-color,transform] duration-150 hover:bg-primary/16 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="hud-btn-outline mt-4 inline-flex min-h-10 items-center gap-2 rounded-2xl px-5 py-2.5 font-display text-sm font-semibold text-primary transition-[color,background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span>{t('diary.nav.yourDiary')}</span>
           <ArrowRight className="size-4" aria-hidden="true" />

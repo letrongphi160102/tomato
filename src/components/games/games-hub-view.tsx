@@ -24,7 +24,7 @@ export function GamesHubView() {
       </header>
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
-        <article className="group flex flex-col rounded-2xl border border-border/75 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_6px_20px_-10px_rgba(0,0,0,0.08)] transition-[border-color,box-shadow] duration-200 hover:border-border hover:shadow-md dark:bg-card dark:shadow-[0_1px_3px_rgba(0,0,0,0.35)]">
+        <article className="hud-card group flex flex-col rounded-2xl border border-border/80 bg-card/96 p-5 backdrop-blur-xs transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-primary/40">
           <Link
             href="/games/sudoku"
             aria-label={t('games.hub.sudokuOpenAria')}
@@ -46,7 +46,7 @@ export function GamesHubView() {
             <div className="mt-auto pt-4">
               <Link
                 href="/games/sudoku"
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-xs transition-[background-color,box-shadow,transform] duration-150 hover:bg-primary/92 hover:shadow-sm active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10"
+                className="hud-btn-primary inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-4 font-display text-sm font-semibold tracking-[-0.01em] text-primary-foreground transition-[color,background-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10"
               >
                 <Play className="size-4 fill-current" aria-hidden="true" />
                 <span>{t('games.hub.playButton')}</span>
@@ -55,7 +55,7 @@ export function GamesHubView() {
           </div>
         </article>
 
-        <article className="group flex flex-col rounded-2xl border border-border/75 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_6px_20px_-10px_rgba(0,0,0,0.08)] transition-[border-color,box-shadow] duration-200 hover:border-border hover:shadow-md dark:bg-card dark:shadow-[0_1px_3px_rgba(0,0,0,0.35)]">
+        <article className="hud-card group flex flex-col rounded-2xl border border-border/80 bg-card/96 p-5 backdrop-blur-xs transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-primary/40">
           <Link
             href="/games/flappy-orbs"
             aria-label={t('games.hub.flappyOrbsOpenAria')}
@@ -77,7 +77,7 @@ export function GamesHubView() {
             <div className="mt-auto pt-4">
               <Link
                 href="/games/flappy-orbs"
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-xs transition-[background-color,box-shadow,transform] duration-150 hover:bg-primary/92 hover:shadow-sm active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10"
+                className="hud-btn-primary inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-4 font-display text-sm font-semibold tracking-[-0.01em] text-primary-foreground transition-[color,background-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10"
               >
                 <Play className="size-4 fill-current" aria-hidden="true" />
                 <span>{t('games.hub.playButton')}</span>

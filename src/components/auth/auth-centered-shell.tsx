@@ -15,7 +15,7 @@ export function AuthCenteredShell({ children }: AuthCenteredShellProps) {
   const t = useT();
 
   return (
-    <div className="relative flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 pt-16 pb-[calc(2.5rem+env(safe-area-inset-bottom))] sm:py-12">
+    <div className="tomato-canvas-atmosphere relative flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 pt-16 pb-[calc(2.5rem+env(safe-area-inset-bottom))] sm:py-12">
       <div className="absolute top-4 right-4 z-10 sm:top-6 sm:right-6">
         <AuthLanguageSwitcher />
       </div>

@@ -198,14 +198,14 @@ export function SixDigitCodeInput({
             onKeyDown={(event) => handleSlotKeyDown(slotIndex, event)}
             onPaste={(event) => handleSlotPaste(slotIndex, event)}
             className={cn(
-              'w-full min-w-0 border bg-transparent text-center font-mono font-semibold text-foreground shadow-xs outline-none transition-[color,box-shadow,border-color] dark:bg-input/30',
+              'hud-input w-full min-w-0 border bg-background/95 text-center font-mono font-bold text-foreground outline-none transition-[color,box-shadow,border-color,background-color] duration-150 dark:bg-input/35',
               'selection:bg-primary selection:text-primary-foreground',
-              'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
+              'focus-visible:border-primary/75 focus-visible:bg-background focus-visible:ring-[3px] focus-visible:ring-primary/25',
               'disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50',
               ariaInvalid
                 ? 'border-destructive ring-destructive/20 dark:ring-destructive/40'
                 : isFilled
-                  ? 'border-primary/50'
+                  ? 'border-primary/60 shadow-[inset_0_1px_0_var(--surface-bevel),0_2px_0_color-mix(in_oklch,var(--primary)_30%,transparent)]'
                   : 'border-input',
               compact ? 'h-10 rounded-lg text-base' : 'h-12 rounded-xl text-xl sm:text-2xl',
             )}

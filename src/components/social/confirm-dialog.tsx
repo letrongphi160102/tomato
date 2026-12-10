@@ -66,7 +66,7 @@ export function ConfirmDialog({
         }
       }}
     >
-      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-2xl animate-in zoom-in-95 duration-150">
+      <div className="hud-popover max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border/85 bg-popover/98 text-popover-foreground backdrop-blur-md animate-in zoom-in-95 duration-150">
         <div className="flex items-start justify-between gap-4 px-5 pt-5">
           <div className="space-y-1.5">
             <h2 id={titleId} className="text-base font-semibold tracking-tight text-foreground">

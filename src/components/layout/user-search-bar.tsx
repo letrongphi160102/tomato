@@ -173,7 +173,7 @@ export function UserSearchBar({ className, autoFocus = false }: UserSearchBarPro
     <div ref={containerRef} className={cn('relative w-full max-w-xs sm:max-w-sm', className)}>
       <div className="relative flex items-center">
         <Search
-          className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
+          className="pointer-events-none absolute left-3.5 size-4 text-hud-muted"
           aria-hidden="true"
         />
         <input
@@ -193,7 +193,7 @@ export function UserSearchBar({ className, autoFocus = false }: UserSearchBarPro
           onFocus={() => setOpen(true)}
           onChange={(event) => handleQueryChange(event.target.value)}
           onKeyDown={handleKeyDown}
-          className="h-10 w-full rounded-full border border-border/80 bg-muted/55 pl-9.5 pr-9 text-base text-foreground placeholder:text-muted-foreground transition-[color,background-color,border-color,box-shadow] duration-150 hover:border-foreground/20 focus:border-primary/45 focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/15 sm:h-9 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+          className="hud-search-pill h-10 w-full rounded-full pl-10 pr-9 text-base text-hud-foreground placeholder:text-hud-muted/85 focus:outline-none sm:h-9.5 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
         />
         {query.length > 0 ? (
           <button
@@ -203,7 +203,7 @@ export function UserSearchBar({ className, autoFocus = false }: UserSearchBarPro
               handleQueryChange('');
               inputRef.current?.focus();
             }}
-            className="absolute right-2 flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="absolute right-2 flex size-6 items-center justify-center rounded-full text-hud-muted transition-colors hover:bg-[var(--hud-item-hover)] hover:text-hud-foreground"
           >
             <X className="size-3.5" aria-hidden="true" />
           </button>
@@ -215,7 +215,7 @@ export function UserSearchBar({ className, autoFocus = false }: UserSearchBarPro
           id={resultsListId}
           role="listbox"
           aria-label={t('navigation.search.resultsAria')}
-          className="absolute left-0 right-0 z-50 mt-2 max-h-96 overflow-y-auto rounded-2xl border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-[0_12px_32px_-8px_rgba(0,0,0,0.16)] animate-in fade-in-0 zoom-in-95 duration-150 dark:shadow-[0_14px_36px_-8px_rgba(0,0,0,0.55)]"
+          className="hud-popover absolute left-0 right-0 z-50 mt-2.5 max-h-96 overflow-y-auto rounded-2xl border border-border/85 bg-popover/98 p-1.5 text-popover-foreground backdrop-blur-md animate-in fade-in-0 zoom-in-95 duration-150"
         >
           {!hasMinChars ? (
             <p className="px-3 py-4 text-center text-xs text-muted-foreground">
@@ -254,7 +254,7 @@ export function UserSearchBar({ className, autoFocus = false }: UserSearchBarPro
                       <UserAvatar fullName={item.fullName} avatarUrl={item.avatarUrl} size="sm" />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <p className="truncate text-sm font-semibold text-foreground">
+                          <p className="truncate font-mono text-[13px] font-semibold text-foreground">
                             @{item.handle}
                           </p>
                           {item.followStatus === 'following' ? (

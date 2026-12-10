@@ -46,10 +46,10 @@ export function DiaryEntryViewer({
   }
 
   return (
-    <article className="flex flex-col rounded-3xl border border-border/60 bg-card p-6 shadow-xs sm:p-7">
+    <article className="hud-card flex flex-col rounded-3xl border border-border/80 bg-card/96 p-6 backdrop-blur-xs sm:p-7">
       {/* Card Header: Date + Conditional Same-Day Edit Pill + Subtle Delete Action */}
       <div className="flex items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-2 text-base font-semibold text-foreground">
+        <div className="inline-flex items-center gap-2 font-mono text-sm font-semibold text-foreground sm:text-base">
           <Calendar className="size-4 text-primary" aria-hidden="true" />
           <span>{displayDate}</span>
         </div>

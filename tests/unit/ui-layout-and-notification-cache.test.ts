@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -116,50 +116,53 @@ describe('Auth UI Regression Guard — chống tràn nút w-full trong container
   });
 });
 
-describe('Navigation Restructure & Mobile Icon-Only Chrome Regression Guard', () => {
-  it('đưa Nhật ký, Trò chơi và Đăng xuất vào SeeMoreMenu an toàn CSP (modal={false})', () => {
+describe('Navigation Restructure & Unified Header Menu Regression Guard', () => {
+  it('đưa Tin nhắn, Phòng chiếu chung, Trò chơi, Nhật ký, Cài đặt theo đúng thứ tự và Đăng xuất vào SeeMoreMenu an toàn CSP (modal={false})', () => {
     const seeMoreSource = readFileSync(
       join(process.cwd(), 'src/components/layout/see-more-menu.tsx'),
       'utf8',
     );
     expect(seeMoreSource).toContain('<DropdownMenu modal={false}');
-    expect(seeMoreSource).toContain('href="/diary"');
-    expect(seeMoreSource).toContain('href="/games"');
+    const messagesIdx = seeMoreSource.indexOf('href="/messages"');
+    const cinemaIdx = seeMoreSource.indexOf('href="/cinema"');
+    const gamesIdx = seeMoreSource.indexOf('href="/games"');
+    const diaryIdx = seeMoreSource.indexOf('href="/diary"');
+    const settingsIdx = seeMoreSource.indexOf('href="/settings/privacy"');
+    expect(messagesIdx).toBeGreaterThan(-1);
+    expect(cinemaIdx).toBeGreaterThan(messagesIdx);
+    expect(gamesIdx).toBeGreaterThan(cinemaIdx);
+    expect(diaryIdx).toBeGreaterThan(gamesIdx);
+    expect(settingsIdx).toBeGreaterThan(diaryIdx);
+    expect(seeMoreSource).not.toContain('href="/"');
     expect(seeMoreSource).toContain('<DropdownMenuSeparator');
     expect(seeMoreSource).toContain("'/api/v1/auth/logout'");
   });
 
-  it('sidebar desktop dùng SeeMoreMenu ở cuối và thanh đáy di động chỉ hiển thị 3 tab icon-only có aria-label', () => {
-    const sidebarSource = readFileSync(
-      join(process.cwd(), 'src/components/layout/app-left-sidebar.tsx'),
+  it('xóa thanh điều hướng bên trái và nút Trang chủ — AppShell không còn mount AppLeftSidebar hay khoảng đệm 72px', () => {
+    expect(existsSync(join(process.cwd(), 'src/components/layout/app-left-sidebar.tsx'))).toBe(
+      false,
+    );
+    const appShellSource = readFileSync(
+      join(process.cwd(), 'src/components/layout/app-shell.tsx'),
       'utf8',
     );
-    expect(sidebarSource).toContain('<SeeMoreMenu');
-    expect(sidebarSource).toContain('variant="desktop-sidebar"');
-    expect(sidebarSource).not.toContain('href="/diary"');
-    expect(sidebarSource).not.toContain('href="/games"');
-    expect(sidebarSource).not.toContain('handleLogout');
-
-    const mobileNavStart = sidebarSource.indexOf("aria-label={t('navigation.sidebar.mobileAria')}");
-    expect(mobileNavStart).toBeGreaterThan(-1);
-    const mobileNavSlice = sidebarSource.slice(mobileNavStart);
-    expect(mobileNavSlice).toContain("aria-label={t('navigation.sidebar.home')}");
-    expect(mobileNavSlice).toContain('aria-label={messagesAriaLabel}');
-    expect(mobileNavSlice).toContain("aria-label={t('navigation.sidebar.settings')}");
-    expect(mobileNavSlice).not.toContain(">{t('navigation.sidebar.home')}<");
-    expect(mobileNavSlice).not.toContain(">{t('navigation.sidebar.messages')}<");
-    expect(mobileNavSlice).not.toContain(">{t('navigation.sidebar.settings')}<");
+    expect(appShellSource).not.toContain('AppLeftSidebar');
+    expect(appShellSource).not.toContain('w-[72px]');
   });
 
-  it('top bar đặt nút Xem thêm (mobile-header) ở bên trái logo Tomato', () => {
+  it('top bar đặt logo Tomato trỏ về "/" bên trái và cụm pill Thông báo, Hồ sơ, MENU (SeeMoreMenu) bên phải', () => {
     const topBarSource = readFileSync(
       join(process.cwd(), 'src/components/layout/app-top-bar.tsx'),
       'utf8',
     );
-    const seeMoreIdx = topBarSource.indexOf('<SeeMoreMenu variant="mobile-header" />');
+    const homeHrefIdx = topBarSource.indexOf('href="/"');
     const logoIdx = topBarSource.indexOf('<TomatoLogo');
-    expect(seeMoreIdx).toBeGreaterThan(-1);
-    expect(logoIdx).toBeGreaterThan(seeMoreIdx);
+    const bellIdx = topBarSource.indexOf('<NotificationBell');
+    const seeMoreIdx = topBarSource.indexOf('<SeeMoreMenu variant="header" />');
+    expect(homeHrefIdx).toBeGreaterThan(-1);
+    expect(logoIdx).toBeGreaterThan(homeHrefIdx);
+    expect(bellIdx).toBeGreaterThan(logoIdx);
+    expect(seeMoreIdx).toBeGreaterThan(bellIdx);
   });
 
   it('nút nổi Tin nhắn ẩn chữ trên màn hình di động (hidden md:inline)', () => {

@@ -938,7 +938,7 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
 
   if (pinSyncState === 'must_create') {
     return (
-      <div className="mx-auto max-w-lg rounded-3xl border border-border/60 bg-card p-6 shadow-xs sm:p-8">
+      <div className="hud-card mx-auto max-w-lg rounded-3xl border border-border/80 bg-card/96 p-6 backdrop-blur-xs sm:p-8">
         <div className="mb-5 flex flex-col items-center text-center">
           <Image
             src={dearDiaryNotebook}
@@ -968,7 +968,7 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
   if (pinSyncState === 'needs_restore' || !syncKeyMaterial) {
     return (
       <>
-        <div className="mx-auto flex max-w-md flex-col items-center rounded-3xl border border-border/60 bg-card p-8 text-center shadow-xs">
+        <div className="hud-card mx-auto flex max-w-md flex-col items-center rounded-3xl border border-border/80 bg-card/96 p-8 text-center backdrop-blur-xs">
           <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
             <Lock className="size-6" aria-hidden="true" />
           </span>
@@ -1015,7 +1015,7 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
 
   if (todayError && !todayState) {
     return (
-      <div className="mx-auto flex max-w-md flex-col items-center rounded-3xl border border-border/60 bg-card p-8 text-center shadow-xs">
+      <div className="hud-card mx-auto flex max-w-md flex-col items-center rounded-3xl border border-border/80 bg-card/96 p-8 text-center backdrop-blur-xs">
         <p className="text-sm text-destructive">{todayError}</p>
         <Button type="button" onClick={() => void loadTodayState()} className="mt-4 rounded-xl">
           {t('common.actions.retry')}

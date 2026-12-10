@@ -941,7 +941,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
 
   return (
     <TooltipProvider delayDuration={180}>
-      <div className="flex h-[calc(100dvh-9.75rem-env(safe-area-inset-bottom))] min-h-0 overflow-hidden rounded-2xl border border-border/75 bg-card shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_-12px_rgba(0,0,0,0.08)] dark:shadow-[0_2px_16px_-4px_rgba(0,0,0,0.4)] md:h-[calc(100dvh-7.25rem)]">
+      <div className="hud-card flex h-[calc(100dvh-6rem-env(safe-area-inset-bottom))] min-h-0 overflow-hidden rounded-2xl border border-border/80 bg-card/96 backdrop-blur-xs md:h-[calc(100dvh-7.25rem)]">
         {/* Left column: Conversation list & Primary / Message Requests tabs */}
         <section
           aria-label={t('messages.inbox.listAria')}
@@ -952,7 +952,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
         >
           <div className="flex items-center justify-between border-b border-border/75 px-4 py-3">
             <div className="min-w-0">
-              <h1 className="truncate text-base font-bold tracking-tight text-foreground">
+              <h1 className="truncate font-mono text-[15px] font-bold tracking-tight text-foreground">
                 @{currentUserHandle}
               </h1>
             </div>
@@ -1010,7 +1010,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
               aria-selected={activeTab === 'primary'}
               onClick={() => chatStore?.setActiveTab('primary')}
               className={cn(
-                'min-h-10 border-b-2 py-2.5 text-xs font-semibold transition-colors',
+                'min-h-10 border-b-2 py-2.5 font-display text-xs font-semibold tracking-wide transition-colors',
                 activeTab === 'primary'
                   ? 'border-primary text-foreground'
                   : 'border-transparent text-muted-foreground hover:text-foreground',
@@ -1025,7 +1025,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
               aria-selected={activeTab === 'pending'}
               onClick={() => chatStore?.setActiveTab('pending')}
               className={cn(
-                'inline-flex min-h-10 items-center justify-center gap-1.5 border-b-2 py-2.5 text-xs font-semibold transition-colors',
+                'inline-flex min-h-10 items-center justify-center gap-1.5 border-b-2 py-2.5 font-display text-xs font-semibold tracking-wide transition-colors',
                 activeTab === 'pending'
                   ? 'border-primary text-foreground'
                   : 'border-transparent text-muted-foreground hover:text-foreground',
@@ -1033,7 +1033,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
             >
               <span>{t('messages.inbox.tabPending')}</span>
               {pendingCount > 0 ? (
-                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-none text-primary-foreground">
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums text-primary-foreground">
                   {pendingCount > 99 ? '99+' : pendingCount}
                 </span>
               ) : null}

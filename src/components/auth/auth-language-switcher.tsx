@@ -22,10 +22,7 @@ export function AuthLanguageSwitcher({ className }: AuthLanguageSwitcherProps) {
     <div
       role="group"
       aria-label={t('common.languageSwitcher.ariaLabel')}
-      className={cn(
-        'inline-flex items-center rounded-full border border-border/80 bg-card/90 p-0.5 text-xs shadow-xs backdrop-blur-sm',
-        className,
-      )}
+      className={cn('hud-dock inline-flex items-center rounded-full p-1 text-xs', className)}
     >
       {SWITCHER_OPTIONS.map((option) => {
         const isActive = locale === option.locale;
@@ -41,10 +38,8 @@ export function AuthLanguageSwitcher({ className }: AuthLanguageSwitcherProps) {
             }
             onClick={() => void setLocale(option.locale)}
             className={cn(
-              'min-h-8 min-w-[38px] rounded-full px-3 py-1 font-semibold leading-tight transition-[color,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              isActive
-                ? 'bg-primary text-primary-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground',
+              'min-h-8 min-w-[40px] rounded-full px-3 py-1 font-mono text-xs font-bold leading-tight tracking-wider transition-[color,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              isActive ? 'hud-dock-item-active' : 'hud-dock-item-inactive',
             )}
           >
             {option.shortLabel}

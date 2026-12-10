@@ -1083,7 +1083,7 @@ export function SudokuGameView() {
                 aria-pressed={notesMode}
                 onClick={() => setNotesMode((prev) => !prev)}
                 className={cn(
-                  'relative flex flex-col items-center justify-center gap-1.5 rounded-2xl border px-3 py-3 text-xs font-semibold transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.98] disabled:opacity-45 sm:text-sm',
+                  'relative flex flex-col items-center justify-center gap-1.5 rounded-2xl border px-3 py-3 text-xs font-semibold transition-[color,background-color,border-color] duration-150 disabled:opacity-45 sm:text-sm',
                   notesMode
                     ? 'border-[#0072e3] bg-[#0072e3]/10 text-[#0072e3] dark:border-sky-400 dark:bg-sky-500/15 dark:text-sky-300'
                     : 'border-border/80 bg-muted/35 text-foreground hover:bg-accent',
@@ -1147,7 +1147,7 @@ export function SudokuGameView() {
                         : t('games.sudoku.numpadFillAria', { digit, remaining })
                     }
                     className={cn(
-                      'flex min-h-[52px] flex-col items-center justify-center rounded-xl border py-2.5 transition-[color,background-color,border-color,transform] duration-150 active:scale-95 sm:rounded-2xl sm:py-3.5',
+                      'flex min-h-[52px] flex-col items-center justify-center rounded-xl border py-2.5 transition-[color,background-color,border-color] duration-150 sm:rounded-2xl sm:py-3.5',
                       notesMode
                         ? 'border-[#0072e3]/40 bg-[#0072e3]/5 text-[#0072e3] hover:bg-[#0072e3]/12 dark:border-sky-400/45 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20'
                         : 'border-border/80 bg-muted/30 text-[#0072e3] hover:bg-[#0072e3]/10 dark:text-sky-300 dark:hover:bg-sky-500/15',

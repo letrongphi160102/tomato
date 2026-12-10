@@ -44,7 +44,7 @@ export function IncomingCallDialog({
       aria-label={isVideo ? t('calls.incoming.videoAria') : t('calls.incoming.audioAria')}
       className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in-0 duration-150"
     >
-      <div className="w-full max-w-xs overflow-hidden rounded-3xl border border-border/80 bg-popover p-6 text-center text-popover-foreground shadow-2xl animate-in zoom-in-95 duration-150">
+      <div className="hud-popover w-full max-w-xs overflow-hidden rounded-3xl border border-border/85 bg-popover/98 p-6 text-center text-popover-foreground backdrop-blur-md animate-in zoom-in-95 duration-150">
         <div className="relative mx-auto flex size-24 items-center justify-center">
           <span
             aria-hidden="true"
@@ -61,7 +61,9 @@ export function IncomingCallDialog({
         <h2 className="mt-4 truncate text-lg font-bold text-foreground">
           {incomingCall.caller.fullName}
         </h2>
-        <p className="truncate text-xs text-muted-foreground">@{incomingCall.caller.handle}</p>
+        <p className="truncate font-mono text-xs text-muted-foreground">
+          @{incomingCall.caller.handle}
+        </p>
 
         <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-medium text-foreground">
           {isVideo ? (

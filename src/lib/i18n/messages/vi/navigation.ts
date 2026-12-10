@@ -22,6 +22,7 @@ export const viNavigation = {
     closeSearchAria: 'Đóng tìm kiếm',
     profileAria: 'Trang cá nhân của {name}',
     profileLabel: 'Trang cá nhân',
+    menuLabel: 'MENU',
   },
   search: {
     inputAria: 'Tìm kiếm người dùng theo tên hoặc ID tài khoản',

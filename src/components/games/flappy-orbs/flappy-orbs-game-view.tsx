@@ -587,7 +587,7 @@ export function FlappyOrbsGameView() {
         'relative min-h-0 w-full overflow-hidden bg-slate-950 select-none',
         isFullscreen
           ? 'h-dvh w-screen rounded-none border-0'
-          : 'h-[calc(100dvh-9.75rem-env(safe-area-inset-bottom))] rounded-2xl border border-border/75 shadow-md md:h-[calc(100dvh-7.25rem)]',
+          : 'h-[calc(100dvh-6rem-env(safe-area-inset-bottom))] rounded-2xl border border-border/75 shadow-md md:h-[calc(100dvh-7.25rem)]',
       )}
     >
       {/* Live PixiJS WebGL2 Stage or Jargon-Free Fallback */}

@@ -1338,7 +1338,7 @@ export function CinemaRoomView({
   return (
     <div className="flex flex-col gap-3 lg:h-[calc(100dvh-7.25rem)] lg:min-h-0">
       {/* Slim Room Top Bar */}
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/80 bg-card/95 px-3 py-2 shadow-xs">
+      <header className="hud-card flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/80 bg-card/96 px-3 py-2 backdrop-blur-xs">
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
@@ -1349,7 +1349,7 @@ export function CinemaRoomView({
             <ArrowLeft className="size-4.5" aria-hidden="true" />
           </button>
 
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-primary-foreground">
             <span className="size-1.5 animate-pulse rounded-full bg-white" />
             {t('cinema.room.liveBadge')}
           </span>
@@ -1365,7 +1365,7 @@ export function CinemaRoomView({
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-border/80 bg-background px-2.5 text-xs font-semibold tabular-nums text-foreground transition-colors hover:bg-accent"
+                className="hud-btn-outline inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 font-mono text-xs font-semibold tabular-nums text-foreground transition-[color,background-color,border-color,box-shadow,transform] duration-150"
               >
                 <Users className="size-3.5 text-primary" aria-hidden="true" />
                 <span>

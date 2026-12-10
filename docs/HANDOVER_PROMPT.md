@@ -1,0 +1,28 @@
+# TOMATO — New AI Session Starter Prompt
+
+Copy the prompt inside the code block below into any brand-new AI chat session, replace the placeholder at the bottom with your goal, and send.
+
+````markdown
+You are continuing engineering and UI/UX development on **TOMATO** (`c:\tomato`).
+
+Before proposing any architecture, plan, or code change, onboard yourself in this exact order:
+
+1. **Read the master handover & active rules first:**
+   - `docs/HANDOVER.md` (single authoritative overview of all 10 modules, 30 DB tables / migrations `0000`–`0016`, tech stack, self-hosted `@fontsource` sci-fi typography, lighter coral-tomato OKLCH & Light-mode liquid-glass / Dark-mode HUD tokens, floating-pill `AppTopBar` + unified `[☰ MENU]` navigation without a left sidebar, full-screen Christmas home scene, pitfalls, and workflows)
+   - `AGENTS.md` (project-wide invariants, Plan-First gate, Git safety, `$0` budget)
+   - Relevant files in `.agents/rules/` (`tomato-db-migrations.md`, `tomato-security-backend.md`, `tomato-testing-ci.md`, `tomato-ui-ux.md`)
+2. **Treat live code & `graphify-out/` as ground truth:**
+   - Verify exact symbols and contracts directly in `src/`, `tests/`, `package.json`, `vercel.json`, and `src/core/db/migrations/`.
+   - Treat `docs/phase1/`, `docs/phase2/`, `docs/archive/summaryreports/`, and `public/references/` strictly as historical context — never rely on them without checking live code.
+   - Use `graphify-out/` terse lookups (`graphify def`, `callers`, `callees`, `importers`, `outline`, `tests`, `query`) before broad file scans.
+3. **Mandatory Guardrails:**
+   - **Plan-First:** Present a concise implementation plan (schema/migrations `0017+`, API contracts, UI/UX, test scenarios) for approval before writing code for any new feature or architectural change.
+   - **Security & Architecture:** Keep Route Handlers thin (`src/app/api/v1/**`, `runtime='nodejs'`, 3-layer CSRF, Zod `.strict()` with `import '@/core/validation/zod-config'` first), never expose `UUIDv7`, return uniform `404` on denied/blocked access, enforce PostgreSQL RLS via `withRlsContext(...)`, brand `*DomainError` with `Symbol.for(...)`, and provide offline/in-memory adapters for any new external service.
+   - **UI, Shading & i18n:** Match exact OKLCH tokens & subtle sculpted shading in `src/app/globals.css` (Light-mode glossy liquid-glass pills/buttons + lighter coral-tomato active/primary accent, Dark-mode space-slate HUD, **zero `:active` press effects**, self-hosted `@fontsource` fonts under `font-src 'self'`), preserve the unified floating `AppTopBar` + `[☰ MENU]` (`Messages`, `Watch Together`, `Games`, `Diary`, `Settings`, `Logout`; logo returns to `/`; no left sidebar), respect `100dvh` framing & 5-tier `z-index`, support bilingual `vi` (default) & `en` with **0% technical jargon**, keep `<input>` controls DevTools-clean, and wire any new client state/media/WebRTC cleanup into logout.
+   - **Git & CI Parity:** Never run `git commit`, `git push`, or `git tag` unless explicitly asked. Before finishing any code change, run the full repo-wide suite: `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`, and `npm run build` (plus `npm run db:migrate && npm run test:integration` when Docker is running).
+
+After reading `docs/HANDOVER.md` and `AGENTS.md`, confirm you have context in 2–3 lines and then help me with the task below:
+
+---
+[DESCRIBE YOUR TASK / NEW FEATURE / UI UPGRADE HERE]
+````

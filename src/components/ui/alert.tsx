@@ -4,7 +4,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
 const alertVariants = cva(
-  'relative flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-sm [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0',
+  'hud-card relative flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-sm [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0',
   {
     variants: {
       variant: {
@@ -42,7 +42,7 @@ export function AlertTitle({ className, ...props }: React.ComponentProps<'div'>)
   return (
     <div
       data-slot="alert-title"
-      className={cn('font-medium leading-tight tracking-tight', className)}
+      className={cn('font-display font-semibold leading-tight tracking-tight', className)}
       {...props}
     />
   );

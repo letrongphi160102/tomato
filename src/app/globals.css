@@ -22,7 +22,7 @@
   --card-foreground: oklch(0.155 0.006 265);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.155 0.006 265);
-  --primary: oklch(0.577 0.245 27.325);
+  --primary: oklch(0.648 0.205 24.5);
   --primary-foreground: oklch(0.99 0 0);
   --secondary: oklch(0.958 0.004 260);
   --secondary-foreground: oklch(0.205 0.006 265);
@@ -30,12 +30,99 @@
   --muted-foreground: oklch(0.46 0.012 260);
   --accent: oklch(0.952 0.005 260);
   --accent-foreground: oklch(0.185 0.006 265);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.648 0.205 24.5);
   --destructive-foreground: oklch(0.99 0 0);
   --border: oklch(0.905 0.005 260);
   --input: oklch(0.89 0.006 260);
-  --ring: oklch(0.577 0.245 27.325);
+  --ring: oklch(0.648 0.205 24.5);
   --radius: 0.75rem;
+
+  /* Light Mode: Glossy Transparent Water-Droplet Glass with Subtle Sculpted Shading */
+  --hud-surface: oklch(1 0 0 / 0.56);
+  --hud-surface-bg: linear-gradient(
+    172deg,
+    oklch(1 0 0 / 0.74) 0%,
+    oklch(0.985 0.006 232 / 0.44) 54%,
+    oklch(0.955 0.012 232 / 0.56) 100%
+  );
+  --hud-surface-hover: oklch(1 0 0 / 0.72);
+  --hud-surface-hover-bg: linear-gradient(
+    172deg,
+    oklch(1 0 0 / 0.88) 0%,
+    oklch(0.99 0.008 232 / 0.6) 54%,
+    oklch(0.968 0.014 232 / 0.72) 100%
+  );
+  --hud-surface-active-bg: linear-gradient(
+    172deg,
+    oklch(0.715 0.185 24.5 / 0.96) 0%,
+    oklch(0.648 0.205 24.5 / 0.96) 62%,
+    oklch(0.605 0.198 24.5 / 0.97) 100%
+  );
+  --hud-foreground: oklch(0.205 0.016 248);
+  --hud-muted: oklch(0.39 0.018 242);
+  --hud-border: oklch(0.32 0.016 245 / 0.22);
+  --hud-highlight: oklch(1 0 0 / 0.92);
+  --hud-inner-ledge: oklch(0.62 0.018 240 / 0.16);
+  --hud-ledge: oklch(0.26 0.016 245 / 0.18);
+  --hud-ambient: oklch(0.24 0.018 248 / 0.09);
+  --hud-item-hover: oklch(1 0 0 / 0.58);
+  --hud-badge-ring: oklch(1 0 0 / 0.92);
+
+  /* Brand Logo Capsule in Light Mode: matching subtle crystal droplet glass */
+  --hud-brand-surface-bg: linear-gradient(
+    172deg,
+    oklch(1 0 0 / 0.82) 0%,
+    oklch(0.988 0.006 232 / 0.54) 54%,
+    oklch(0.962 0.012 232 / 0.66) 100%
+  );
+  --hud-brand-surface-hover-bg: linear-gradient(
+    172deg,
+    oklch(1 0 0 / 0.92) 0%,
+    oklch(0.992 0.006 232 / 0.68) 54%,
+    oklch(0.972 0.014 232 / 0.78) 100%
+  );
+  --hud-brand-border: oklch(0.32 0.016 245 / 0.22);
+  --hud-brand-highlight: oklch(1 0 0 / 0.95);
+  --hud-brand-ledge: oklch(0.26 0.016 245 / 0.18);
+
+  /* Lighter Coral-Tomato Red + Subtle Sculpted Glass Button Tokens */
+  --btn-primary-inner-ledge: oklch(0.5 0.165 24.5 / 0.34);
+  --btn-primary-ledge: oklch(0.52 0.155 24.5 / 0.44);
+  --btn-primary-highlight: oklch(1 0 0 / 0.36);
+  --btn-primary-glow: oklch(0.648 0.205 24.5 / 0.18);
+  --btn-destructive-ledge: oklch(0.52 0.155 24.5 / 0.44);
+
+  --btn-glass-bg: linear-gradient(
+    172deg,
+    oklch(1 0 0 / 0.78) 0%,
+    oklch(0.984 0.006 235 / 0.52) 54%,
+    oklch(0.958 0.012 232 / 0.66) 100%
+  );
+  --btn-glass-hover-bg: linear-gradient(
+    172deg,
+    oklch(1 0 0 / 0.92) 0%,
+    oklch(0.99 0.008 235 / 0.66) 54%,
+    oklch(0.97 0.014 232 / 0.78) 100%
+  );
+  --btn-glass-border: oklch(0.32 0.016 245 / 0.2);
+  --btn-outline-ledge: oklch(0.28 0.016 245 / 0.15);
+  --btn-secondary-ledge: oklch(0.28 0.016 245 / 0.16);
+
+  --surface-bevel: oklch(1 0 0 / 0.88);
+  --surface-card-inner-ledge: oklch(0.74 0.012 252 / 0.18);
+  --surface-card-ledge: oklch(0.3 0.014 252 / 0.12);
+  --surface-card-shadow:
+    inset 0 1px 0 var(--surface-bevel), inset 0 -2.5px 0 var(--surface-card-inner-ledge),
+    1.5px 2.5px 0 var(--surface-card-ledge), 0 6px 16px -10px oklch(0.2 0.016 255 / 0.1);
+  --surface-popover-shadow:
+    inset 0 1px 0 var(--surface-bevel), inset 0 -2.5px 0 var(--surface-card-inner-ledge),
+    2px 3px 0 oklch(0.28 0.016 252 / 0.15), 0 12px 26px -12px oklch(0.18 0.016 255 / 0.14);
+  --surface-input-shadow:
+    inset 0 1.5px 2px oklch(0.24 0.012 260 / 0.05), 0 1px 0 oklch(1 0 0 / 0.82);
+
+  --canvas-dot: oklch(0.38 0.016 250 / 0.085);
+  --canvas-glow-primary: oklch(0.648 0.13 24.5 / 0.04);
+  --canvas-glow-cool: oklch(0.66 0.06 235 / 0.065);
 }
 
 html.dark {
@@ -47,7 +134,7 @@ html.dark {
   --card-foreground: oklch(0.965 0.004 265);
   --popover: oklch(0.215 0.01 265);
   --popover-foreground: oklch(0.965 0.004 265);
-  --primary: oklch(0.645 0.232 27.325);
+  --primary: oklch(0.705 0.188 24.5);
   --primary-foreground: oklch(0.99 0 0);
   --secondary: oklch(0.238 0.01 265);
   --secondary-foreground: oklch(0.955 0.004 265);
@@ -55,11 +142,77 @@ html.dark {
   --muted-foreground: oklch(0.73 0.012 265);
   --accent: oklch(0.252 0.012 265);
   --accent-foreground: oklch(0.965 0.004 265);
-  --destructive: oklch(0.65 0.222 26.5);
+  --destructive: oklch(0.705 0.185 24.5);
   --destructive-foreground: oklch(0.99 0 0);
   --border: oklch(0.285 0.012 265);
   --input: oklch(0.305 0.012 265);
-  --ring: oklch(0.645 0.232 27.325);
+  --ring: oklch(0.705 0.188 24.5);
+
+  /* Dark Mode: Sleek Space-Slate HUD with Subtle Sculpted Shading */
+  --hud-surface: oklch(0.236 0.014 242 / 0.92);
+  --hud-surface-bg: linear-gradient(
+    172deg,
+    oklch(0.268 0.015 242 / 0.94) 0%,
+    oklch(0.228 0.014 242 / 0.96) 100%
+  );
+  --hud-surface-hover: oklch(0.28 0.016 242 / 0.96);
+  --hud-surface-hover-bg: linear-gradient(
+    172deg,
+    oklch(0.308 0.016 242 / 0.96) 0%,
+    oklch(0.262 0.015 242 / 0.97) 100%
+  );
+  --hud-surface-active-bg: linear-gradient(
+    172deg,
+    oklch(0.755 0.175 24.5) 0%,
+    oklch(0.69 0.188 24.5) 100%
+  );
+  --hud-foreground: oklch(0.968 0.004 245);
+  --hud-muted: oklch(0.75 0.014 245);
+  --hud-border: oklch(0.39 0.016 245 / 0.72);
+  --hud-highlight: oklch(1 0 0 / 0.11);
+  --hud-inner-ledge: oklch(0.08 0.01 255 / 0.42);
+  --hud-ledge: oklch(0.045 0.008 265 / 0.62);
+  --hud-ambient: oklch(0.03 0.006 265 / 0.36);
+  --hud-item-hover: oklch(1 0 0 / 0.11);
+  --hud-badge-ring: oklch(0.236 0.014 242);
+
+  --hud-brand-surface-bg: var(--hud-surface-bg);
+  --hud-brand-surface-hover-bg: var(--hud-surface-hover-bg);
+  --hud-brand-border: oklch(0.39 0.016 245 / 0.72);
+  --hud-brand-highlight: oklch(1 0 0 / 0.11);
+  --hud-brand-ledge: oklch(0.045 0.008 265 / 0.62);
+
+  --btn-primary-inner-ledge: oklch(0.5 0.15 24.5 / 0.44);
+  --btn-primary-ledge: oklch(0.46 0.14 24.5 / 0.68);
+  --btn-primary-highlight: oklch(1 0 0 / 0.22);
+  --btn-primary-glow: oklch(0.705 0.188 24.5 / 0.22);
+  --btn-destructive-ledge: oklch(0.46 0.14 24.5 / 0.68);
+
+  --btn-glass-bg: linear-gradient(172deg, oklch(0.228 0.011 260) 0%, oklch(0.198 0.01 265) 100%);
+  --btn-glass-hover-bg: linear-gradient(
+    172deg,
+    oklch(0.268 0.013 260) 0%,
+    oklch(0.234 0.011 265) 100%
+  );
+  --btn-glass-border: oklch(0.345 0.014 260);
+  --btn-outline-ledge: oklch(0.07 0.008 265 / 0.68);
+  --btn-secondary-ledge: oklch(0.07 0.008 265 / 0.7);
+
+  --surface-bevel: oklch(1 0 0 / 0.065);
+  --surface-card-inner-ledge: oklch(0.08 0.008 265 / 0.42);
+  --surface-card-ledge: oklch(0.055 0.008 265 / 0.56);
+  --surface-card-shadow:
+    inset 0 1px 0 var(--surface-bevel), inset 0 -2.5px 0 var(--surface-card-inner-ledge),
+    1.5px 2.5px 0 var(--surface-card-ledge), 0 10px 24px -14px oklch(0.03 0.006 265 / 0.55);
+  --surface-popover-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.08), inset 0 -2.5px 0 var(--surface-card-inner-ledge),
+    2px 3px 0 oklch(0.045 0.008 265 / 0.66), 0 14px 32px -12px oklch(0.02 0.005 265 / 0.62);
+  --surface-input-shadow:
+    inset 0 1.5px 3px oklch(0.04 0.006 265 / 0.42), 0 1px 0 oklch(1 0 0 / 0.04);
+
+  --canvas-dot: oklch(0.84 0.014 245 / 0.065);
+  --canvas-glow-primary: oklch(0.705 0.14 24.5 / 0.055);
+  --canvas-glow-cool: oklch(0.54 0.075 235 / 0.07);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -72,7 +225,7 @@ html.dark {
     --card-foreground: oklch(0.965 0.004 265);
     --popover: oklch(0.215 0.01 265);
     --popover-foreground: oklch(0.965 0.004 265);
-    --primary: oklch(0.645 0.232 27.325);
+    --primary: oklch(0.705 0.188 24.5);
     --primary-foreground: oklch(0.99 0 0);
     --secondary: oklch(0.238 0.01 265);
     --secondary-foreground: oklch(0.955 0.004 265);
@@ -80,11 +233,76 @@ html.dark {
     --muted-foreground: oklch(0.73 0.012 265);
     --accent: oklch(0.252 0.012 265);
     --accent-foreground: oklch(0.965 0.004 265);
-    --destructive: oklch(0.65 0.222 26.5);
+    --destructive: oklch(0.705 0.185 24.5);
     --destructive-foreground: oklch(0.99 0 0);
     --border: oklch(0.285 0.012 265);
     --input: oklch(0.305 0.012 265);
-    --ring: oklch(0.645 0.232 27.325);
+    --ring: oklch(0.705 0.188 24.5);
+
+    --hud-surface: oklch(0.236 0.014 242 / 0.92);
+    --hud-surface-bg: linear-gradient(
+      172deg,
+      oklch(0.268 0.015 242 / 0.94) 0%,
+      oklch(0.228 0.014 242 / 0.96) 100%
+    );
+    --hud-surface-hover: oklch(0.28 0.016 242 / 0.96);
+    --hud-surface-hover-bg: linear-gradient(
+      172deg,
+      oklch(0.308 0.016 242 / 0.96) 0%,
+      oklch(0.262 0.015 242 / 0.97) 100%
+    );
+    --hud-surface-active-bg: linear-gradient(
+      172deg,
+      oklch(0.755 0.175 24.5) 0%,
+      oklch(0.69 0.188 24.5) 100%
+    );
+    --hud-foreground: oklch(0.968 0.004 245);
+    --hud-muted: oklch(0.75 0.014 245);
+    --hud-border: oklch(0.39 0.016 245 / 0.72);
+    --hud-highlight: oklch(1 0 0 / 0.11);
+    --hud-inner-ledge: oklch(0.08 0.01 255 / 0.42);
+    --hud-ledge: oklch(0.045 0.008 265 / 0.62);
+    --hud-ambient: oklch(0.03 0.006 265 / 0.36);
+    --hud-item-hover: oklch(1 0 0 / 0.11);
+    --hud-badge-ring: oklch(0.236 0.014 242);
+
+    --hud-brand-surface-bg: var(--hud-surface-bg);
+    --hud-brand-surface-hover-bg: var(--hud-surface-hover-bg);
+    --hud-brand-border: oklch(0.39 0.016 245 / 0.72);
+    --hud-brand-highlight: oklch(1 0 0 / 0.11);
+    --hud-brand-ledge: oklch(0.045 0.008 265 / 0.62);
+
+    --btn-primary-inner-ledge: oklch(0.5 0.15 24.5 / 0.44);
+    --btn-primary-ledge: oklch(0.46 0.14 24.5 / 0.68);
+    --btn-primary-highlight: oklch(1 0 0 / 0.22);
+    --btn-primary-glow: oklch(0.705 0.188 24.5 / 0.22);
+    --btn-destructive-ledge: oklch(0.46 0.14 24.5 / 0.68);
+
+    --btn-glass-bg: linear-gradient(172deg, oklch(0.228 0.011 260) 0%, oklch(0.198 0.01 265) 100%);
+    --btn-glass-hover-bg: linear-gradient(
+      172deg,
+      oklch(0.268 0.013 260) 0%,
+      oklch(0.234 0.011 265) 100%
+    );
+    --btn-glass-border: oklch(0.345 0.014 260);
+    --btn-outline-ledge: oklch(0.07 0.008 265 / 0.68);
+    --btn-secondary-ledge: oklch(0.07 0.008 265 / 0.7);
+
+    --surface-bevel: oklch(1 0 0 / 0.065);
+    --surface-card-inner-ledge: oklch(0.08 0.008 265 / 0.42);
+    --surface-card-ledge: oklch(0.055 0.008 265 / 0.56);
+    --surface-card-shadow:
+      inset 0 1px 0 var(--surface-bevel), inset 0 -2.5px 0 var(--surface-card-inner-ledge),
+      1.5px 2.5px 0 var(--surface-card-ledge), 0 10px 24px -14px oklch(0.03 0.006 265 / 0.55);
+    --surface-popover-shadow:
+      inset 0 1px 0 oklch(1 0 0 / 0.08), inset 0 -2.5px 0 var(--surface-card-inner-ledge),
+      2px 3px 0 oklch(0.045 0.008 265 / 0.66), 0 14px 32px -12px oklch(0.02 0.005 265 / 0.62);
+    --surface-input-shadow:
+      inset 0 1.5px 3px oklch(0.04 0.006 265 / 0.42), 0 1px 0 oklch(1 0 0 / 0.04);
+
+    --canvas-dot: oklch(0.84 0.014 245 / 0.065);
+    --canvas-glow-primary: oklch(0.705 0.14 24.5 / 0.055);
+    --canvas-glow-cool: oklch(0.54 0.075 235 / 0.07);
   }
 }
 
@@ -109,6 +327,19 @@ html.dark {
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-hud: var(--hud-surface);
+  --color-hud-hover: var(--hud-surface-hover);
+  --color-hud-foreground: var(--hud-foreground);
+  --color-hud-muted: var(--hud-muted);
+  --color-hud-border: var(--hud-border);
+  --font-sans:
+    'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, sans-serif;
+  --font-display:
+    'Space Grotesk', 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono:
+    'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
+    monospace;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -127,14 +358,14 @@ html.dark {
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-family:
-      -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans',
-      sans-serif;
+    font-family: var(--font-sans);
   }
 
   h1,
   h2,
-  h3 {
+  h3,
+  h4 {
+    font-family: var(--font-display);
     text-wrap: balance;
   }
 
@@ -150,6 +381,297 @@ html.dark {
   button:not(:disabled),
   [role='button']:not([aria-disabled='true']) {
     cursor: pointer;
+  }
+}
+
+@layer components {
+  /* Whisper-quiet sci-fi dot-matrix + soft top horizon luminance over TOMATO's OKLCH canvas */
+  .tomato-canvas-atmosphere {
+    background-image:
+      radial-gradient(64% 38% at 50% 0%, var(--canvas-glow-primary), transparent 72%),
+      radial-gradient(46% 32% at 88% 0%, var(--canvas-glow-cool), transparent 70%),
+      radial-gradient(circle, var(--canvas-dot) 1px, transparent 1px);
+    background-size:
+      100% 100%,
+      100% 100%,
+      24px 24px;
+    background-position:
+      center top,
+      right top,
+      0 0;
+  }
+
+  /* Subtle Sculpted Water-Droplet Glass Pill (Light) / Space-Slate Pill (Dark) */
+  .hud-pill {
+    background: var(--hud-surface-bg);
+    color: var(--hud-foreground);
+    border: 1.5px solid var(--hud-border);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
+    backdrop-filter: blur(18px) saturate(180%);
+    box-shadow:
+      inset 0 1px 0 var(--hud-highlight),
+      inset 0 -3px 0 var(--hud-inner-ledge),
+      2px 3.5px 0 var(--hud-ledge),
+      0 4px 10px -4px var(--hud-ambient);
+    transition:
+      color 160ms ease-out,
+      background 160ms ease-out,
+      border-color 160ms ease-out,
+      box-shadow 160ms ease-out,
+      transform 140ms ease-out;
+  }
+
+  .hud-pill:hover:not(:disabled) {
+    background: var(--hud-surface-hover-bg);
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1.5px 0 var(--hud-highlight),
+      inset 0 -3px 0 var(--hud-inner-ledge),
+      2.5px 4.5px 0 var(--hud-ledge),
+      0 6px 14px -4px var(--hud-ambient);
+  }
+
+  /* Active / Selected state for HUD pills: Lighter Glossy Coral-Red Droplet */
+  .hud-pill-active {
+    background: var(--hud-surface-active-bg);
+    color: var(--primary-foreground);
+    border-color: color-mix(in oklch, var(--primary) 72%, black 18%);
+    box-shadow:
+      inset 0 1px 0 var(--btn-primary-highlight),
+      inset 0 -3px 0 var(--btn-primary-inner-ledge),
+      2px 3.5px 0 var(--btn-primary-ledge),
+      0 4px 12px -4px var(--btn-primary-glow);
+  }
+
+  .hud-pill-active:hover:not(:disabled) {
+    background: var(--hud-surface-active-bg);
+    color: var(--primary-foreground);
+    border-color: color-mix(in oklch, var(--primary) 76%, black 14%);
+    box-shadow:
+      inset 0 1.5px 0 oklch(1 0 0 / 0.44),
+      inset 0 -3px 0 var(--btn-primary-inner-ledge),
+      2.5px 4.5px 0 var(--btn-primary-ledge),
+      0 6px 16px -4px var(--btn-primary-glow);
+  }
+
+  /* Brand Logo Capsule Pill (Subtle sculpted glass rim + tight offset shadow) */
+  .hud-brand-pill {
+    background: var(--hud-brand-surface-bg);
+    border: 1.5px solid var(--hud-brand-border);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
+    backdrop-filter: blur(18px) saturate(180%);
+    box-shadow:
+      inset 0 1px 0 var(--hud-brand-highlight),
+      inset 0 -3px 0 var(--hud-inner-ledge),
+      2px 3.5px 0 var(--hud-brand-ledge),
+      0 4px 10px -4px var(--hud-ambient);
+    transition:
+      background 160ms ease-out,
+      border-color 160ms ease-out,
+      box-shadow 160ms ease-out,
+      transform 140ms ease-out;
+  }
+
+  .hud-brand-pill:hover {
+    background: var(--hud-brand-surface-hover-bg);
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1.5px 0 var(--hud-brand-highlight),
+      inset 0 -3px 0 var(--hud-inner-ledge),
+      2.5px 4.5px 0 var(--hud-brand-ledge),
+      0 6px 14px -4px var(--hud-ambient);
+  }
+
+  /* Floating HUD Dock Container (Sculpted inner bottom shade + crisp subtle offset shadow) */
+  .hud-dock {
+    background: var(--hud-surface-bg);
+    color: var(--hud-foreground);
+    border: 1.5px solid var(--hud-border);
+    -webkit-backdrop-filter: blur(20px) saturate(185%);
+    backdrop-filter: blur(20px) saturate(185%);
+    box-shadow:
+      inset 0 1px 0 var(--hud-highlight),
+      inset 0 -3.5px 0 var(--hud-inner-ledge),
+      2px 4px 0 var(--hud-ledge),
+      0 6px 16px -6px var(--hud-ambient);
+  }
+
+  .hud-dock-item-inactive {
+    color: var(--hud-muted);
+    transition:
+      color 150ms ease-out,
+      background-color 150ms ease-out,
+      box-shadow 150ms ease-out;
+  }
+
+  .hud-dock-item-inactive:hover {
+    background-color: var(--hud-item-hover);
+    color: var(--hud-foreground);
+    box-shadow: inset 0 1px 0 var(--hud-highlight);
+  }
+
+  .hud-dock-item-active {
+    background: var(--hud-surface-active-bg);
+    color: var(--primary-foreground);
+    box-shadow:
+      inset 0 1px 0 var(--btn-primary-highlight),
+      inset 0 -2.5px 0 var(--btn-primary-inner-ledge),
+      0 2px 0 var(--btn-primary-ledge),
+      0 4px 10px -4px var(--btn-primary-glow);
+  }
+
+  /* HUD Search Capsule (Subtle sculpted glass rim; stays steady while typing) */
+  .hud-search-pill {
+    background: var(--hud-surface-bg);
+    color: var(--hud-foreground);
+    border: 1.5px solid var(--hud-border);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
+    backdrop-filter: blur(18px) saturate(180%);
+    box-shadow:
+      inset 0 1px 0 var(--hud-highlight),
+      inset 0 -3px 0 var(--hud-inner-ledge),
+      2px 3.5px 0 var(--hud-ledge),
+      0 4px 10px -4px var(--hud-ambient);
+    transition:
+      background 160ms ease-out,
+      border-color 160ms ease-out,
+      box-shadow 160ms ease-out;
+  }
+
+  .hud-search-pill:hover {
+    background: var(--hud-surface-hover-bg);
+  }
+
+  .hud-search-pill:focus {
+    background: var(--hud-surface-hover-bg);
+    border-color: color-mix(in oklch, var(--primary) 68%, var(--hud-border));
+    box-shadow:
+      inset 0 1px 0 var(--hud-highlight),
+      inset 0 -3px 0 var(--hud-inner-ledge),
+      2px 3.5px 0 var(--hud-ledge),
+      0 0 0 3px color-mix(in oklch, var(--primary) 22%, transparent);
+  }
+
+  /* Tactile Subtle-Shaded Sci-Fi Button Physics (Zero :active press jump/flash) */
+  .hud-btn-primary {
+    background-color: var(--primary);
+    background-image: linear-gradient(
+      172deg,
+      oklch(1 0 0 / 0.22) 0%,
+      oklch(1 0 0 / 0.03) 52%,
+      oklch(0 0 0 / 0.08) 100%
+    );
+    border: 1.5px solid color-mix(in oklch, var(--primary) 76%, black 16%);
+    box-shadow:
+      inset 0 1px 0 var(--btn-primary-highlight),
+      inset 0 -3px 0 var(--btn-primary-inner-ledge),
+      1.5px 3px 0 var(--btn-primary-ledge),
+      0 4px 10px -4px var(--btn-primary-glow);
+  }
+
+  .hud-btn-primary:hover:not(:disabled) {
+    background-image: linear-gradient(
+      172deg,
+      oklch(1 0 0 / 0.28) 0%,
+      oklch(1 0 0 / 0.06) 52%,
+      oklch(0 0 0 / 0.05) 100%
+    );
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1.5px 0 oklch(1 0 0 / 0.42),
+      inset 0 -3px 0 var(--btn-primary-inner-ledge),
+      2px 4px 0 var(--btn-primary-ledge),
+      0 6px 14px -4px var(--btn-primary-glow);
+  }
+
+  .hud-btn-destructive {
+    background-color: var(--destructive);
+    background-image: linear-gradient(
+      172deg,
+      oklch(1 0 0 / 0.22) 0%,
+      oklch(1 0 0 / 0.03) 52%,
+      oklch(0 0 0 / 0.08) 100%
+    );
+    border: 1.5px solid color-mix(in oklch, var(--destructive) 76%, black 16%);
+    box-shadow:
+      inset 0 1px 0 var(--btn-primary-highlight),
+      inset 0 -3px 0 var(--btn-primary-inner-ledge),
+      1.5px 3px 0 var(--btn-destructive-ledge),
+      0 4px 10px -4px var(--btn-primary-glow);
+  }
+
+  .hud-btn-destructive:hover:not(:disabled) {
+    background-image: linear-gradient(
+      172deg,
+      oklch(1 0 0 / 0.28) 0%,
+      oklch(1 0 0 / 0.06) 52%,
+      oklch(0 0 0 / 0.05) 100%
+    );
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1.5px 0 oklch(1 0 0 / 0.42),
+      inset 0 -3px 0 var(--btn-primary-inner-ledge),
+      2px 4px 0 var(--btn-destructive-ledge),
+      0 6px 14px -4px var(--btn-primary-glow);
+  }
+
+  .hud-btn-outline {
+    background: var(--btn-glass-bg);
+    border: 1.5px solid var(--btn-glass-border);
+    -webkit-backdrop-filter: blur(12px) saturate(165%);
+    backdrop-filter: blur(12px) saturate(165%);
+    box-shadow:
+      inset 0 1px 0 var(--hud-highlight),
+      inset 0 -3px 0 var(--hud-inner-ledge),
+      1.5px 3px 0 var(--btn-outline-ledge),
+      0 4px 10px -5px var(--hud-ambient);
+  }
+
+  .hud-btn-outline:hover:not(:disabled) {
+    background: var(--btn-glass-hover-bg);
+    border-color: color-mix(in oklch, var(--primary) 34%, var(--btn-glass-border));
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1.5px 0 var(--hud-highlight),
+      inset 0 -3px 0 var(--hud-inner-ledge),
+      2px 4px 0 var(--btn-outline-ledge),
+      0 6px 14px -5px var(--hud-ambient);
+  }
+
+  .hud-btn-secondary {
+    background: var(--btn-glass-bg);
+    border: 1.5px solid var(--btn-glass-border);
+    -webkit-backdrop-filter: blur(12px) saturate(165%);
+    backdrop-filter: blur(12px) saturate(165%);
+    box-shadow:
+      inset 0 1px 0 var(--hud-highlight),
+      inset 0 -3px 0 var(--hud-inner-ledge),
+      1.5px 3px 0 var(--btn-secondary-ledge),
+      0 4px 10px -5px var(--hud-ambient);
+  }
+
+  .hud-btn-secondary:hover:not(:disabled) {
+    background: var(--btn-glass-hover-bg);
+    border-color: color-mix(in oklch, var(--primary) 32%, var(--btn-glass-border));
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1.5px 0 var(--hud-highlight),
+      inset 0 -3px 0 var(--hud-inner-ledge),
+      2px 4px 0 var(--btn-secondary-ledge),
+      0 6px 14px -5px var(--hud-ambient);
+  }
+
+  /* Precision Card & Popover Surfaces */
+  .hud-card {
+    box-shadow: var(--surface-card-shadow);
+  }
+
+  .hud-popover {
+    box-shadow: var(--surface-popover-shadow);
+  }
+
+  .hud-input {
+    box-shadow: var(--surface-input-shadow);
   }
 }
 

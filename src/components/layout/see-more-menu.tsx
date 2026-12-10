@@ -3,10 +3,19 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BookText, Clapperboard, Gamepad2, Loader2, LogOut, Menu } from 'lucide-react';
+import {
+  BookText,
+  Clapperboard,
+  Gamepad2,
+  Loader2,
+  LogOut,
+  Menu,
+  MessageCircle,
+  Settings,
+} from 'lucide-react';
 
 import { useCall } from '@/components/calls/call-context';
-import { useChatLogoutActions } from '@/components/messages/chat-store-context';
+import { useChatLogoutActions, useChatUnreadCount } from '@/components/messages/chat-store-context';
 import { useRealtimePresence } from '@/components/realtime/realtime-presence-context';
 import {
   DropdownMenu,
@@ -18,29 +27,28 @@ import {
 import { authFetch, clearAccessTokenFreshness } from '@/lib/auth-client';
 import { teardownActiveCinemaVoiceSession } from '@/lib/cinema/voice-session-registry';
 import { cleanupDiaryClientOnLogout } from '@/lib/diary/diary-draft-store';
-import { useT } from '@/lib/i18n/locale-context';
+import { useI18n } from '@/lib/i18n/locale-context';
 import { disconnectAllRealtimeConnections } from '@/lib/realtime-client';
 import { cn } from '@/lib/utils';
 
 export interface SeeMoreMenuProps {
-  readonly variant: 'desktop-sidebar' | 'mobile-header';
+  readonly variant?: 'header';
   readonly open?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
-  /** Desktop sidebar only: keeps the label visible while the sidebar is locked open. */
-  readonly expanded?: boolean;
 }
 
 export function SeeMoreMenu({
-  variant,
+  variant = 'header',
   open: controlledOpen,
   onOpenChange,
-  expanded = false,
 }: SeeMoreMenuProps) {
+  void variant;
   const pathname = usePathname();
   const router = useRouter();
-  const t = useT();
+  const { t, tCount } = useI18n();
   const realtime = useRealtimePresence();
   const chatLogoutActions = useChatLogoutActions();
+  const unreadConversationsCount = useChatUnreadCount();
   const call = useCall();
 
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false);
@@ -59,10 +67,24 @@ export function SeeMoreMenu({
     [isControlled, onOpenChange],
   );
 
-  const isDiaryActive = pathname.startsWith('/diary');
-  const isGamesActive = pathname.startsWith('/games');
+  const unreadMessagesCount = Math.max(0, unreadConversationsCount);
+  const unreadMessagesBadgeText = unreadMessagesCount > 99 ? '99+' : String(unreadMessagesCount);
+  const messagesAriaLabel =
+    unreadMessagesCount > 0
+      ? tCount(
+          'navigation.sidebar.messagesUnreadOne',
+          'navigation.sidebar.messagesUnreadOther',
+          unreadMessagesCount,
+        )
+      : t('navigation.sidebar.messages');
+
+  const isMessagesActive = pathname.startsWith('/messages');
   const isCinemaActive = pathname.startsWith('/cinema');
-  const isSeeMoreRouteActive = isDiaryActive || isGamesActive || isCinemaActive;
+  const isGamesActive = pathname.startsWith('/games');
+  const isDiaryActive = pathname.startsWith('/diary');
+  const isSettingsActive = pathname.startsWith('/settings');
+  const isMenuRouteActive =
+    isMessagesActive || isCinemaActive || isGamesActive || isDiaryActive || isSettingsActive;
 
   async function handleLogout() {
     if (loggingOut) {
@@ -89,112 +111,85 @@ export function SeeMoreMenu({
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        {variant === 'desktop-sidebar' ? (
-          <button
-            type="button"
-            disabled={loggingOut}
-            aria-label={t('navigation.sidebar.seeMoreAria')}
-            aria-expanded={open}
-            data-see-more-trigger="desktop"
-            className={cn(
-              'flex h-11 w-full cursor-pointer items-center rounded-xl transition-[color,background-color,transform] duration-150 outline-none active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
-              isSeeMoreRouteActive || open
-                ? 'bg-primary/10 font-semibold text-primary'
-                : 'font-medium text-foreground/85 hover:bg-accent/80 hover:text-foreground',
-            )}
-          >
-            <span className="relative flex size-12 shrink-0 items-center justify-center">
-              {loggingOut ? (
-                <Loader2 className="size-5 animate-spin" aria-hidden="true" />
-              ) : (
-                <Menu
-                  className="size-5"
-                  strokeWidth={isSeeMoreRouteActive || open ? 2.25 : 1.9}
-                  aria-hidden="true"
-                />
-              )}
-              {isSeeMoreRouteActive && !expanded ? (
-                <span
-                  aria-hidden="true"
-                  className="absolute right-2.5 top-2.5 size-1.5 rounded-full bg-primary"
-                />
-              ) : null}
-            </span>
+        <button
+          type="button"
+          disabled={loggingOut}
+          aria-label={t('navigation.sidebar.seeMoreAria')}
+          aria-expanded={open}
+          data-see-more-trigger="header"
+          className={cn(
+            'hud-pill relative inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:w-auto sm:px-4',
+            isMenuRouteActive || open ? 'hud-pill-active' : null,
+          )}
+        >
+          {loggingOut ? (
+            <Loader2 className="size-4.5 animate-spin" aria-hidden="true" />
+          ) : (
+            <Menu className="size-4.5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+          )}
+          <span className="hidden font-mono text-[13px] font-bold tracking-[0.08em] sm:inline">
+            {loggingOut ? t('navigation.sidebar.loggingOut') : t('navigation.topBar.menuLabel')}
+          </span>
+          {unreadMessagesCount > 0 ? (
             <span
+              aria-hidden="true"
               className={cn(
-                'truncate pr-3 text-sm whitespace-nowrap transition-opacity duration-150',
-                expanded
-                  ? 'opacity-100'
-                  : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+                'absolute -right-0.5 -top-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-bold leading-none tabular-nums shadow-xs ring-2',
+                isMenuRouteActive || open
+                  ? 'bg-background text-primary ring-primary'
+                  : 'bg-destructive text-destructive-foreground ring-[var(--hud-badge-ring)]',
               )}
             >
-              {loggingOut ? t('navigation.sidebar.loggingOut') : t('navigation.sidebar.seeMore')}
+              {unreadMessagesBadgeText}
             </span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={loggingOut}
-            aria-label={t('navigation.sidebar.seeMoreAria')}
-            aria-expanded={open}
-            data-see-more-trigger="mobile"
-            className={cn(
-              'relative inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[color,background-color,transform] duration-150 outline-none active:scale-95 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 md:hidden',
-              isSeeMoreRouteActive || open
-                ? 'bg-primary/12 text-primary'
-                : 'text-foreground/85 hover:bg-accent/80 hover:text-foreground',
-            )}
-          >
-            {loggingOut ? (
-              <Loader2 className="size-5 animate-spin" aria-hidden="true" />
-            ) : (
-              <Menu
-                className="size-5"
-                strokeWidth={isSeeMoreRouteActive || open ? 2.3 : 2}
-                aria-hidden="true"
-              />
-            )}
-            {isSeeMoreRouteActive ? (
-              <span
-                aria-hidden="true"
-                className="absolute right-1.5 top-1.5 size-2 rounded-full bg-primary ring-2 ring-background"
-              />
-            ) : null}
-          </button>
-        )}
+          ) : isMenuRouteActive ? (
+            <span
+              aria-hidden="true"
+              className="absolute right-1.5 top-1.5 size-2 rounded-full bg-white ring-2 ring-primary sm:static sm:size-1.5 sm:ring-0"
+            />
+          ) : null}
+        </button>
       </DropdownMenuTrigger>
 
       <DropdownMenuContent
-        side={variant === 'desktop-sidebar' ? 'top' : 'bottom'}
-        align="start"
-        sideOffset={8}
+        side="bottom"
+        align="end"
+        sideOffset={10}
         aria-label={t('navigation.sidebar.seeMoreMenuAria')}
-        className="w-56 p-1.5"
+        className="w-60 p-1.5"
       >
         <DropdownMenuItem
           asChild
           className={cn(
-            'min-h-11 rounded-xl px-3 py-2.5 text-sm',
-            isDiaryActive
-              ? 'bg-primary/10 font-semibold text-primary focus:bg-primary/15 focus:text-primary'
+            'min-h-11 rounded-xl px-3 py-2.5 font-display text-sm',
+            isMessagesActive
+              ? 'bg-primary/12 font-semibold text-primary focus:bg-primary/18 focus:text-primary'
               : 'font-medium text-foreground',
           )}
         >
           <Link
-            href="/diary"
-            aria-current={isDiaryActive ? 'page' : undefined}
+            href="/messages"
+            aria-label={messagesAriaLabel}
+            aria-current={isMessagesActive ? 'page' : undefined}
             onClick={() => setOpen(false)}
           >
-            <BookText
+            <MessageCircle
               className={cn(
                 'size-4.5 shrink-0',
-                isDiaryActive ? 'text-primary' : 'text-muted-foreground',
+                isMessagesActive ? 'text-primary' : 'text-muted-foreground',
               )}
               aria-hidden="true"
             />
-            <span className="flex-1 truncate">{t('navigation.sidebar.diary')}</span>
-            {isDiaryActive ? (
-              <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-primary" />
+            <span className="flex-1 truncate">{t('navigation.sidebar.messages')}</span>
+            {unreadMessagesCount > 0 ? (
+              <span
+                aria-hidden="true"
+                className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-destructive px-1.5 font-mono text-[10px] font-bold leading-none tabular-nums text-destructive-foreground"
+              >
+                {unreadMessagesBadgeText}
+              </span>
+            ) : isMessagesActive ? (
+              <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-primary" />
             ) : null}
           </Link>
         </DropdownMenuItem>
@@ -202,9 +197,9 @@ export function SeeMoreMenu({
         <DropdownMenuItem
           asChild
           className={cn(
-            'min-h-11 rounded-xl px-3 py-2.5 text-sm',
+            'min-h-11 rounded-xl px-3 py-2.5 font-display text-sm',
             isCinemaActive
-              ? 'bg-primary/10 font-semibold text-primary focus:bg-primary/15 focus:text-primary'
+              ? 'bg-primary/12 font-semibold text-primary focus:bg-primary/18 focus:text-primary'
               : 'font-medium text-foreground',
           )}
         >
@@ -222,7 +217,7 @@ export function SeeMoreMenu({
             />
             <span className="flex-1 truncate">{t('navigation.sidebar.cinema')}</span>
             {isCinemaActive ? (
-              <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-primary" />
+              <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-primary" />
             ) : null}
           </Link>
         </DropdownMenuItem>
@@ -230,9 +225,9 @@ export function SeeMoreMenu({
         <DropdownMenuItem
           asChild
           className={cn(
-            'min-h-11 rounded-xl px-3 py-2.5 text-sm',
+            'min-h-11 rounded-xl px-3 py-2.5 font-display text-sm',
             isGamesActive
-              ? 'bg-primary/10 font-semibold text-primary focus:bg-primary/15 focus:text-primary'
+              ? 'bg-primary/12 font-semibold text-primary focus:bg-primary/18 focus:text-primary'
               : 'font-medium text-foreground',
           )}
         >
@@ -250,7 +245,63 @@ export function SeeMoreMenu({
             />
             <span className="flex-1 truncate">{t('navigation.sidebar.games')}</span>
             {isGamesActive ? (
-              <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-primary" />
+              <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-primary" />
+            ) : null}
+          </Link>
+        </DropdownMenuItem>
+
+        <DropdownMenuItem
+          asChild
+          className={cn(
+            'min-h-11 rounded-xl px-3 py-2.5 font-display text-sm',
+            isDiaryActive
+              ? 'bg-primary/12 font-semibold text-primary focus:bg-primary/18 focus:text-primary'
+              : 'font-medium text-foreground',
+          )}
+        >
+          <Link
+            href="/diary"
+            aria-current={isDiaryActive ? 'page' : undefined}
+            onClick={() => setOpen(false)}
+          >
+            <BookText
+              className={cn(
+                'size-4.5 shrink-0',
+                isDiaryActive ? 'text-primary' : 'text-muted-foreground',
+              )}
+              aria-hidden="true"
+            />
+            <span className="flex-1 truncate">{t('navigation.sidebar.diary')}</span>
+            {isDiaryActive ? (
+              <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-primary" />
+            ) : null}
+          </Link>
+        </DropdownMenuItem>
+
+        <DropdownMenuItem
+          asChild
+          className={cn(
+            'min-h-11 rounded-xl px-3 py-2.5 font-display text-sm',
+            isSettingsActive
+              ? 'bg-primary/12 font-semibold text-primary focus:bg-primary/18 focus:text-primary'
+              : 'font-medium text-foreground',
+          )}
+        >
+          <Link
+            href="/settings/privacy"
+            aria-current={isSettingsActive ? 'page' : undefined}
+            onClick={() => setOpen(false)}
+          >
+            <Settings
+              className={cn(
+                'size-4.5 shrink-0',
+                isSettingsActive ? 'text-primary' : 'text-muted-foreground',
+              )}
+              aria-hidden="true"
+            />
+            <span className="flex-1 truncate">{t('navigation.sidebar.settings')}</span>
+            {isSettingsActive ? (
+              <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-primary" />
             ) : null}
           </Link>
         </DropdownMenuItem>
@@ -262,7 +313,7 @@ export function SeeMoreMenu({
           onSelect={() => {
             void handleLogout();
           }}
-          className="min-h-11 rounded-xl px-3 py-2.5 text-sm font-medium text-destructive focus:bg-destructive/10 focus:text-destructive"
+          className="min-h-11 rounded-xl px-3 py-2.5 font-display text-sm font-semibold text-destructive focus:bg-destructive/12 focus:text-destructive"
         >
           {loggingOut ? (
             <Loader2 className="size-4.5 shrink-0 animate-spin" aria-hidden="true" />

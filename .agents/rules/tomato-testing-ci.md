@@ -28,8 +28,9 @@ description: 'Vitest testing standards (Unit, 5-persona BOLA Security, NOBYPASSR
   - 3-layer CSRF (`CSRF_HEADER_NAME` + `Origin`), anti-enumeration/timing safety, and Refresh Token reuse detection revoking the entire `family_id`.
   - Server-side window and quota enforcement: reject message edit/unsend at second `301`, block the `4th` pending message and any media/call in `pending` conversations, and enforce symmetric Active Status & Read Receipts.
   - `tests/security/zod-jitless-csp-guard.test.ts`: every file in `src/` using `z` must import `import '@/core/validation/zod-config';` before `import { z } from 'zod';`.
+  - `tests/security/pixi-csp-runtime-guard.test.ts`: only `src/lib/flappy-orbs/render/pixi-runtime.ts` may import `pixi.js`, and it must load `import 'pixi.js/unsafe-eval';` **before** importing `pixi.js` so PixiJS v8 runs without CSP `'unsafe-eval'` in production.
   - React `#441` client-boundary guard (`tests/security/m6-product-upgrade-security.test.ts`): **never export lowercase utility functions** (`export function foo...`) directly from `'use client'` modules — extract pure helpers into separate `.ts` files without `'use client'`.
-- **Real PostgreSQL RLS Verification**: Every RLS-enabled table must have integration tests executing under a PostgreSQL role without `BYPASSRLS` (`NOBYPASSRLS`, following `tests/integration/chat-rls.integration.test.ts` and `tests/integration/phase2-m10..m13-*-rls.integration.test.ts`) proving PostgreSQL itself blocks cross-user reads and writes.
+- **Real PostgreSQL RLS Verification**: Every RLS-enabled table must have integration tests executing under a PostgreSQL role without `BYPASSRLS` (`NOBYPASSRLS`, following `tests/integration/chat-rls.integration.test.ts`, `tests/integration/phase2-m10..m13-*-rls.integration.test.ts`, and `sudoku-rls`, `flappy-orbs-rls`, `diary-rls`, `cinema-rls` integration suites) proving PostgreSQL itself blocks cross-user reads and writes.
 
 ## 3. Gitleaks Hygiene, Dependencies & GitHub Actions CI (`.github/workflows/ci.yml`)
 

@@ -32,8 +32,7 @@ describe('Seasonal Christmas Train Homepage Scene', () => {
     ).join(' ');
 
     expect(html).toContain('data-seasonal-scene="christmas-train"');
-    expect(html).toContain('fixed top-14 right-0 left-0');
-    expect(html).toContain('md:left-[72px]');
+    expect(html).toContain('fixed inset-0');
     expect(html).not.toContain('rounded-t-3xl');
     expect(html).not.toContain('feDropShadow');
     expect(html).not.toContain('mix-blend-mode:overlay');

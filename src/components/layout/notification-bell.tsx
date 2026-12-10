@@ -190,10 +190,8 @@ export function NotificationBell() {
 
   return (
     <div ref={containerRef} className="relative">
-      <Button
+      <button
         type="button"
-        variant="ghost"
-        size="icon"
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={
@@ -207,26 +205,26 @@ export function NotificationBell() {
         }
         onClick={handleToggleDropdown}
         className={cn(
-          'relative size-10 rounded-full',
-          open ? 'bg-accent text-foreground' : 'text-foreground/85',
+          'hud-pill relative inline-flex size-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          open ? 'hud-pill-active' : null,
         )}
       >
-        <Bell className="size-5 sm:size-4.5" aria-hidden="true" />
+        <Bell className="size-4.5" aria-hidden="true" />
         {unreadCount > 0 ? (
           <span
             aria-hidden="true"
-            className="absolute right-0.5 top-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none tabular-nums text-destructive-foreground shadow-sm ring-2 ring-background"
+            className="absolute -right-0.5 -top-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 font-mono text-[10px] font-bold leading-none tabular-nums text-destructive-foreground shadow-sm ring-2 ring-[var(--hud-badge-ring)]"
           >
             {badgeText}
           </span>
         ) : null}
-      </Button>
+      </button>
 
       {open ? (
         <div
           role="dialog"
           aria-label={t('navigation.notifications.dialogAria')}
-          className="fixed inset-x-3 top-16 z-50 flex max-h-[75dvh] flex-col overflow-hidden rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-[0_14px_38px_-10px_rgba(0,0,0,0.2)] animate-in fade-in-0 zoom-in-95 duration-150 dark:shadow-[0_16px_42px_-10px_rgba(0,0,0,0.6)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[396px]"
+          className="hud-popover fixed inset-x-3 top-16 z-50 flex max-h-[75dvh] flex-col overflow-hidden rounded-2xl border border-border/85 bg-popover/98 text-popover-foreground backdrop-blur-md animate-in fade-in-0 zoom-in-95 duration-150 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2.5 sm:w-[396px]"
         >
           <div className="flex items-center justify-between border-b px-4 py-3">
             <div className="flex items-center gap-2">
@@ -234,7 +232,7 @@ export function NotificationBell() {
                 {t('navigation.notifications.heading')}
               </h2>
               {unreadCount > 0 ? (
-                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary/12 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-primary">
                   {badgeText}
                 </span>
               ) : null}
@@ -331,7 +329,7 @@ export function NotificationBell() {
                           </Link>
 
                           <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                            <span>@{item.actor.handle}</span>
+                            <span className="font-mono text-[11px]">@{item.actor.handle}</span>
                             <span aria-hidden="true">·</span>
                             <span>
                               {formatLocalizedRelativeTime(item.createdAt, locale, messages)}

@@ -25,6 +25,7 @@ export const enNavigation: DeepMessageShape<typeof viNavigation> = {
     closeSearchAria: 'Close search',
     profileAria: '{name}’s profile',
     profileLabel: 'Profile',
+    menuLabel: 'MENU',
   },
   search: {
     inputAria: 'Search users by name or account ID',

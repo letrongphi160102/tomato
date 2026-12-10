@@ -29,7 +29,7 @@ export function TomatoLogo({ size = 'sm', priority = false, className }: TomatoL
       unoptimized
       draggable={false}
       className={cn(
-        'select-none object-contain dark:brightness-110',
+        'select-none object-contain dark:brightness-115 dark:drop-shadow-[0_0_8px_rgba(255,255,255,0.12)]',
         SIZE_CLASSES[size],
         className,
       )}

@@ -18,7 +18,7 @@ export function LoginSplitLayout({ children }: LoginSplitLayoutProps) {
   const t = useT();
 
   return (
-    <div className="relative min-h-dvh bg-canvas">
+    <div className="tomato-canvas-atmosphere relative min-h-dvh bg-canvas">
       <div className="absolute top-4 right-4 z-10 sm:top-6 sm:right-6">
         <AuthLanguageSwitcher />
       </div>
