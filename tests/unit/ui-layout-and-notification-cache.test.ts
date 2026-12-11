@@ -181,4 +181,24 @@ describe('Navigation Restructure & Unified Header Menu Regression Guard', () => 
       '<span className="hidden md:inline">{t(\'messages.launcher.label\')}</span>',
     );
   });
+
+  it('ChatInfoDrawer dùng bố cục slide-over chống bóp luồng chat desktop, chống lộ nền mobile và thu gọn Mã an toàn mặc định', () => {
+    const messagesViewSource = readFileSync(
+      join(process.cwd(), 'src/components/messages/messages-view.tsx'),
+      'utf8',
+    );
+    const infoDrawerSource = readFileSync(
+      join(process.cwd(), 'src/components/messages/chat-info-drawer.tsx'),
+      'utf8',
+    );
+
+    expect(messagesViewSource).toContain(
+      '<div className="relative flex min-h-0 flex-1 overflow-hidden">',
+    );
+    expect(infoDrawerSource).toContain('className="absolute inset-0 z-20 flex justify-end"');
+    expect(infoDrawerSource).toContain('bg-card');
+    expect(infoDrawerSource).toContain('sm:w-[320px]');
+    expect(infoDrawerSource).toContain('aria-expanded={safetyOpen}');
+    expect(infoDrawerSource).not.toMatch(/\bactive:/);
+  });
 });

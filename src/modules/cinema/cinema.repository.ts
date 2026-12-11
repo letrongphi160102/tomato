@@ -419,6 +419,26 @@ function canActorControlInRoom(
   return actorUserId === room.ownerId || actorUserId === room.activeHostId;
 }
 
+export function resolveNextActiveQueueItemId(params: {
+  readonly currentQueueItemId: string | null;
+  readonly targetId: string;
+  readonly targetIndex: number;
+  readonly remainingIds: readonly string[];
+}): { readonly removingActive: boolean; readonly nextActiveItemId: string | null } {
+  const removingActive = params.currentQueueItemId === params.targetId;
+  if (!removingActive) {
+    return { removingActive: false, nextActiveItemId: params.currentQueueItemId };
+  }
+  if (params.remainingIds.length === 0) {
+    return { removingActive: true, nextActiveItemId: null };
+  }
+  const nextIdx = Math.min(Math.max(0, params.targetIndex), params.remainingIds.length - 1);
+  return {
+    removingActive: true,
+    nextActiveItemId: params.remainingIds[nextIdx] ?? null,
+  };
+}
+
 export class CinemaRepository implements CinemaRepositoryLike {
   private readonly db: Database;
 
@@ -1942,7 +1962,12 @@ export class CinemaRepository implements CinemaRepositoryLike {
 
         const targetId = items[targetIndex]!.id;
         const remaining = items.filter((i) => i.id !== targetId);
-        const removingActive = room.currentQueueItemId === targetId;
+        const { removingActive, nextActiveItemId } = resolveNextActiveQueueItemId({
+          currentQueueItemId: room.currentQueueItemId,
+          targetId,
+          targetIndex,
+          remainingIds: remaining.map((i) => i.id),
+        });
 
         await tx.delete(cinemaQueueItems).where(eq(cinemaQueueItems.id, targetId));
 
@@ -1954,18 +1979,13 @@ export class CinemaRepository implements CinemaRepositoryLike {
             .where(eq(cinemaQueueItems.id, remaining[idx]!.id));
         }
 
-        const nextActiveItem =
-          removingActive && remaining.length > 0
-            ? (remaining[Math.min(targetIndex, remaining.length - 1)]?.id ?? null)
-            : room.currentQueueItemId;
-
         await tx
           .update(cinemaRooms)
           .set({
             ...(removingActive
               ? {
-                  currentQueueItemId: nextActiveItem,
-                  playbackState: nextActiveItem ? ('paused' as const) : ('idle' as const),
+                  currentQueueItemId: nextActiveItemId,
+                  playbackState: nextActiveItemId ? ('paused' as const) : ('idle' as const),
                   playbackAnchorSec: 0,
                   playbackAnchorAt: now,
                 }

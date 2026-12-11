@@ -1,4 +1,5 @@
 import type { ApiErrorCode, ApiErrorDetail } from '@/core/security/http-response';
+import { isBrowserFileReadError } from '@/lib/e2ee/media-cipher';
 import { E2eeCryptoError, type E2eeErrorCode } from '@/lib/e2ee/types';
 import { viMessages } from '@/lib/i18n/messages/vi';
 import { getMessageByKey, interpolateTemplate } from '@/lib/i18n/translate';
@@ -66,6 +67,7 @@ export const E2EE_ERROR_CODE_KEYS: Readonly<Record<E2eeErrorCode, I18nKey>> = Ob
   BACKUP_DECRYPT_FAILED: 'errors.e2ee.BACKUP_DECRYPT_FAILED',
   MEDIA_INVALID_TYPE: 'errors.e2ee.MEDIA_INVALID_TYPE',
   MEDIA_TOO_LARGE: 'errors.e2ee.MEDIA_TOO_LARGE',
+  MEDIA_READ_FAILED: 'errors.e2ee.MEDIA_READ_FAILED',
   MEDIA_INTEGRITY_MISMATCH: 'errors.e2ee.MEDIA_INTEGRITY_MISMATCH',
   MEDIA_DECRYPT_FAILED: 'errors.e2ee.MEDIA_DECRYPT_FAILED',
 });
@@ -440,6 +442,8 @@ const STATIC_MESSAGE_TO_KEY: ReadonlyMap<string, I18nKey> = new Map<string, I18n
   ['Tin nhắn thoại quá ngắn.', 'errors.e2ee.MEDIA_VOICE_TOO_SHORT'],
   ['Tin nhắn thoại có thời lượng tối đa 2 phút.', 'errors.e2ee.MEDIA_VOICE_TOO_LONG'],
   ['Chỉ hỗ trợ ảnh định dạng PNG, JPG hoặc WebP.', 'messages.composer.imageTypeNotice'],
+  ['Không thể đọc dữ liệu ảnh.', 'errors.e2ee.MEDIA_INVALID_TYPE'],
+  ['Không thể đọc tệp ảnh từ thiết bị. Vui lòng chọn lại ảnh.', 'errors.e2ee.MEDIA_READ_FAILED'],
   ['Ảnh vượt quá kích thước tối đa 10 MB.', 'errors.validation.attachmentTooLargeImage'],
   ['Ảnh sau khi nén vẫn vượt quá 10 MB.', 'errors.validation.attachmentTooLargeImage'],
 ]);
@@ -674,6 +678,10 @@ export function translateE2eeError(
     if (codeKey) {
       return getMessageByKey(messages, codeKey);
     }
+  }
+
+  if (isBrowserFileReadError(error)) {
+    return getMessageByKey(messages, 'errors.e2ee.MEDIA_READ_FAILED');
   }
 
   if (error instanceof Error) {

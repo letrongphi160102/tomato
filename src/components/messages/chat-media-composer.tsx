@@ -15,9 +15,14 @@ import {
   MAX_CHAT_VOICE_INPUT_BYTES,
   MIN_CHAT_VOICE_DURATION_MS,
   VOICE_WAVEFORM_BAR_COUNT,
+  isBrowserFileReadError,
   normalizeWaveformBars,
   pickSupportedVoiceRecorderMimeType,
+  prepareHdImageForEncryption,
+  type PreparedHdImageResult,
 } from '@/lib/e2ee/media-cipher';
+import { E2eeCryptoError } from '@/lib/e2ee/types';
+import { translateE2eeError } from '@/lib/i18n/error-translator';
 import { useI18n } from '@/lib/i18n/locale-context';
 import { interpolateTemplate } from '@/lib/i18n/translate';
 import type { I18nMessages } from '@/lib/i18n/types';
@@ -26,6 +31,7 @@ import { cn } from '@/lib/utils';
 export interface StagedChatImage {
   readonly id: string;
   readonly file: File;
+  readonly prepared: PreparedHdImageResult;
   readonly previewUrl: string;
 }
 
@@ -61,12 +67,16 @@ function validateCandidateImages(
   for (const file of incoming) {
     const mime = (file.type || '').trim().toLowerCase();
     const isAllowedMime =
-      mime === 'image/png' || mime === 'image/jpeg' || mime === 'image/webp' || mime === '';
+      mime === 'image/png' ||
+      mime === 'image/jpeg' ||
+      mime === 'image/jpg' ||
+      mime === 'image/webp' ||
+      mime === '';
     if (!isAllowedMime || mime.includes('svg') || file.name.toLowerCase().endsWith('.svg')) {
       rejectedType = true;
       continue;
     }
-    if (file.size <= 0 || file.size > MAX_CHAT_IMAGE_INPUT_BYTES) {
+    if (file.size > MAX_CHAT_IMAGE_INPUT_BYTES) {
       rejectedSize = true;
       continue;
     }
@@ -445,7 +455,7 @@ export interface ChatComposerWithMediaProps {
   readonly onCancelEdit: () => void;
   readonly onCancelReply?: () => void;
   readonly onSubmitTextOrEdit: (submittedText: string) => Promise<boolean | void>;
-  readonly onSendImageFile: (file: File) => Promise<void>;
+  readonly onSendImageFile: (file: File, prepared?: PreparedHdImageResult) => Promise<void>;
   readonly onSendVoice: (recorded: RecordedChatVoice) => Promise<void>;
   readonly onError: (message: string | null) => void;
 }
@@ -488,9 +498,16 @@ export function ChatComposerWithMedia({
   }
 
   const [stagedImages, setStagedImages] = React.useState<readonly StagedChatImage[]>([]);
+  const [stagingImages, setStagingImages] = React.useState(false);
   const [isRecordingVoice, setIsRecordingVoice] = React.useState(false);
   const [sendingMedia, setSendingMedia] = React.useState(false);
   const stagedImagesRef = React.useRef<readonly StagedChatImage[]>([]);
+  const mountedRef = React.useRef(true);
+  const messagesRef = React.useRef(messages);
+
+  React.useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   React.useEffect(() => {
     stagedImagesRef.current = stagedImages;
@@ -498,7 +515,9 @@ export function ChatComposerWithMedia({
 
   // Revoke all preview ObjectURLs when switching conversations or unmounting.
   React.useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       for (const img of stagedImagesRef.current) {
         URL.revokeObjectURL(img.previewUrl);
       }
@@ -506,23 +525,91 @@ export function ChatComposerWithMedia({
     };
   }, []);
 
-  function addCandidateFiles(files: readonly File[]) {
-    if (!canSendMedia || isEditing || sendingMedia) {
+  async function addCandidateFiles(
+    files: readonly File[],
+    inputEl?: HTMLInputElement | null,
+  ): Promise<void> {
+    if (!canSendMedia || isEditing || sendingMedia || stagingImages) {
+      if (inputEl) {
+        inputEl.value = '';
+      }
       return;
     }
     const { accepted, notice } = validateCandidateImages(
       files,
       stagedImagesRef.current.length,
-      messages,
+      messagesRef.current,
     );
+    if (accepted.length === 0) {
+      onError(notice);
+      if (inputEl) {
+        inputEl.value = '';
+      }
+      return;
+    }
+
+    setStagingImages(true);
     onError(notice);
-    if (accepted.length > 0) {
-      const created: StagedChatImage[] = accepted.map((file) => ({
-        id: `img_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
-        file,
-        previewUrl: URL.createObjectURL(file),
-      }));
-      setStagedImages((prev) => [...prev, ...created]);
+    const created: StagedChatImage[] = [];
+    let firstReadError: string | null = null;
+
+    try {
+      for (const rawFile of accepted) {
+        if (!mountedRef.current) {
+          break;
+        }
+        if (stagedImagesRef.current.length + created.length >= MAX_CHAT_IMAGES_PER_BATCH) {
+          break;
+        }
+        try {
+          const prepared = await prepareHdImageForEncryption(rawFile);
+          if (!mountedRef.current) {
+            break;
+          }
+          const ext = prepared.mimeType === 'image/jpeg' ? 'jpg' : 'webp';
+          const inMemoryBlob = new Blob([prepared.plainBytes], { type: prepared.mimeType });
+          const inMemoryFile =
+            typeof File !== 'undefined'
+              ? new File([inMemoryBlob], `photo.${ext}`, { type: prepared.mimeType })
+              : (inMemoryBlob as unknown as File);
+          const previewUrl = URL.createObjectURL(inMemoryBlob);
+          created.push({
+            id: `img_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+            file: inMemoryFile,
+            prepared,
+            previewUrl,
+          });
+        } catch (err) {
+          if (!firstReadError) {
+            firstReadError = translateE2eeError(
+              err,
+              messagesRef.current,
+              'errors.e2ee.MEDIA_READ_FAILED',
+            );
+          }
+        }
+      }
+
+      if (!mountedRef.current) {
+        for (const item of created) {
+          URL.revokeObjectURL(item.previewUrl);
+        }
+        return;
+      }
+
+      if (created.length > 0) {
+        setStagedImages((prev) => [...prev, ...created]);
+      }
+      if (firstReadError) {
+        onError(firstReadError);
+      }
+    } finally {
+      if (inputEl) {
+        inputEl.value = '';
+      }
+      if (mountedRef.current) {
+        setStagingImages(false);
+      }
     }
   }
 
@@ -537,7 +624,7 @@ export function ChatComposerWithMedia({
   }
 
   async function sendAllStagedImagesSequentially() {
-    if (sendingMedia || stagedImagesRef.current.length === 0) {
+    if (sendingMedia || stagingImages || stagedImagesRef.current.length === 0) {
       return;
     }
     const queue = [...stagedImagesRef.current];
@@ -548,20 +635,34 @@ export function ChatComposerWithMedia({
     try {
       for (const item of queue) {
         try {
-          await onSendImageFile(item.file);
+          await onSendImageFile(item.file, item.prepared);
           removeStagedImage(item.id);
         } catch (err) {
-          lastError =
-            err instanceof Error && err.message
-              ? err.message
-              : t('messages.composer.sendImageFallbackError');
+          if (
+            err instanceof E2eeCryptoError ||
+            isBrowserFileReadError(err) ||
+            (typeof DOMException !== 'undefined' && err instanceof DOMException)
+          ) {
+            lastError = translateE2eeError(
+              err,
+              messagesRef.current,
+              'messages.composer.sendImageFallbackError',
+            );
+          } else {
+            lastError =
+              err instanceof Error && err.message
+                ? err.message
+                : t('messages.composer.sendImageFallbackError');
+          }
         }
       }
       if (lastError) {
         onError(lastError);
       }
     } finally {
-      setSendingMedia(false);
+      if (mountedRef.current) {
+        setSendingMedia(false);
+      }
     }
   }
 
@@ -607,7 +708,7 @@ export function ChatComposerWithMedia({
     }
     if (pastedImageFiles.length > 0) {
       event.preventDefault();
-      addCandidateFiles(pastedImageFiles);
+      void addCandidateFiles(pastedImageFiles);
     }
   }
 
@@ -616,6 +717,7 @@ export function ChatComposerWithMedia({
   const canSubmit = isEditing
     ? !editSaving && activeText.trim().length > 0
     : !sendingMedia &&
+      !stagingImages &&
       canSendMoreMessages &&
       (activeText.trim().length > 0 || stagedImages.length > 0);
 
@@ -663,7 +765,7 @@ export function ChatComposerWithMedia({
         />
       ) : null}
 
-      {!isEditing && stagedImages.length > 0 ? (
+      {!isEditing && (stagedImages.length > 0 || stagingImages) ? (
         <div
           className={cn(
             'mb-2 flex items-center gap-2 rounded-xl border bg-muted/35',
@@ -685,7 +787,7 @@ export function ChatComposerWithMedia({
                   alt={t('messages.composer.stagedImageAlt')}
                   className="size-full object-cover"
                 />
-                {!sendingMedia ? (
+                {!sendingMedia && !stagingImages ? (
                   <button
                     type="button"
                     aria-label={t('messages.composer.removeStagedImageAria')}
@@ -697,9 +799,21 @@ export function ChatComposerWithMedia({
                 ) : null}
               </div>
             ))}
+            {stagingImages ? (
+              <div
+                role="status"
+                aria-label={t('messages.composer.stagingImagesAria')}
+                className={cn(
+                  'flex shrink-0 items-center justify-center rounded-lg border border-dashed bg-background/80 text-muted-foreground',
+                  compact ? 'size-12' : 'size-14',
+                )}
+              >
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              </div>
+            ) : null}
           </div>
 
-          <span className="shrink-0 text-[10px] font-medium text-muted-foreground">
+          <span className="shrink-0 font-mono text-[10px] font-medium tabular-nums text-muted-foreground">
             {stagedImages.length}/{MAX_CHAT_IMAGES_PER_BATCH}
           </span>
         </div>
@@ -734,12 +848,14 @@ export function ChatComposerWithMedia({
                 multiple
                 tabIndex={-1}
                 aria-hidden="true"
-                className="hidden"
+                className="sr-only"
                 onChange={(event) => {
-                  const picked = Array.from(event.target.files ?? []);
-                  event.target.value = '';
+                  const inputEl = event.currentTarget;
+                  const picked = Array.from(inputEl.files ?? []);
                   if (picked.length > 0) {
-                    addCandidateFiles(picked);
+                    void addCandidateFiles(picked, inputEl);
+                  } else {
+                    inputEl.value = '';
                   }
                 }}
               />
@@ -749,7 +865,10 @@ export function ChatComposerWithMedia({
                 variant="ghost"
                 size="icon"
                 disabled={
-                  !canSendMedia || sendingMedia || stagedImages.length >= MAX_CHAT_IMAGES_PER_BATCH
+                  !canSendMedia ||
+                  sendingMedia ||
+                  stagingImages ||
+                  stagedImages.length >= MAX_CHAT_IMAGES_PER_BATCH
                 }
                 title={canSendMedia ? t('messages.composer.sendImageTitle') : pendingHint}
                 aria-label={
@@ -757,7 +876,12 @@ export function ChatComposerWithMedia({
                     ? t('messages.composer.sendImageAria')
                     : t('messages.composer.sendImageLockedAria')
                 }
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => {
+                  if (fileInputRef.current) {
+                    fileInputRef.current.value = '';
+                    fileInputRef.current.click();
+                  }
+                }}
                 className={cn(
                   'shrink-0 rounded-full text-muted-foreground hover:text-foreground',
                   compact ? 'size-8' : 'size-9',
@@ -839,6 +963,7 @@ export function ChatComposerWithMedia({
           }}
           className={cn(
             'min-w-0 flex-1 resize-none bg-transparent px-1 leading-5 text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+            activeText.length === 0 ? 'overflow-hidden whitespace-nowrap text-ellipsis' : null,
             compact
               ? 'max-h-24 min-h-8 py-1.5 text-base sm:text-xs'
               : 'max-h-28 min-h-9 py-2 text-base sm:text-sm',

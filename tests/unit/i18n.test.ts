@@ -189,9 +189,9 @@ describe('Error-Code Translator & Zero English Bundle Leak', () => {
     }
   });
 
-  it('translates all 13 E2eeErrorCode values cleanly in both vi and en', () => {
+  it('translates all 14 E2eeErrorCode values cleanly in both vi and en', () => {
     const e2eeCodes = Object.keys(E2EE_ERROR_CODE_KEYS) as E2eeErrorCode[];
-    expect(e2eeCodes.length).toBe(13);
+    expect(e2eeCodes.length).toBe(14);
 
     for (const code of e2eeCodes) {
       const err = new E2eeCryptoError(code, 'Synthetic error message');
@@ -202,6 +202,18 @@ describe('Error-Code Translator & Zero English Bundle Leak', () => {
       expect(enText.trim().length).toBeGreaterThan(0);
       expect(enText).not.toBe(viText);
     }
+
+    // Native browser NotReadableError DOMException must never leak raw English text in vi UI
+    const notReadable = new DOMException(
+      'The requested file could not be read, typically due to permission problems that have occurred after a reference to a file was acquired.',
+      'NotReadableError',
+    );
+    expect(translateE2eeError(notReadable, viMessages)).toBe(
+      viMessages.errors.e2ee.MEDIA_READ_FAILED,
+    );
+    expect(translateE2eeError(notReadable, enMessages)).toBe(
+      enMessages.errors.e2ee.MEDIA_READ_FAILED,
+    );
   });
 
   it('translates parameterized rate limits, OTP attempts, and Phase 1 password validation rules', () => {

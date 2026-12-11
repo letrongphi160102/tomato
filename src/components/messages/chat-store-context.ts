@@ -1,6 +1,7 @@
 import * as React from 'react';
 
 import type { GroupableMessageItem } from '@/components/messages/message-grouping';
+import type { PreparedHdImageResult } from '@/lib/e2ee/media-cipher';
 import type { DecryptedMessageMediaPayload, DecryptedMessageReplyPayload } from '@/lib/e2ee/types';
 import type {
   ConversationPreferencesResult,
@@ -161,6 +162,7 @@ export interface ChatStoreContextValue {
   readonly sendOptimisticImageMessage: (params: {
     readonly conversation: ConversationSummaryDto;
     readonly file: File | Blob;
+    readonly prepared?: PreparedHdImageResult;
     readonly replyTo?: DecryptedMessageReplyPayload | null;
   }) => Promise<void>;
   readonly sendOptimisticVoiceMessage: (params: {

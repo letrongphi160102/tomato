@@ -26,6 +26,7 @@ import {
   registerActiveCinemaVoiceTeardown,
   teardownActiveCinemaVoiceSession,
 } from '@/lib/cinema/voice-session-registry';
+import { resolveNextActiveQueueItemId } from '@/modules/cinema/cinema.repository';
 
 describe('Cinema YouTube URL parser & metadata adapters', () => {
   it('extracts valid 11-char IDs from all supported YouTube URL formats', () => {
@@ -235,5 +236,37 @@ describe('Cinema Danmaku lane allocator, Voice Mesh roles & Invite links', () =>
     const scriptDirective = csp.split(';').find((d) => d.trim().startsWith('script-src ')) ?? '';
     expect(scriptDirective).not.toContain("'unsafe-eval'");
     expect(scriptDirective).not.toContain("'unsafe-inline'");
+  });
+
+  it('clears currentQueueItemId to null when removing the last active queue item (prevents FK violation)', () => {
+    // Removing the only active item must resolve to null instead of the deleted item ID.
+    expect(
+      resolveNextActiveQueueItemId({
+        currentQueueItemId: 'item-1',
+        targetId: 'item-1',
+        targetIndex: 0,
+        remainingIds: [],
+      }),
+    ).toEqual({ removingActive: true, nextActiveItemId: null });
+
+    // Removing an active item with items remaining selects the neighbor at targetIndex (clamped).
+    expect(
+      resolveNextActiveQueueItemId({
+        currentQueueItemId: 'item-2',
+        targetId: 'item-2',
+        targetIndex: 1,
+        remainingIds: ['item-1'],
+      }),
+    ).toEqual({ removingActive: true, nextActiveItemId: 'item-1' });
+
+    // Removing a non-active item preserves the current active item unchanged.
+    expect(
+      resolveNextActiveQueueItemId({
+        currentQueueItemId: 'item-1',
+        targetId: 'item-2',
+        targetIndex: 1,
+        remainingIds: ['item-1'],
+      }),
+    ).toEqual({ removingActive: false, nextActiveItemId: 'item-1' });
   });
 });

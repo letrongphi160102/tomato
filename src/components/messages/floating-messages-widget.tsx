@@ -1640,7 +1640,7 @@ export function FloatingMessagesWidget({
                         onCancelEdit={handleCancelEditMessage}
                         onCancelReply={() => setReplyingTarget(null)}
                         onSubmitTextOrEdit={handleSendMessage}
-                        onSendImageFile={async (file) => {
+                        onSendImageFile={async (file, prepared) => {
                           if (!chatStore) {
                             return;
                           }
@@ -1652,6 +1652,7 @@ export function FloatingMessagesWidget({
                           await chatStore.sendOptimisticImageMessage({
                             conversation: activeMiniConversation,
                             file,
+                            prepared,
                             replyTo: replyPayload,
                           });
                         }}

@@ -232,6 +232,7 @@ export const enErrors: DeepMessageShape<typeof viErrors> = {
     CURRENT_PIN_INCORRECT: 'Current PIN is incorrect.',
     MEDIA_INVALID_TYPE: 'Unsupported image or audio format.',
     MEDIA_TOO_LARGE: 'Attachment exceeds the allowed size limit.',
+    MEDIA_READ_FAILED: 'Unable to read the photo from your device. Please select it again.',
     MEDIA_VOICE_TOO_SHORT: 'Voice message is too short.',
     MEDIA_VOICE_TOO_LONG: 'Voice messages can be up to 2 minutes long.',
     MEDIA_INTEGRITY_MISMATCH: 'Attachment data was corrupted during download. Please try again.',

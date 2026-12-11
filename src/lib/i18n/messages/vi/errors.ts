@@ -227,6 +227,7 @@ export const viErrors = {
     CURRENT_PIN_INCORRECT: 'Mã PIN hiện tại không đúng.',
     MEDIA_INVALID_TYPE: 'Định dạng ảnh hoặc âm thanh không được hỗ trợ.',
     MEDIA_TOO_LARGE: 'Tệp đính kèm vượt quá dung lượng cho phép.',
+    MEDIA_READ_FAILED: 'Không thể đọc tệp ảnh từ thiết bị. Vui lòng chọn lại ảnh.',
     MEDIA_VOICE_TOO_SHORT: 'Tin nhắn thoại quá ngắn.',
     MEDIA_VOICE_TOO_LONG: 'Tin nhắn thoại có thời lượng tối đa 2 phút.',
     MEDIA_INTEGRITY_MISMATCH: 'Tệp đính kèm bị lỗi trong quá trình tải. Vui lòng thử lại.',

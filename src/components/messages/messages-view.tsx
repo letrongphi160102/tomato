@@ -150,6 +150,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
 
   const messagesContainerRef = React.useRef<HTMLDivElement | null>(null);
   const composerInputRef = React.useRef<HTMLTextAreaElement | null>(null);
+  const infoButtonRef = React.useRef<HTMLButtonElement | null>(null);
   const noticeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const highlightTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const handledToParamRef = React.useRef<string | null>(null);
@@ -656,6 +657,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
       return;
     }
 
+    setInfoDrawerOpen(false);
     requestAnimationFrame(() => {
       const container = messagesContainerRef.current;
       const targetEl = container?.querySelector<HTMLElement>(
@@ -1149,6 +1151,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                         type="button"
                         onClick={() => {
                           setChatError(null);
+                          setInfoDrawerOpen(false);
                           void chatStore?.openConversationThread(conv);
                         }}
                         className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-2 text-left"
@@ -1282,8 +1285,11 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
               </Button>
             </div>
           ) : (
-            <div className="flex min-h-0 flex-1">
-              <div className="flex min-w-0 flex-1 flex-col">
+            <div className="relative flex min-h-0 flex-1 overflow-hidden">
+              <div
+                aria-hidden={infoDrawerOpen ? true : undefined}
+                className="flex min-w-0 flex-1 flex-col overflow-hidden"
+              >
                 {/* Conversation header bar */}
                 <header className="flex items-center justify-between border-b border-border/75 px-3 py-2.5 sm:px-4 sm:py-3">
                   <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -1333,6 +1339,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                     <CallActionButtons conversation={selectedConversation} />
 
                     <Button
+                      ref={infoButtonRef}
                       type="button"
                       variant="ghost"
                       size="icon"
@@ -1622,7 +1629,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                         onCancelEdit={handleCancelEditMessage}
                         onCancelReply={() => setReplyingTarget(null)}
                         onSubmitTextOrEdit={handleSendMessage}
-                        onSendImageFile={async (file) => {
+                        onSendImageFile={async (file, prepared) => {
                           if (!chatStore) {
                             return;
                           }
@@ -1634,6 +1641,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                           await chatStore.sendOptimisticImageMessage({
                             conversation: selectedConversation,
                             file,
+                            prepared,
                             replyTo: replyPayload,
                           });
                         }}
@@ -1665,6 +1673,14 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
               {infoDrawerOpen ? (
                 <ChatInfoDrawer
                   open={infoDrawerOpen}
+                  suppressEscape={Boolean(
+                    pinnedListOpen ||
+                    confirmDeleteConvTarget ||
+                    confirmBlockOpen ||
+                    pinModalMode !== null ||
+                    forwardSourceMessage !== null ||
+                    lightboxTarget !== null,
+                  )}
                   currentUserPublicId={currentUserPublicId}
                   currentUserKeyFingerprints={ownKeyFingerprints}
                   peer={selectedConversation.peer}
@@ -1680,7 +1696,10 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
                   }
                   onTogglePin={() => void handleToggleConversationPin(selectedConversation)}
                   onToggleMute={() => void handleToggleConversationMute(selectedConversation)}
-                  onClose={() => setInfoDrawerOpen(false)}
+                  onClose={() => {
+                    setInfoDrawerOpen(false);
+                    requestAnimationFrame(() => infoButtonRef.current?.focus());
+                  }}
                   onRequestDeleteConversation={() => {
                     setDialogError(null);
                     setConfirmDeleteConvTarget(selectedConversation);

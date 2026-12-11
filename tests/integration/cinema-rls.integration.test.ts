@@ -216,6 +216,24 @@ describe.skipIf(!HAS_DATABASE_URL)('Cinema PostgreSQL RLS & Migration 0016 Integ
       firstItemPublicId,
     ]);
 
+    // 4b. Removing the active video switches to the remaining item, and removing the last active
+    //     video resets currentQueueItemPublicId to null + playbackState='idle' without FK errors.
+    const afterFirstRemove = await service.removeQueueItem(
+      owner.principal,
+      created.room.public_id,
+      firstItemPublicId,
+    );
+    expect(afterFirstRemove.room.currentQueueItemPublicId).toBe(secondItem.item.public_id);
+    expect(afterFirstRemove.room.playbackState).toBe('paused');
+
+    const afterLastRemove = await service.removeQueueItem(
+      owner.principal,
+      created.room.public_id,
+      secondItem.item.public_id,
+    );
+    expect(afterLastRemove.room.currentQueueItemPublicId).toBeNull();
+    expect(afterLastRemove.room.playbackState).toBe('idle');
+
     // 5. Friend sends chat + Danmaku and reads under NOBYPASSRLS; stranger still sees 0 chat rows
     await service.sendChatMessage(friend.principal, created.room.public_id, {
       body: 'Xin chào phòng chiếu!',

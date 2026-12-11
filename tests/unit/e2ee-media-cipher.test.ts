@@ -25,10 +25,12 @@ import {
   encryptMediaBinary,
   getOrCreatePrimaryDeviceKeyMaterial,
   listLocalDeviceKeyMaterials,
+  isBrowserFileReadError,
   MAX_CHAT_IMAGE_INPUT_BYTES,
   MAX_CHAT_VOICE_DURATION_MS,
   MAX_CHAT_VOICE_INPUT_BYTES,
   normalizeWaveformBars,
+  readBlobBytesSafely,
   restorePinProtectedKeyBackup,
   sanitizeThumbnailDataUrl,
   validateVoiceBinaryInput,
@@ -414,5 +416,32 @@ describe('Unit M11: WebCrypto Media Cipher (Ảnh HD & Tin nhắn thoại E2EE +
     expect(getConversationPreviewText(baseDto, '', true, { needsPinSync: true })).toBe(
       PIN_SYNC_REQUIRED_PREVIEW,
     );
+  });
+
+  it('readBlobBytesSafely đọc tệp vào RAM an toàn và chuẩn hóa NotReadableError thành MEDIA_READ_FAILED', async () => {
+    const sample = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+    const okBlob = new Blob([sample], { type: 'image/png' });
+    const bytes = await readBlobBytesSafely(okBlob);
+    expect(Array.from(bytes)).toEqual(Array.from(sample));
+
+    const brokenBlob = {
+      arrayBuffer: async () => {
+        throw new DOMException(
+          'The requested file could not be read, typically due to permission problems that have occurred after a reference to a file was acquired.',
+          'NotReadableError',
+        );
+      },
+    } as unknown as Blob;
+
+    await expect(readBlobBytesSafely(brokenBlob)).rejects.toMatchObject({
+      code: 'MEDIA_READ_FAILED',
+    });
+
+    expect(
+      isBrowserFileReadError(
+        new DOMException('The requested file could not be read.', 'NotReadableError'),
+      ),
+    ).toBe(true);
+    expect(isBrowserFileReadError(new Error('Network timeout'))).toBe(false);
   });
 });

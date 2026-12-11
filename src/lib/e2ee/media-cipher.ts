@@ -491,6 +491,91 @@ function canvasToBlobAsync(
   });
 }
 
+export function isBrowserFileReadError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+  const name = 'name' in error && typeof error.name === 'string' ? error.name : '';
+  if (name === 'NotReadableError' || name === 'SecurityError' || name === 'NotFoundError') {
+    return true;
+  }
+  const message =
+    'message' in error && typeof error.message === 'string' ? error.message.toLowerCase() : '';
+  return (
+    message.includes('requested file could not be read') ||
+    message.includes('permission problems that have occurred')
+  );
+}
+
+function readBlobWithFileReader(blob: Blob): Promise<Uint8Array<ArrayBuffer>> {
+  return new Promise((resolve, reject) => {
+    if (typeof FileReader === 'undefined') {
+      reject(
+        new E2eeCryptoError(
+          'MEDIA_READ_FAILED',
+          'Không thể đọc tệp ảnh từ thiết bị. Vui lòng chọn lại ảnh.',
+        ),
+      );
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (reader.result instanceof ArrayBuffer) {
+        resolve(new Uint8Array(reader.result));
+        return;
+      }
+      reject(
+        new E2eeCryptoError(
+          'MEDIA_READ_FAILED',
+          'Không thể đọc tệp ảnh từ thiết bị. Vui lòng chọn lại ảnh.',
+        ),
+      );
+    };
+    reader.onerror = () => {
+      reject(
+        new E2eeCryptoError(
+          'MEDIA_READ_FAILED',
+          'Không thể đọc tệp ảnh từ thiết bị. Vui lòng chọn lại ảnh.',
+        ),
+      );
+    };
+    reader.onabort = () => {
+      reject(
+        new E2eeCryptoError(
+          'MEDIA_READ_FAILED',
+          'Không thể đọc tệp ảnh từ thiết bị. Vui lòng chọn lại ảnh.',
+        ),
+      );
+    };
+    reader.readAsArrayBuffer(blob);
+  });
+}
+
+/**
+ * Safely read a `File`/`Blob` into an owned in-memory `Uint8Array<ArrayBuffer>`.
+ * Falls back to `FileReader` if `blob.arrayBuffer()` rejects on mobile Chrome `content://` URIs,
+ * and normalizes DOM `NotReadableError` failures into `E2eeCryptoError('MEDIA_READ_FAILED')`.
+ */
+export async function readBlobBytesSafely(blob: Blob): Promise<Uint8Array<ArrayBuffer>> {
+  try {
+    const rawBuf = await blob.arrayBuffer();
+    return toOwnedArrayBufferBytes(new Uint8Array(rawBuf));
+  } catch {
+    try {
+      const fallbackBytes = await readBlobWithFileReader(blob);
+      return toOwnedArrayBufferBytes(fallbackBytes);
+    } catch (fallbackError) {
+      if (fallbackError instanceof E2eeCryptoError) {
+        throw fallbackError;
+      }
+      throw new E2eeCryptoError(
+        'MEDIA_READ_FAILED',
+        'Không thể đọc tệp ảnh từ thiết bị. Vui lòng chọn lại ảnh.',
+      );
+    }
+  }
+}
+
 async function decodeImageElementForCanvas(blob: Blob): Promise<{
   readonly source: CanvasImageSource;
   readonly width: number;
@@ -516,7 +601,8 @@ async function decodeImageElementForCanvas(blob: Blob): Promise<{
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const element = new Image();
       element.onload = () => resolve(element);
-      element.onerror = () => reject(new Error('Không thể đọc dữ liệu ảnh.'));
+      element.onerror = () =>
+        reject(new E2eeCryptoError('MEDIA_INVALID_TYPE', 'Không thể đọc dữ liệu ảnh.'));
       element.src = objectUrl;
     });
     return {
@@ -540,15 +626,17 @@ async function decodeImageElementForCanvas(blob: Blob): Promise<{
 export async function prepareHdImageForEncryption(
   file: File | Blob,
 ): Promise<PreparedHdImageResult> {
-  if (file.size <= 0) {
-    throw new E2eeCryptoError('MEDIA_INVALID_TYPE', 'Tệp ảnh trống hoặc không hợp lệ.');
-  }
   if (file.size > MAX_CHAT_IMAGE_INPUT_BYTES) {
     throw new E2eeCryptoError('MEDIA_TOO_LARGE', 'Ảnh vượt quá kích thước tối đa 10 MB.');
   }
 
-  const rawBuf = await file.arrayBuffer();
-  const rawBytes = new Uint8Array(rawBuf);
+  const rawBytes = await readBlobBytesSafely(file);
+  if (rawBytes.byteLength <= 0) {
+    throw new E2eeCryptoError('MEDIA_INVALID_TYPE', 'Tệp ảnh trống hoặc không hợp lệ.');
+  }
+  if (rawBytes.byteLength > MAX_CHAT_IMAGE_INPUT_BYTES) {
+    throw new E2eeCryptoError('MEDIA_TOO_LARGE', 'Ảnh vượt quá kích thước tối đa 10 MB.');
+  }
   const detectedMime = detectSupportedChatImageMime(rawBytes, file.type);
 
   if (typeof document === 'undefined') {

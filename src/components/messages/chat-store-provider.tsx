@@ -69,9 +69,11 @@ import {
 import {
   decryptMediaBinary,
   encryptMediaBinary,
+  isBrowserFileReadError,
   normalizeWaveformBars,
   prepareHdImageForEncryption,
   validateVoiceBinaryInput,
+  type PreparedHdImageResult,
 } from '@/lib/e2ee/media-cipher';
 import {
   E2eeCryptoError,
@@ -141,7 +143,11 @@ function formatChatThrownError(
   messages: I18nMessages,
   fallbackKey: I18nKey,
 ): string {
-  if (error instanceof E2eeCryptoError) {
+  if (
+    error instanceof E2eeCryptoError ||
+    isBrowserFileReadError(error) ||
+    (typeof DOMException !== 'undefined' && error instanceof DOMException)
+  ) {
     return translateE2eeError(error, messages, fallbackKey);
   }
   if (error instanceof Error && error.message.trim().length > 0) {
@@ -2198,6 +2204,7 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
     async (params: {
       readonly conversation: ConversationSummaryDto;
       readonly file: File | Blob;
+      readonly prepared?: PreparedHdImageResult;
       readonly replyTo?: DecryptedMessageReplyPayload | null;
     }) => {
       if (!params.conversation.canSendMedia) {
@@ -2212,17 +2219,21 @@ export function ChatStoreProvider({ currentUserPublicId, children }: ChatStorePr
       const nowIso = new Date().toISOString();
       const replyToPayload = params.replyTo ?? undefined;
 
-      let prepared;
-      try {
-        prepared = await prepareHdImageForEncryption(params.file);
-      } catch (error) {
-        throw new Error(
-          formatChatThrownError(
-            error,
-            i18nMessagesRef.current,
-            'messages.composer.sendImageFallbackError',
-          ),
-        );
+      let prepared: PreparedHdImageResult;
+      if (params.prepared) {
+        prepared = params.prepared;
+      } else {
+        try {
+          prepared = await prepareHdImageForEncryption(params.file);
+        } catch (error) {
+          throw new Error(
+            formatChatThrownError(
+              error,
+              i18nMessagesRef.current,
+              'messages.composer.sendImageFallbackError',
+            ),
+          );
+        }
       }
       if (getChatRamCacheEpoch() !== startEpoch) {
         return;
