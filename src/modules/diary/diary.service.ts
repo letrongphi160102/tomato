@@ -336,21 +336,19 @@ export class DiaryService {
     const { expiredPending, dueOutbox } = await this.repository.runInRlsTx(
       actorUserId,
       async (tx) => {
-        const [pendingRows, outboxRows] = await Promise.all([
-          this.repository.listExpiredPendingImagesForUser(
-            actorUserId,
-            cutoff,
-            DIARY_LAZY_GC_BATCH_LIMIT,
-            tx,
-          ),
-          this.repository.listDueStorageDeletionsForUser(
-            actorUserId,
-            currentNow,
-            DIARY_OUTBOX_MAX_ATTEMPTS,
-            DIARY_LAZY_GC_BATCH_LIMIT,
-            tx,
-          ),
-        ]);
+        const pendingRows = await this.repository.listExpiredPendingImagesForUser(
+          actorUserId,
+          cutoff,
+          DIARY_LAZY_GC_BATCH_LIMIT,
+          tx,
+        );
+        const outboxRows = await this.repository.listDueStorageDeletionsForUser(
+          actorUserId,
+          currentNow,
+          DIARY_OUTBOX_MAX_ATTEMPTS,
+          DIARY_LAZY_GC_BATCH_LIMIT,
+          tx,
+        );
         return { expiredPending: pendingRows, dueOutbox: outboxRows };
       },
     );
@@ -519,10 +517,12 @@ export class DiaryService {
     const { found, earliestEntryDate } = await this.repository.runInRlsTx(
       actor.user.id,
       async (tx) => {
-        const [todayFound, earliest] = await Promise.all([
-          this.repository.findEntryByDateForUser(actor.user.id, dayWindow.entryDate, tx),
-          this.repository.findEarliestEntryDateForUser(actor.user.id, tx),
-        ]);
+        const todayFound = await this.repository.findEntryByDateForUser(
+          actor.user.id,
+          dayWindow.entryDate,
+          tx,
+        );
+        const earliest = await this.repository.findEarliestEntryDateForUser(actor.user.id, tx);
         return { found: todayFound, earliestEntryDate: earliest };
       },
     );
@@ -570,10 +570,13 @@ export class DiaryService {
     const { rows, earliestEntryDate } = await this.repository.runInRlsTx(
       actor.user.id,
       async (tx) => {
-        const [monthRows, earliest] = await Promise.all([
-          this.repository.listCalendarDaysForMonth(actor.user.id, startDate, endDate, tx),
-          this.repository.findEarliestEntryDateForUser(actor.user.id, tx),
-        ]);
+        const monthRows = await this.repository.listCalendarDaysForMonth(
+          actor.user.id,
+          startDate,
+          endDate,
+          tx,
+        );
+        const earliest = await this.repository.findEarliestEntryDateForUser(actor.user.id, tx);
         return { rows: monthRows, earliestEntryDate: earliest };
       },
     );

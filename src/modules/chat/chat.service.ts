@@ -820,14 +820,14 @@ export class ChatService {
         devices = [provisioned.device];
       }
 
-      const [ownBackup, historicalRevoked] = await Promise.all([
+      const ownBackup =
         targetUser!.id === actor.user.id
-          ? this.repository.findKeyBackupByUserId(actor.user.id, tx)
-          : Promise.resolve(null),
+          ? await this.repository.findKeyBackupByUserId(actor.user.id, tx)
+          : null;
+      const historicalRevoked =
         typeof this.repository.listHistoricalRevokedDevicesForUser === 'function'
-          ? this.repository.listHistoricalRevokedDevicesForUser(targetUser!.id, 50, tx)
-          : Promise.resolve([]),
-      ]);
+          ? await this.repository.listHistoricalRevokedDevicesForUser(targetUser!.id, 50, tx)
+          : [];
 
       // Ensure the sync key (if present) always comes first and is never truncated by the 10-device cap.
       const ownBackupFp = ownBackup?.keyFingerprint?.toLowerCase() ?? null;
@@ -1344,20 +1344,22 @@ export class ChatService {
     const { rows, pendingCount, unreadConversationsCount } = await this.repository.runInRlsTx(
       actor.user.id,
       async (tx) => {
-        const [listRows, countPending, countUnread] = await Promise.all([
-          this.repository.listConversationsForUser(
-            {
-              userId: actor.user.id,
-              tab: parsed.data.tab,
-              limit: parsed.data.limit,
-            },
-            tx,
-          ),
-          this.repository.countPendingConversationsForUser(actor.user.id, tx),
+        const listRows = await this.repository.listConversationsForUser(
+          {
+            userId: actor.user.id,
+            tab: parsed.data.tab,
+            limit: parsed.data.limit,
+          },
+          tx,
+        );
+        const countPending = await this.repository.countPendingConversationsForUser(
+          actor.user.id,
+          tx,
+        );
+        const countUnread =
           typeof this.repository.countUnreadPrimaryConversationsForUser === 'function'
-            ? this.repository.countUnreadPrimaryConversationsForUser(actor.user.id, tx)
-            : Promise.resolve(null),
-        ]);
+            ? await this.repository.countUnreadPrimaryConversationsForUser(actor.user.id, tx)
+            : null;
 
         const fallbackUnreadCount =
           countUnread !== null
@@ -3509,14 +3511,14 @@ export class ChatService {
         );
       }
 
-      const [unreadConversationsCount, pendingCount] = await Promise.all([
+      const unreadConversationsCount =
         typeof this.repository.countUnreadPrimaryConversationsForUser === 'function'
-          ? this.repository.countUnreadPrimaryConversationsForUser(actor.user.id, tx)
-          : Promise.resolve(0),
+          ? await this.repository.countUnreadPrimaryConversationsForUser(actor.user.id, tx)
+          : 0;
+      const pendingCount =
         typeof this.repository.countPendingConversationsForUser === 'function'
-          ? this.repository.countPendingConversationsForUser(actor.user.id, tx)
-          : Promise.resolve(0),
-      ]);
+          ? await this.repository.countPendingConversationsForUser(actor.user.id, tx)
+          : 0;
 
       return {
         conversationPublicId: conversation.publicId,
@@ -4029,13 +4031,18 @@ export class ChatService {
       .map((item) => item.row.replyToMessageId)
       .filter((id): id is string => typeof id === 'string' && id.length > 0);
 
-    const [reactionRows, replyMetaMap, pinnedIdSet] = await Promise.all([
+    const reactionRows =
       nonRecalledIds.length > 0 && typeof this.repository.listReactionsForMessageIds === 'function'
-        ? this.repository.listReactionsForMessageIds(params.conversationId, nonRecalledIds, tx)
-        : Promise.resolve([]),
+        ? await this.repository.listReactionsForMessageIds(
+            params.conversationId,
+            nonRecalledIds,
+            tx,
+          )
+        : [];
+    const replyMetaMap =
       replyTargetIds.length > 0 &&
       typeof this.repository.findReplyTargetsMetadataByIds === 'function'
-        ? this.repository.findReplyTargetsMetadataByIds(
+        ? await this.repository.findReplyTargetsMetadataByIds(
             {
               conversationId: params.conversationId,
               messageIds: replyTargetIds,
@@ -4044,11 +4051,11 @@ export class ChatService {
             },
             tx,
           )
-        : Promise.resolve(new Map()),
+        : new Map();
+    const pinnedIdSet =
       typeof this.repository.listPinnedMessageIdsInSet === 'function'
-        ? this.repository.listPinnedMessageIdsInSet(params.conversationId, messageIds, tx)
-        : Promise.resolve(new Set<string>()),
-    ]);
+        ? await this.repository.listPinnedMessageIdsInSet(params.conversationId, messageIds, tx)
+        : new Set<string>();
 
     const reactionsByMessageId = new Map<string, MessageReactionDto[]>();
     for (const r of reactionRows) {

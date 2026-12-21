@@ -304,20 +304,18 @@ export class SocialService {
           tx,
         );
         if (upgraded) {
-          const [updatedActor, updatedTarget] = await Promise.all([
-            this.repository.adjustUserFollowCounters(
-              lockedActor.id,
-              { followingDelta: 1 },
-              currentTime,
-              tx,
-            ),
-            this.repository.adjustUserFollowCounters(
-              lockedTarget.id,
-              { followersDelta: 1 },
-              currentTime,
-              tx,
-            ),
-          ]);
+          const updatedActor = await this.repository.adjustUserFollowCounters(
+            lockedActor.id,
+            { followingDelta: 1 },
+            currentTime,
+            tx,
+          );
+          const updatedTarget = await this.repository.adjustUserFollowCounters(
+            lockedTarget.id,
+            { followersDelta: 1 },
+            currentTime,
+            tx,
+          );
           if (this.notificationService) {
             pendingDispatches.push(
               await this.notificationService.removeFollowRequestNotificationsInTx(tx, {
@@ -357,20 +355,18 @@ export class SocialService {
       );
 
       if (nextStatus === 'following') {
-        const [updatedActor, updatedTarget] = await Promise.all([
-          this.repository.adjustUserFollowCounters(
-            lockedActor.id,
-            { followingDelta: 1 },
-            currentTime,
-            tx,
-          ),
-          this.repository.adjustUserFollowCounters(
-            lockedTarget.id,
-            { followersDelta: 1 },
-            currentTime,
-            tx,
-          ),
-        ]);
+        const updatedActor = await this.repository.adjustUserFollowCounters(
+          lockedActor.id,
+          { followingDelta: 1 },
+          currentTime,
+          tx,
+        );
+        const updatedTarget = await this.repository.adjustUserFollowCounters(
+          lockedTarget.id,
+          { followersDelta: 1 },
+          currentTime,
+          tx,
+        );
         if (this.notificationService) {
           pendingDispatches.push(
             await this.notificationService.recordNotificationInTx(tx, {
@@ -484,20 +480,18 @@ export class SocialService {
       );
 
       if (deletedStatus === 'following') {
-        const [updatedActor, updatedTarget] = await Promise.all([
-          this.repository.adjustUserFollowCounters(
-            lockedActor.id,
-            { followingDelta: -1 },
-            currentTime,
-            tx,
-          ),
-          this.repository.adjustUserFollowCounters(
-            lockedTarget.id,
-            { followersDelta: -1 },
-            currentTime,
-            tx,
-          ),
-        ]);
+        const updatedActor = await this.repository.adjustUserFollowCounters(
+          lockedActor.id,
+          { followingDelta: -1 },
+          currentTime,
+          tx,
+        );
+        const updatedTarget = await this.repository.adjustUserFollowCounters(
+          lockedTarget.id,
+          { followersDelta: -1 },
+          currentTime,
+          tx,
+        );
         return {
           followStatus: 'none' as const,
           followersCount:
@@ -648,20 +642,18 @@ export class SocialService {
         });
       }
 
-      const [, updatedActor] = await Promise.all([
-        this.repository.adjustUserFollowCounters(
-          lockedRequester.id,
-          { followingDelta: 1 },
-          currentTime,
-          tx,
-        ),
-        this.repository.adjustUserFollowCounters(
-          lockedActor.id,
-          { followersDelta: 1 },
-          currentTime,
-          tx,
-        ),
-      ]);
+      await this.repository.adjustUserFollowCounters(
+        lockedRequester.id,
+        { followingDelta: 1 },
+        currentTime,
+        tx,
+      );
+      const updatedActor = await this.repository.adjustUserFollowCounters(
+        lockedActor.id,
+        { followersDelta: 1 },
+        currentTime,
+        tx,
+      );
 
       if (this.notificationService) {
         pendingDispatches.push(
@@ -852,20 +844,18 @@ export class SocialService {
         };
       }
 
-      const [, updatedActor] = await Promise.all([
-        this.repository.adjustUserFollowCounters(
-          lockedFollower.id,
-          { followingDelta: -1 },
-          currentTime,
-          tx,
-        ),
-        this.repository.adjustUserFollowCounters(
-          lockedActor.id,
-          { followersDelta: -1 },
-          currentTime,
-          tx,
-        ),
-      ]);
+      await this.repository.adjustUserFollowCounters(
+        lockedFollower.id,
+        { followingDelta: -1 },
+        currentTime,
+        tx,
+      );
+      const updatedActor = await this.repository.adjustUserFollowCounters(
+        lockedActor.id,
+        { followersDelta: -1 },
+        currentTime,
+        tx,
+      );
 
       return {
         removed: true,

@@ -140,33 +140,31 @@ export class CallRepository {
       };
     }
 
-    const [followRows, blockRows] = await Promise.all([
-      executor
-        .select({
-          followerId: follows.followerId,
-          followeeId: follows.followeeId,
-          status: follows.status,
-        })
-        .from(follows)
-        .where(
-          or(
-            and(eq(follows.followerId, actorUserId), eq(follows.followeeId, targetUserId)),
-            and(eq(follows.followerId, targetUserId), eq(follows.followeeId, actorUserId)),
-          ),
+    const followRows = await executor
+      .select({
+        followerId: follows.followerId,
+        followeeId: follows.followeeId,
+        status: follows.status,
+      })
+      .from(follows)
+      .where(
+        or(
+          and(eq(follows.followerId, actorUserId), eq(follows.followeeId, targetUserId)),
+          and(eq(follows.followerId, targetUserId), eq(follows.followeeId, actorUserId)),
         ),
-      executor
-        .select({
-          blockerId: blocks.blockerId,
-          blockedId: blocks.blockedId,
-        })
-        .from(blocks)
-        .where(
-          or(
-            and(eq(blocks.blockerId, actorUserId), eq(blocks.blockedId, targetUserId)),
-            and(eq(blocks.blockerId, targetUserId), eq(blocks.blockedId, actorUserId)),
-          ),
+      );
+    const blockRows = await executor
+      .select({
+        blockerId: blocks.blockerId,
+        blockedId: blocks.blockedId,
+      })
+      .from(blocks)
+      .where(
+        or(
+          and(eq(blocks.blockerId, actorUserId), eq(blocks.blockedId, targetUserId)),
+          and(eq(blocks.blockerId, targetUserId), eq(blocks.blockedId, actorUserId)),
         ),
-    ]);
+      );
 
     let actorFollowStatus: SocialRelationshipSnapshot['actorFollowStatus'] = 'none';
     let targetFollowStatus: SocialRelationshipSnapshot['targetFollowStatus'] = 'none';
@@ -337,11 +335,9 @@ export class CallRepository {
         continue;
       }
 
-      const [conv, caller, callee] = await Promise.all([
-        this.findConversationById(updated.conversationId, tx),
-        this.findUserById(updated.callerId, tx),
-        this.findUserById(updated.calleeId, tx),
-      ]);
+      const conv = await this.findConversationById(updated.conversationId, tx);
+      const caller = await this.findUserById(updated.callerId, tx);
+      const callee = await this.findUserById(updated.calleeId, tx);
 
       if (conv && caller && callee) {
         swept.push({

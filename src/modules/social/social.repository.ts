@@ -151,33 +151,31 @@ export class SocialRepository {
       return EMPTY_SOCIAL_RELATIONSHIP;
     }
 
-    const [blockRows, followRows] = await Promise.all([
-      executor
-        .select({
-          blockerId: blocks.blockerId,
-          blockedId: blocks.blockedId,
-        })
-        .from(blocks)
-        .where(
-          or(
-            and(eq(blocks.blockerId, actorId), eq(blocks.blockedId, targetId)),
-            and(eq(blocks.blockerId, targetId), eq(blocks.blockedId, actorId)),
-          ),
+    const blockRows = await executor
+      .select({
+        blockerId: blocks.blockerId,
+        blockedId: blocks.blockedId,
+      })
+      .from(blocks)
+      .where(
+        or(
+          and(eq(blocks.blockerId, actorId), eq(blocks.blockedId, targetId)),
+          and(eq(blocks.blockerId, targetId), eq(blocks.blockedId, actorId)),
         ),
-      executor
-        .select({
-          followerId: follows.followerId,
-          followeeId: follows.followeeId,
-          status: follows.status,
-        })
-        .from(follows)
-        .where(
-          or(
-            and(eq(follows.followerId, actorId), eq(follows.followeeId, targetId)),
-            and(eq(follows.followerId, targetId), eq(follows.followeeId, actorId)),
-          ),
+      );
+    const followRows = await executor
+      .select({
+        followerId: follows.followerId,
+        followeeId: follows.followeeId,
+        status: follows.status,
+      })
+      .from(follows)
+      .where(
+        or(
+          and(eq(follows.followerId, actorId), eq(follows.followeeId, targetId)),
+          and(eq(follows.followerId, targetId), eq(follows.followeeId, actorId)),
         ),
-    ]);
+      );
 
     let blockedByActor = false;
     let blockedByTarget = false;

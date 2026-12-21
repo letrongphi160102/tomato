@@ -28,7 +28,7 @@
 - **Never Expose `UUIDv7`**: Internal primary keys `id` generated via `generateUuidV7()` (`src/core/crypto/id.ts`) are strictly restricted to internal Server/DB use; all URLs, APIs, JWTs, and Realtime payloads must accept and return only `public_id` (`generatePublicId()`) or `@handle`.
 - **Deny-by-Default & Uniform `404`**: Resolve `actor` strictly from a verified Access Token; missing permissions or bidirectional blocks must always return a uniform `404 NOT_FOUND`.
 - **CSP-Safe Zod v4**: Every file in `src/` importing `{ z } from 'zod'` must place `import '@/core/validation/zod-config';` on an earlier line (`config({ jitless: true })`).
-- **100% Jargon-Free Bilingual UI (`vi` Default / `en`)**: All end-user UI copy must remain natural Vietnamese (`vi`, default) and natural English (`en`) via `src/lib/i18n/messages/{vi,en}/` with 0% technical jargon — never expose technical terms (_E2EE, AES-256-GCM, ECDH, WebRTC, BOLA, RLS, Milestones M0–M13..._) or developer debug controls in user-facing UI.
+- **100% Jargon-Free Bilingual UI (`vi` Default / `en`)**: All end-user UI copy must remain natural Vietnamese (`vi`, default) and natural English (`en`) via `src/lib/i18n/messages/{vi,en}/` with 0% technical jargon — never expose technical terms (_E2EE, AES-256-GCM, ECDH, WebRTC, BOLA, RLS, Milestones M0–M13..._), raw browser `DOMException` strings (e.g., `NotReadableError`), or developer debug controls in user-facing UI.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

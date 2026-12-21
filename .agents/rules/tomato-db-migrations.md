@@ -14,7 +14,7 @@ description: 'Drizzle ORM, PostgreSQL 16 schema conventions, immutable SQL migra
   - Public identifier `publicId: varchar('public_id', { length: 36 }).notNull().unique()` generated via `generatePublicId()` (CSPRNG UUIDv4) on all API-facing tables.
   - All timestamp columns must use `timestamp(..., { withTimezone: true })` (`TIMESTAMPTZ`).
 - **Constraints & Indexes**: Declare `CHECK` constraints for data invariants (non-negative counters `>= 0`, anti-self-reference `follower_id <> followee_id`, `blocker_id <> blocked_id`, `caller_id <> callee_id`, `pending_messages_sent <= 3`, `edit_count <= 5`, `ciphertext_size_bytes` bounds); use composite foreign keys `(conversation_id, message_id)` on message-scoped child tables (`message_pins`, `message_reactions`); align indexes tightly with query patterns (`varchar_pattern_ops`, `gin_trgm_ops`, `(conversation_id, seq DESC)`).
-- Catch concurrent race conditions with `isPostgresUniqueViolation` and `extractPostgresConstraintName` (`src/core/db/errors.ts`) to handle idempotently or return `409` instead of leaking `500` errors.
+- Catch concurrent race conditions with `isPostgresUniqueViolation` and `extractPostgresConstraintName` (`src/core/db/errors.ts`) to handle idempotently or return `409` instead of leaking `500` errors. When deleting a child row referenced by a nullable parent FK (e.g., `cinema_rooms.current_queue_item_id` → `cinema_queue_items.id` `ON DELETE SET NULL`), always resolve the replacement explicitly (`resolveNextActiveQueueItemId` → `null` when empty) so follow-up `UPDATE`s never write back the deleted ID.
 
 ## 2. Immutability of Committed Migrations (`0000`–`0016`)
 

@@ -527,10 +527,8 @@ export class CallSignalingService {
       // Sweep expired sessions on the callee side (including calls with third parties) without leaking data across RLS.
       await this.repository.sweepStaleCallsForTargetViaDbFunction(lockedPeer.id, tx);
 
-      const [callerBusy, calleeBusy] = await Promise.all([
-        this.repository.hasActiveCallViaDbFunction(actor.user.id, tx),
-        this.repository.hasActiveCallViaDbFunction(lockedPeer.id, tx),
-      ]);
+      const callerBusy = await this.repository.hasActiveCallViaDbFunction(actor.user.id, tx);
+      const calleeBusy = await this.repository.hasActiveCallViaDbFunction(lockedPeer.id, tx);
 
       if (callerBusy || calleeBusy) {
         const busySession = await this.repository.insertCallSession(
@@ -694,14 +692,17 @@ export class CallSignalingService {
       }
 
       const peerUserId = session.callerId === actor.user.id ? session.calleeId : session.callerId;
-      const [peerUser, relationship, conversation, callerUser] = await Promise.all([
-        this.repository.findUserById(peerUserId, tx),
-        this.repository.getRelationshipSnapshot(actor.user.id, peerUserId, tx),
-        this.repository.findConversationById(session.conversationId, tx),
+      const peerUser = await this.repository.findUserById(peerUserId, tx);
+      const relationship = await this.repository.getRelationshipSnapshot(
+        actor.user.id,
+        peerUserId,
+        tx,
+      );
+      const conversation = await this.repository.findConversationById(session.conversationId, tx);
+      const callerUser =
         session.callerId === actor.user.id
-          ? Promise.resolve(null)
-          : this.repository.findUserById(session.callerId, tx),
-      ]);
+          ? null
+          : await this.repository.findUserById(session.callerId, tx);
 
       assertCallAuthorized(actor, 'call:signal', {
         callSession: session,
@@ -904,11 +905,13 @@ export class CallSignalingService {
       const isCallee = session.calleeId === actor.user.id;
       const peerUserId = isCaller ? session.calleeId : session.callerId;
 
-      const [peerUser, relationship, conversation] = await Promise.all([
-        this.repository.findUserById(peerUserId, tx),
-        this.repository.getRelationshipSnapshot(actor.user.id, peerUserId, tx),
-        this.repository.findConversationById(session.conversationId, tx),
-      ]);
+      const peerUser = await this.repository.findUserById(peerUserId, tx);
+      const relationship = await this.repository.getRelationshipSnapshot(
+        actor.user.id,
+        peerUserId,
+        tx,
+      );
+      const conversation = await this.repository.findConversationById(session.conversationId, tx);
 
       assertCallAuthorized(actor, 'call:action', {
         callSession: session,

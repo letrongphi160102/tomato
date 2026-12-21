@@ -198,33 +198,31 @@ export class ChatRepository {
       return EMPTY_SOCIAL_RELATIONSHIP;
     }
 
-    const [blockRows, followRows] = await Promise.all([
-      executor
-        .select({
-          blockerId: blocks.blockerId,
-          blockedId: blocks.blockedId,
-        })
-        .from(blocks)
-        .where(
-          or(
-            and(eq(blocks.blockerId, actorUserId), eq(blocks.blockedId, targetUserId)),
-            and(eq(blocks.blockerId, targetUserId), eq(blocks.blockedId, actorUserId)),
-          ),
+    const blockRows = await executor
+      .select({
+        blockerId: blocks.blockerId,
+        blockedId: blocks.blockedId,
+      })
+      .from(blocks)
+      .where(
+        or(
+          and(eq(blocks.blockerId, actorUserId), eq(blocks.blockedId, targetUserId)),
+          and(eq(blocks.blockerId, targetUserId), eq(blocks.blockedId, actorUserId)),
         ),
-      executor
-        .select({
-          followerId: follows.followerId,
-          followeeId: follows.followeeId,
-          status: follows.status,
-        })
-        .from(follows)
-        .where(
-          or(
-            and(eq(follows.followerId, actorUserId), eq(follows.followeeId, targetUserId)),
-            and(eq(follows.followerId, targetUserId), eq(follows.followeeId, actorUserId)),
-          ),
+      );
+    const followRows = await executor
+      .select({
+        followerId: follows.followerId,
+        followeeId: follows.followeeId,
+        status: follows.status,
+      })
+      .from(follows)
+      .where(
+        or(
+          and(eq(follows.followerId, actorUserId), eq(follows.followeeId, targetUserId)),
+          and(eq(follows.followerId, targetUserId), eq(follows.followeeId, actorUserId)),
         ),
-    ]);
+      );
 
     let blockedByActor = false;
     let blockedByTarget = false;
@@ -1721,31 +1719,29 @@ export class ChatRepository {
     }
 
     const uniqueIds = Array.from(new Set(params.messageIds));
-    const [targetRows, deletionRows] = await Promise.all([
-      executor
-        .select({
-          id: messages.id,
-          publicId: messages.publicId,
-          senderPublicId: users.publicId,
-          seq: messages.seq,
-          messageType: messages.messageType,
-          recalledAt: messages.recalledAt,
-        })
-        .from(messages)
-        .innerJoin(users, eq(messages.senderId, users.id))
-        .where(
-          and(eq(messages.conversationId, params.conversationId), inArray(messages.id, uniqueIds)),
+    const targetRows = await executor
+      .select({
+        id: messages.id,
+        publicId: messages.publicId,
+        senderPublicId: users.publicId,
+        seq: messages.seq,
+        messageType: messages.messageType,
+        recalledAt: messages.recalledAt,
+      })
+      .from(messages)
+      .innerJoin(users, eq(messages.senderId, users.id))
+      .where(
+        and(eq(messages.conversationId, params.conversationId), inArray(messages.id, uniqueIds)),
+      );
+    const deletionRows = await executor
+      .select({ messageId: messageUserDeletions.messageId })
+      .from(messageUserDeletions)
+      .where(
+        and(
+          eq(messageUserDeletions.userId, params.viewerUserId),
+          inArray(messageUserDeletions.messageId, uniqueIds),
         ),
-      executor
-        .select({ messageId: messageUserDeletions.messageId })
-        .from(messageUserDeletions)
-        .where(
-          and(
-            eq(messageUserDeletions.userId, params.viewerUserId),
-            inArray(messageUserDeletions.messageId, uniqueIds),
-          ),
-        ),
-    ]);
+      );
 
     const deletedSet = new Set(deletionRows.map((d) => d.messageId));
     for (const row of targetRows) {
