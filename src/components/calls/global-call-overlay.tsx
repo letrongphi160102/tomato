@@ -74,7 +74,7 @@ export function GlobalCallOverlay() {
             <div
               role="status"
               aria-live="polite"
-              className="fixed top-16 left-1/2 z-[70] flex w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border bg-background/95 px-4 py-3 text-sm text-foreground shadow-xl backdrop-blur"
+              className="hud-popover fixed top-16 left-1/2 z-[70] flex w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-border/90 bg-popover/95 px-4 py-3 text-sm text-popover-foreground backdrop-blur-xl animate-in fade-in-0 slide-in-from-top-2 duration-150"
             >
               <span className="leading-snug">{call.noticeMessage}</span>
               <button

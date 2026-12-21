@@ -142,7 +142,7 @@ export function EmojiPickerPopover({
                 bottom: `${coords.bottom}px`,
                 left: `${coords.left}px`,
               }}
-              className="fixed z-[60] w-[min(18rem,calc(100vw-1.5rem))] rounded-2xl border bg-background p-3 shadow-xl"
+              className="hud-popover fixed z-[60] w-[min(18rem,calc(100vw-1.5rem))] rounded-2xl border border-border/90 bg-popover/95 p-3 text-popover-foreground backdrop-blur-xl animate-in fade-in-0 zoom-in-95 duration-150"
             >
               <div className="mb-2 flex flex-wrap items-center gap-1 border-b pb-2">
                 {CHAT_EMOJI_CATEGORIES.map((category) => (

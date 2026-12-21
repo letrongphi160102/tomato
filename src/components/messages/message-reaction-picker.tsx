@@ -144,7 +144,7 @@ export function MessageReactionPicker({
       aria-label={t('messages.emoji.reactionDialogAria')}
       style={{ top: `${coords.top}px`, left: `${coords.left}px` }}
       onClick={(event) => event.stopPropagation()}
-      className="fixed z-[60] rounded-2xl border bg-background/95 p-1.5 shadow-xl backdrop-blur-sm"
+      className="hud-popover fixed z-[60] rounded-2xl border border-border/90 bg-popover/95 p-1.5 text-popover-foreground backdrop-blur-xl animate-in fade-in-0 zoom-in-95 duration-150"
     >
       <div className="flex items-center gap-0.5">
         {QUICK_REACTION_EMOJIS.map((emoji) => {

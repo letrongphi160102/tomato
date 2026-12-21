@@ -166,11 +166,11 @@ export function PinnedMessagesBar({
               aria-modal="true"
               aria-label={t('messages.pinnedBar.modalAria')}
               onClick={onCloseList}
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in-0 duration-150"
             >
               <div
                 onClick={(event) => event.stopPropagation()}
-                className="flex max-h-[80vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl"
+                className="hud-popover flex max-h-[80vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border/90 bg-popover/95 text-popover-foreground backdrop-blur-xl animate-in zoom-in-95 duration-150"
               >
                 <header className="flex items-center justify-between border-b px-4 py-3.5">
                   <div className="flex items-center gap-2">

@@ -194,7 +194,7 @@ export const ChatInfoDrawer = React.memo(function ChatInfoDrawer({
         ref={panelRef}
         tabIndex={-1}
         aria-label={t('messages.infoDrawer.asideAria')}
-        className="flex h-full w-full flex-col bg-card text-card-foreground focus:outline-none sm:w-[320px] sm:border-l sm:border-border/80 sm:shadow-[-12px_0_32px_-16px_rgba(0,0,0,0.2)] dark:sm:shadow-[-16px_0_36px_-14px_rgba(0,0,0,0.65)]"
+        className="flex h-full w-full flex-col bg-popover/96 text-popover-foreground backdrop-blur-xl focus:outline-none sm:w-[320px] sm:border-l sm:border-border/90 sm:shadow-[-16px_0_40px_-20px_rgba(0,0,0,0.22)] dark:sm:shadow-[-18px_0_44px_-16px_rgba(0,0,0,0.68)]"
       >
         {/* Header: mobile push-style back button, desktop close button */}
         <div className="flex items-center justify-between gap-2 border-b border-border/75 px-3 py-2.5 sm:px-4">

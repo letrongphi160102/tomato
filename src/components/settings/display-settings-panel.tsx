@@ -68,20 +68,20 @@ function ThemeMiniPreview({ mode }: { readonly mode: UiThemeMode }) {
     return (
       <div
         aria-hidden="true"
-        className="grid h-20 w-full grid-cols-2 overflow-hidden rounded-lg border border-border/80 shadow-2xs"
+        className="grid h-20 w-full grid-cols-2 overflow-hidden rounded-xl border border-border/85"
       >
-        <div className="flex flex-col justify-between bg-[#ffffff] p-2">
-          <div className="h-2 w-8 rounded-full bg-[#e5e7eb]" />
+        <div className="flex flex-col justify-between bg-[#f4f6fa] p-2">
+          <div className="h-2 w-8 rounded-full bg-[#dce2ee]" />
           <div className="space-y-1">
-            <div className="h-2.5 w-11 rounded-md bg-[#f3f4f6]" />
-            <div className="ml-auto h-2.5 w-9 rounded-md bg-[#ef5b5b]" />
+            <div className="h-2.5 w-11 rounded-md bg-[#ffffff] ring-1 ring-black/6" />
+            <div className="ml-auto h-2.5 w-9 rounded-md bg-[#e24a40]" />
           </div>
         </div>
-        <div className="flex flex-col justify-between border-l border-white/10 bg-[#181a20] p-2">
-          <div className="h-2 w-8 rounded-full bg-[#2b2f3a]" />
+        <div className="flex flex-col justify-between border-l border-white/10 bg-[#0b0f17] p-2">
+          <div className="h-2 w-8 rounded-full bg-[#242e42]" />
           <div className="space-y-1">
-            <div className="h-2.5 w-11 rounded-md bg-[#262a34]" />
-            <div className="ml-auto h-2.5 w-9 rounded-md bg-[#f27171]" />
+            <div className="h-2.5 w-11 rounded-md bg-[#161e2e] ring-1 ring-white/8" />
+            <div className="ml-auto h-2.5 w-9 rounded-md bg-[#f26355]" />
           </div>
         </div>
       </div>
@@ -93,18 +93,23 @@ function ThemeMiniPreview({ mode }: { readonly mode: UiThemeMode }) {
     <div
       aria-hidden="true"
       className={cn(
-        'flex h-20 w-full flex-col justify-between overflow-hidden rounded-lg border p-2.5 shadow-2xs',
-        isDark ? 'border-white/15 bg-[#181a20]' : 'border-black/10 bg-[#ffffff]',
+        'flex h-20 w-full flex-col justify-between overflow-hidden rounded-xl border p-2.5',
+        isDark ? 'border-white/12 bg-[#0b0f17]' : 'border-black/8 bg-[#f4f6fa]',
       )}
     >
       <div className="flex items-center justify-between">
-        <div className={cn('h-2 w-12 rounded-full', isDark ? 'bg-[#2e3340]' : 'bg-[#e5e7eb]')} />
-        <div className={cn('size-3 rounded-full', isDark ? 'bg-[#f27171]' : 'bg-[#ef5b5b]')} />
+        <div className={cn('h-2 w-12 rounded-full', isDark ? 'bg-[#242e42]' : 'bg-[#dce2ee]')} />
+        <div className={cn('size-2.5 rounded-full', isDark ? 'bg-[#f26355]' : 'bg-[#e24a40]')} />
       </div>
       <div className="space-y-1.5">
-        <div className={cn('h-2.5 w-3/5 rounded-md', isDark ? 'bg-[#262a34]' : 'bg-[#f3f4f6]')} />
         <div
-          className={cn('ml-auto h-2.5 w-2/5 rounded-md', isDark ? 'bg-[#f27171]' : 'bg-[#ef5b5b]')}
+          className={cn(
+            'h-2.5 w-3/5 rounded-md',
+            isDark ? 'bg-[#161e2e] ring-1 ring-white/8' : 'bg-[#ffffff] ring-1 ring-black/6',
+          )}
+        />
+        <div
+          className={cn('ml-auto h-2.5 w-2/5 rounded-md', isDark ? 'bg-[#f26355]' : 'bg-[#e24a40]')}
         />
       </div>
     </div>
@@ -236,9 +241,9 @@ export function DisplaySettingsPanel() {
                   aria-checked={isSelected}
                   onClick={() => setThemeMode(option.mode)}
                   className={cn(
-                    'group relative flex flex-col rounded-2xl border p-3.5 text-left transition-[color,background-color,border-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'group relative flex flex-col rounded-2xl border p-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     isSelected
-                      ? 'border-primary bg-primary/[0.06] shadow-[inset_0_1px_0_var(--surface-bevel),0_2.5px_0_color-mix(in_oklch,var(--primary)_45%,transparent),0_8px_18px_-8px_var(--btn-primary-glow)] ring-1 ring-primary/30'
+                      ? 'hud-option-selected transition-[border-color,box-shadow,transform] duration-150 active:scale-[0.985]'
                       : 'hud-btn-outline',
                   )}
                 >
@@ -327,9 +332,9 @@ export function DisplaySettingsPanel() {
                   aria-checked={isSelected}
                   onClick={() => void setLocale(option.locale)}
                   className={cn(
-                    'group relative flex flex-col rounded-2xl border p-3.5 text-left transition-[color,background-color,border-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'group relative flex flex-col rounded-2xl border p-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     isSelected
-                      ? 'border-primary bg-primary/[0.06] shadow-[inset_0_1px_0_var(--surface-bevel),0_2.5px_0_color-mix(in_oklch,var(--primary)_45%,transparent),0_8px_18px_-8px_var(--btn-primary-glow)] ring-1 ring-primary/30'
+                      ? 'hud-option-selected transition-[border-color,box-shadow,transform] duration-150 active:scale-[0.985]'
                       : 'hud-btn-outline',
                   )}
                 >

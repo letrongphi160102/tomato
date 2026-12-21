@@ -248,9 +248,9 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
   const isBlocked = isSubmitting || retryAfterSeconds > 0 || status === 'success';
 
   return (
-    <div className="w-full space-y-5 rounded-2xl border border-border/75 bg-card p-6 shadow-[0_2px_18px_-8px_rgba(0,0,0,0.09)] dark:shadow-[0_2px_16px_-4px_rgba(0,0,0,0.4)] sm:p-7">
+    <div className="hud-card w-full space-y-5 rounded-2xl border border-border/90 bg-card/95 p-6 backdrop-blur-xs sm:p-7">
       <div className="space-y-1">
-        <h2 className="text-xl font-bold tracking-tight text-foreground sm:text-[22px]">
+        <h2 className="text-xl font-semibold tracking-tight text-foreground sm:text-[22px]">
           {t('auth.login.heading')}
         </h2>
       </div>
@@ -395,7 +395,7 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
           </div>
         ) : null}
 
-        <Button type="submit" size="lg" className="h-11 w-full rounded-full" disabled={isBlocked}>
+        <Button type="submit" size="lg" className="h-11 w-full rounded-xl" disabled={isBlocked}>
           {isSubmitting ? (
             <>
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -419,7 +419,7 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
       </form>
 
       <div className="border-t pt-5">
-        <Button asChild variant="outline" size="lg" className="h-11 w-full rounded-full">
+        <Button asChild variant="outline" size="lg" className="h-11 w-full rounded-xl">
           <Link href="/register">{t('auth.login.createAccountLink')}</Link>
         </Button>
       </div>

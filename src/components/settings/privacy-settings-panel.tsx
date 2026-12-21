@@ -297,7 +297,7 @@ export function PrivacySettingsPanel({
   return (
     <>
       <div className="space-y-5 sm:space-y-6">
-        <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+        <Card className="gap-0 overflow-hidden rounded-2xl border-border/90 py-0 sm:rounded-3xl">
           <CardHeader className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
             <div className="flex items-start gap-3">
               <span
@@ -400,7 +400,7 @@ export function PrivacySettingsPanel({
           </CardContent>
         </Card>
 
-        <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+        <Card className="gap-0 overflow-hidden rounded-2xl border-border/90 py-0 sm:rounded-3xl">
           <CardHeader className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
             <div className="flex items-start gap-3">
               <span
@@ -512,7 +512,7 @@ export function PrivacySettingsPanel({
           </CardContent>
         </Card>
 
-        <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+        <Card className="gap-0 overflow-hidden rounded-2xl border-border/90 py-0 sm:rounded-3xl">
           <CardHeader className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
             <div className="flex items-start gap-3">
               <span

@@ -266,7 +266,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
   if (blockedLocally) {
     return (
       <div className="mx-auto max-w-lg py-12">
-        <div className="hud-card rounded-2xl border border-border/80 bg-card/96 px-6 py-12 text-center backdrop-blur-xs">
+        <div className="hud-card rounded-2xl border border-border/90 bg-card/95 px-6 py-12 text-center backdrop-blur-xs">
           <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
             <UserX className="size-6" aria-hidden="true" />
           </div>
@@ -301,7 +301,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
       <div className="mx-auto max-w-4xl space-y-8">
         <section
           aria-label={t('profile.sectionAria')}
-          className="hud-card rounded-2xl border border-border/80 bg-card/96 p-5 backdrop-blur-xs sm:rounded-3xl sm:p-8"
+          className="hud-card rounded-2xl border border-border/90 bg-card/95 p-5 backdrop-blur-xs sm:rounded-3xl sm:p-8"
         >
           <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start sm:gap-10">
             <div className="relative shrink-0">
@@ -321,7 +321,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
 
             <div className="flex min-w-0 flex-1 flex-col items-center text-center sm:items-start sm:text-left">
               <div className="flex flex-wrap items-center justify-center gap-2.5 sm:justify-start">
-                <h1 className="truncate font-mono text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                <h1 className="truncate font-mono text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
                   @{profile.handle}
                 </h1>
 
@@ -459,24 +459,24 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                     <button
                       type="button"
                       onClick={() => setActiveListModal('followers')}
-                      className="group flex items-baseline gap-1.5 rounded-lg px-2 py-1 transition-colors hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="group flex items-baseline gap-1.5 rounded-lg px-2 py-1 transition-[color,background-color,transform] duration-150 hover:bg-accent/70 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <dt className="order-2 text-muted-foreground group-hover:text-foreground">
                         {t('profile.followers')}
                       </dt>
-                      <dd className="order-1 font-mono text-base font-bold tabular-nums text-foreground">
+                      <dd className="order-1 font-mono text-base font-semibold tabular-nums text-foreground">
                         {formatLocalizedNumber(profile.followersCount, locale)}
                       </dd>
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveListModal('following')}
-                      className="group flex items-baseline gap-1.5 rounded-lg px-2 py-1 transition-colors hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="group flex items-baseline gap-1.5 rounded-lg px-2 py-1 transition-[color,background-color,transform] duration-150 hover:bg-accent/70 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <dt className="order-2 text-muted-foreground group-hover:text-foreground">
                         {t('profile.following')}
                       </dt>
-                      <dd className="order-1 font-mono text-base font-bold tabular-nums text-foreground">
+                      <dd className="order-1 font-mono text-base font-semibold tabular-nums text-foreground">
                         {formatLocalizedNumber(profile.followingCount, locale)}
                       </dd>
                     </button>
@@ -485,13 +485,13 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
                   <>
                     <div className="flex items-baseline gap-1.5">
                       <dt className="order-2 text-muted-foreground">{t('profile.followers')}</dt>
-                      <dd className="order-1 font-mono text-base font-bold tabular-nums text-foreground">
+                      <dd className="order-1 font-mono text-base font-semibold tabular-nums text-foreground">
                         {formatLocalizedNumber(profile.followersCount, locale)}
                       </dd>
                     </div>
                     <div className="flex items-baseline gap-1.5">
                       <dt className="order-2 text-muted-foreground">{t('profile.following')}</dt>
-                      <dd className="order-1 font-mono text-base font-bold tabular-nums text-foreground">
+                      <dd className="order-1 font-mono text-base font-semibold tabular-nums text-foreground">
                         {formatLocalizedNumber(profile.followingCount, locale)}
                       </dd>
                     </div>
@@ -527,7 +527,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
 
         {profile.isPrivate && !profile.canViewConnections ? (
           <section aria-label={t('profile.privateAccountAria')}>
-            <div className="rounded-2xl border border-border/75 bg-card px-6 py-14 text-center shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:rounded-3xl">
+            <div className="hud-card rounded-2xl border border-border/90 bg-card/95 px-6 py-14 text-center backdrop-blur-xs sm:rounded-3xl">
               <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-muted text-foreground ring-1 ring-border/70">
                 <Lock className="size-6" aria-hidden="true" />
               </div>
@@ -548,7 +548,7 @@ export function ProfileView({ initialProfile, initialPendingRequestsCount = 0 }:
               </div>
             </div>
 
-            <div className="rounded-2xl border border-dashed border-border/80 bg-card/85 px-6 py-14 text-center sm:rounded-3xl">
+            <div className="hud-card rounded-2xl border border-dashed border-border/90 bg-card/85 px-6 py-14 text-center backdrop-blur-xs sm:rounded-3xl">
               <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-muted/75 text-muted-foreground ring-1 ring-border/60">
                 <Camera className="size-6" aria-hidden="true" />
               </div>

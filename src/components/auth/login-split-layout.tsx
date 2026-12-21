@@ -26,7 +26,7 @@ export function LoginSplitLayout({ children }: LoginSplitLayoutProps) {
       <div className="grid min-h-dvh lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <section
           aria-label={t('common.brandIntroAria')}
-          className="hidden flex-col justify-between border-r border-border/75 bg-background px-10 py-7 lg:flex xl:px-16 xl:py-9"
+          className="hidden flex-col justify-between border-r border-border/80 bg-background/75 px-10 py-7 backdrop-blur-xs lg:flex xl:px-16 xl:py-9"
         >
           <div>
             <TomatoLogo size="md" priority />
@@ -47,7 +47,7 @@ export function LoginSplitLayout({ children }: LoginSplitLayoutProps) {
             </div>
 
             <div className="max-w-lg text-center">
-              <h1 className="text-2xl font-bold leading-snug tracking-tight text-foreground xl:text-3xl 2xl:text-[2.125rem]">
+              <h1 className="text-2xl font-semibold leading-snug tracking-tight text-foreground xl:text-3xl 2xl:text-[2.125rem]">
                 {t('common.brandHeroLead')}{' '}
                 <span className="text-primary">{t('common.brandHeroHighlight')}</span>
               </h1>

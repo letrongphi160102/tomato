@@ -196,11 +196,11 @@ export function ForwardMessageModal({
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in-0 duration-150"
     >
       <div
         onClick={(event) => event.stopPropagation()}
-        className="flex max-h-[82vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl"
+        className="hud-popover flex max-h-[82vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border/90 bg-popover/95 text-popover-foreground backdrop-blur-xl animate-in zoom-in-95 duration-150"
       >
         {/* Header */}
         <header className="relative flex items-center justify-center border-b px-4 py-3.5">

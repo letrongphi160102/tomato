@@ -335,7 +335,7 @@ export function CinemaHubView({ currentUserPublicId, currentUserDisplayName }: C
       {myActiveRoom ? (
         <section
           aria-label={t('cinema.hub.myActiveBadge')}
-          className="hud-card relative overflow-hidden rounded-2xl border border-primary/40 bg-card/96 backdrop-blur-xs"
+          className="hud-card relative overflow-hidden rounded-2xl border border-primary/40 bg-card/95 backdrop-blur-xs"
         >
           <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-3.5">
@@ -421,7 +421,7 @@ export function CinemaHubView({ currentUserPublicId, currentUserDisplayName }: C
             onClick={() => void loadLobby({ silent: true })}
             disabled={refreshing || loading}
             aria-label="Refresh"
-            className="inline-flex size-9 cursor-pointer items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+            className="inline-flex size-9 cursor-pointer items-center justify-center rounded-xl text-muted-foreground transition-[color,background-color,transform] duration-150 hover:bg-accent hover:text-foreground active:scale-95 disabled:opacity-50"
           >
             <RefreshCw className={cn('size-4', refreshing && 'animate-spin')} aria-hidden="true" />
           </button>
@@ -466,7 +466,7 @@ export function CinemaHubView({ currentUserPublicId, currentUserDisplayName }: C
                 key={room.public_id}
                 type="button"
                 onClick={() => router.push(`/cinema/${room.public_id}`)}
-                className="hud-card group cursor-pointer overflow-hidden rounded-2xl border border-border/80 bg-card/96 text-left backdrop-blur-xs transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:border-primary/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="hud-card-interactive group cursor-pointer overflow-hidden rounded-2xl border border-border/90 bg-card/95 text-left backdrop-blur-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {/* 16:9 Screening Poster */}
                 <div className="relative aspect-video w-full overflow-hidden bg-zinc-950">
@@ -549,16 +549,16 @@ export function CinemaHubView({ currentUserPublicId, currentUserDisplayName }: C
               role="dialog"
               aria-modal="true"
               aria-labelledby="cinema-create-title"
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in-0 duration-150"
               onClick={(event) => {
                 if (event.target === event.currentTarget && !creating) {
                   setCreateOpen(false);
                 }
               }}
             >
-              <div className="w-full max-w-md overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+              <div className="hud-popover w-full max-w-md overflow-hidden rounded-2xl border border-border/90 bg-popover/95 text-popover-foreground backdrop-blur-xl animate-in zoom-in-95 duration-150">
                 <div className="flex items-center justify-between border-b border-border/80 px-5 py-3.5">
-                  <h2 id="cinema-create-title" className="text-base font-bold text-foreground">
+                  <h2 id="cinema-create-title" className="text-base font-semibold text-foreground">
                     {t('cinema.createModal.title')}
                   </h2>
                   <button

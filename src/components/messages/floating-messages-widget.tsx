@@ -959,7 +959,7 @@ export function FloatingMessagesWidget({
             className="hud-pill relative flex size-12 cursor-pointer items-center justify-center rounded-full font-display text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-11 md:w-auto md:gap-2.5 md:px-4 md:py-2.5"
           >
             <span className="relative inline-flex items-center justify-center">
-              <MessageCircle className="size-5" aria-hidden="true" />
+              <MessageCircle className="size-4.5" strokeWidth={1.75} aria-hidden="true" />
             </span>
             <span className="hidden md:inline">{t('messages.launcher.label')}</span>
             {unreadMessagesCount > 0 ? (
@@ -975,12 +975,12 @@ export function FloatingMessagesWidget({
           <section
             role="dialog"
             aria-label={t('messages.launcher.dialogAria')}
-            className="hud-popover flex h-[520px] max-h-[calc(100dvh-6rem-env(safe-area-inset-bottom))] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-border/85 bg-popover/98 text-popover-foreground backdrop-blur-md animate-in fade-in-0 zoom-in-95 duration-150 sm:w-[372px] md:max-h-[calc(100dvh-6rem)]"
+            className="hud-popover flex h-[520px] max-h-[calc(100dvh-6rem-env(safe-area-inset-bottom))] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-border/90 bg-popover/95 text-popover-foreground backdrop-blur-xl animate-in fade-in-0 zoom-in-95 duration-150 sm:w-[372px] md:max-h-[calc(100dvh-6rem)]"
           >
             {needsMandatoryPinCreate && currentUserPublicId ? (
               <>
                 <header className="flex items-center justify-between border-b px-4 py-3">
-                  <h2 className="text-sm font-bold text-foreground">
+                  <h2 className="text-sm font-semibold text-foreground">
                     {t('messages.launcher.label')}
                   </h2>
                   <Button

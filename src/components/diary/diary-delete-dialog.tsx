@@ -66,11 +66,11 @@ export function DiaryDeleteDialog({
           onCancel();
         }
       }}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in-0 duration-150"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-3xl border border-border/80 bg-card p-6 shadow-2xl"
+        className="hud-popover w-full max-w-md rounded-3xl border border-border/90 bg-popover/95 p-6 text-popover-foreground backdrop-blur-xl animate-in zoom-in-95 duration-150"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">

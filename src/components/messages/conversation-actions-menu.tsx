@@ -57,7 +57,7 @@ export function ConversationActionsMenu({
           aria-label={t('messages.convActions.menuAria', { name: peerFullName })}
           onClick={(event) => event.stopPropagation()}
           className={cn(
-            'inline-flex shrink-0 items-center justify-center rounded-full text-muted-foreground transition-all hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            'inline-flex shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[color,background-color,opacity,transform] duration-150 hover:bg-muted hover:text-foreground active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             compact ? 'size-7' : 'size-8',
             alwaysVisible || open
               ? 'opacity-100'

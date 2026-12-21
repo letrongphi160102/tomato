@@ -6,6 +6,7 @@ import { Play } from 'lucide-react';
 
 import flappyOrbsCoverImg from '@/assets/images/games/flappyorbs.png';
 import sudokuCoverImg from '@/assets/images/games/sudoku.png';
+import { Button } from '@/components/ui/button';
 import { useT } from '@/lib/i18n/locale-context';
 
 export function GamesHubView() {
@@ -16,7 +17,7 @@ export function GamesHubView() {
       <header className="space-y-1">
         <h1
           id="games-hub-heading"
-          className="text-2xl font-bold tracking-tight text-foreground sm:text-[26px]"
+          className="text-2xl font-semibold tracking-tight text-foreground sm:text-[26px]"
         >
           {t('games.hub.heading')}
         </h1>
@@ -24,7 +25,7 @@ export function GamesHubView() {
       </header>
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
-        <article className="hud-card group flex flex-col rounded-2xl border border-border/80 bg-card/96 p-5 backdrop-blur-xs transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-primary/40">
+        <article className="hud-card-interactive group flex flex-col rounded-2xl border border-border/90 bg-card/95 p-5 backdrop-blur-xs">
           <Link
             href="/games/sudoku"
             aria-label={t('games.hub.sudokuOpenAria')}
@@ -34,28 +35,27 @@ export function GamesHubView() {
               src={sudokuCoverImg}
               alt={t('games.hub.sudokuImageAlt')}
               priority
-              className="h-44 w-auto rounded-xl object-contain transition-transform duration-200 group-hover:scale-[1.03]"
+              className="h-44 w-auto rounded-xl object-contain transition-transform duration-200 group-hover:scale-[1.025]"
             />
           </Link>
 
           <div className="mt-4 flex flex-1 flex-col">
-            <h2 className="text-center text-lg font-bold tracking-tight text-foreground">
+            <h2 className="text-center text-lg font-semibold tracking-tight text-foreground">
               {t('games.hub.sudokuTitle')}
             </h2>
 
             <div className="mt-auto pt-4">
-              <Link
-                href="/games/sudoku"
-                className="hud-btn-primary inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-4 font-display text-sm font-semibold tracking-[-0.01em] text-primary-foreground transition-[color,background-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10"
-              >
-                <Play className="size-4 fill-current" aria-hidden="true" />
-                <span>{t('games.hub.playButton')}</span>
-              </Link>
+              <Button asChild className="h-11 w-full sm:h-10">
+                <Link href="/games/sudoku">
+                  <Play className="size-4 fill-current" aria-hidden="true" />
+                  <span>{t('games.hub.playButton')}</span>
+                </Link>
+              </Button>
             </div>
           </div>
         </article>
 
-        <article className="hud-card group flex flex-col rounded-2xl border border-border/80 bg-card/96 p-5 backdrop-blur-xs transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-primary/40">
+        <article className="hud-card-interactive group flex flex-col rounded-2xl border border-border/90 bg-card/95 p-5 backdrop-blur-xs">
           <Link
             href="/games/flappy-orbs"
             aria-label={t('games.hub.flappyOrbsOpenAria')}
@@ -65,23 +65,22 @@ export function GamesHubView() {
               src={flappyOrbsCoverImg}
               alt={t('games.hub.flappyOrbsImageAlt')}
               priority
-              className="h-44 w-44 rounded-xl object-cover shadow-xs transition-transform duration-200 group-hover:scale-[1.03]"
+              className="h-44 w-44 rounded-xl object-cover shadow-xs transition-transform duration-200 group-hover:scale-[1.025]"
             />
           </Link>
 
           <div className="mt-4 flex flex-1 flex-col">
-            <h2 className="text-center text-lg font-bold tracking-tight text-foreground">
+            <h2 className="text-center text-lg font-semibold tracking-tight text-foreground">
               {t('games.hub.flappyOrbsTitle')}
             </h2>
 
             <div className="mt-auto pt-4">
-              <Link
-                href="/games/flappy-orbs"
-                className="hud-btn-primary inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-4 font-display text-sm font-semibold tracking-[-0.01em] text-primary-foreground transition-[color,background-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10"
-              >
-                <Play className="size-4 fill-current" aria-hidden="true" />
-                <span>{t('games.hub.playButton')}</span>
-              </Link>
+              <Button asChild className="h-11 w-full sm:h-10">
+                <Link href="/games/flappy-orbs">
+                  <Play className="size-4 fill-current" aria-hidden="true" />
+                  <span>{t('games.hub.playButton')}</span>
+                </Link>
+              </Button>
             </div>
           </div>
         </article>

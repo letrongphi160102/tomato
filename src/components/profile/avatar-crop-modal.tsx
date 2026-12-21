@@ -176,9 +176,9 @@ function AvatarCropDialogBody({
       role="dialog"
       aria-modal="true"
       aria-labelledby="avatar-crop-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in-0 duration-150"
     >
-      <div className="w-full max-w-lg overflow-hidden rounded-2xl border bg-background shadow-2xl">
+      <div className="hud-popover w-full max-w-lg overflow-hidden rounded-2xl border border-border/90 bg-popover/95 text-popover-foreground backdrop-blur-xl animate-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between border-b px-5 py-4">
           <div>
             <h2 id="avatar-crop-title" className="text-base font-semibold text-foreground">

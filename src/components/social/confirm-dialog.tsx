@@ -59,14 +59,14 @@ export function ConfirmDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[3px] animate-in fade-in-0 duration-150"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in-0 duration-150"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !loading) {
           onClose();
         }
       }}
     >
-      <div className="hud-popover max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border/85 bg-popover/98 text-popover-foreground backdrop-blur-md animate-in zoom-in-95 duration-150">
+      <div className="hud-popover max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border/90 bg-popover/95 text-popover-foreground backdrop-blur-xl animate-in zoom-in-95 duration-150">
         <div className="flex items-start justify-between gap-4 px-5 pt-5">
           <div className="space-y-1.5">
             <h2 id={titleId} className="text-base font-semibold tracking-tight text-foreground">

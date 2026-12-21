@@ -136,14 +136,14 @@ export function ShareProfileModal({ open, handle, onClose }: ShareProfileModalPr
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in-0 duration-150"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           handleDismiss();
         }
       }}
     >
-      <div className="w-full max-w-sm overflow-hidden rounded-2xl border bg-background shadow-2xl">
+      <div className="hud-popover w-full max-w-sm overflow-hidden rounded-2xl border border-border/90 bg-popover/95 text-popover-foreground backdrop-blur-xl animate-in zoom-in-95 duration-150">
         <div className="relative flex items-center justify-center border-b px-4 py-3.5">
           <h2 id={titleId} className="text-sm font-semibold text-foreground">
             {t('profile.shareModal.title')}

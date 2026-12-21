@@ -321,7 +321,7 @@ export function ActiveCallScreen({
             aria-label={t('calls.active.switchPipAria')}
             title={t('calls.active.switchPipTitle')}
             className={cn(
-              'absolute z-10 h-40 w-28 overflow-hidden rounded-2xl border border-white/25 bg-zinc-900 shadow-2xl transition-all hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:h-48 sm:w-36',
+              'absolute z-10 h-40 w-28 overflow-hidden rounded-2xl border border-white/25 bg-zinc-900 shadow-2xl transition-[transform,border-color,box-shadow] duration-150 hover:scale-[1.02] hover:border-white/40 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:h-48 sm:w-36',
               PIP_CORNER_CLASS[currentCorner],
             )}
           >
@@ -345,7 +345,7 @@ export function ActiveCallScreen({
           aria-pressed={isMicMuted}
           title={isMicMuted ? t('calls.active.unmuteMic') : t('calls.active.muteMic')}
           className={cn(
-            'flex size-14 items-center justify-center rounded-full backdrop-blur-md transition-[color,background-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
+            'flex size-14 items-center justify-center rounded-full backdrop-blur-md transition-[color,background-color,transform] duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
             isMicMuted
               ? 'bg-white text-zinc-950 hover:bg-zinc-200'
               : 'bg-white/15 text-white hover:bg-white/25',

@@ -132,9 +132,9 @@ export function SeeMoreMenu({
           {loggingOut ? (
             <Loader2 className="size-4.5 animate-spin" aria-hidden="true" />
           ) : (
-            <Menu className="size-4.5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+            <Menu className="size-4.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           )}
-          <span className="hidden font-mono text-[13px] font-bold tracking-[0.08em] sm:inline">
+          <span className="hidden font-display text-[13px] font-semibold sm:inline">
             {loggingOut ? t('navigation.sidebar.loggingOut') : t('navigation.topBar.menuLabel')}
           </span>
           {unreadMessagesCount > 0 ? (

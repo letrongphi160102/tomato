@@ -172,7 +172,7 @@ export function ForgotPasswordForm() {
 
   if (status === 'success') {
     return (
-      <Card className="w-full shadow-md">
+      <Card className="w-full">
         <CardHeader className="items-center text-center">
           <div className="mb-2 flex size-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
             <MailCheck className="size-6" aria-hidden="true" />
@@ -221,7 +221,7 @@ export function ForgotPasswordForm() {
   const isBlocked = isSubmitting || retryAfterSeconds > 0;
 
   return (
-    <Card className="w-full shadow-md">
+    <Card className="w-full">
       <CardHeader className="space-y-1 text-center">
         <CardTitle>{t('auth.forgotPassword.heading')}</CardTitle>
         <CardDescription>{t('auth.forgotPassword.description')}</CardDescription>

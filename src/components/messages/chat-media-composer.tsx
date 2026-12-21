@@ -416,7 +416,7 @@ function ChatVoiceRecorderBar({
             <span
               key={idx}
               style={{ height: `${Math.max(18, Math.min(100, lvl))}%` }}
-              className="flex-1 rounded-full bg-destructive/65 transition-all duration-100"
+              className="flex-1 rounded-full bg-destructive/70 transition-[height] duration-100"
             />
           ))}
         </div>

@@ -37,7 +37,7 @@ export function AccountOverviewCard({ user, avatarUrl = null }: AccountOverviewC
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+      <Card className="gap-0 overflow-hidden rounded-2xl border-border/90 py-0 sm:rounded-3xl">
         <CardHeader className="flex flex-col gap-3 border-b border-border/50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
           <div className="min-w-0 space-y-1">
             <CardTitle className="text-base sm:text-lg">{t('settings.account.title')}</CardTitle>
@@ -108,7 +108,7 @@ export function AccountOverviewCard({ user, avatarUrl = null }: AccountOverviewC
       </Card>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+        <Card className="gap-0 overflow-hidden rounded-2xl border-border/90 py-0 sm:rounded-3xl">
           <CardHeader className="px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
             <div className="flex items-start gap-3">
               <span
@@ -142,7 +142,7 @@ export function AccountOverviewCard({ user, avatarUrl = null }: AccountOverviewC
           </CardContent>
         </Card>
 
-        <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+        <Card className="gap-0 overflow-hidden rounded-2xl border-border/90 py-0 sm:rounded-3xl">
           <CardHeader className="px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
             <div className="flex items-start gap-3">
               <span

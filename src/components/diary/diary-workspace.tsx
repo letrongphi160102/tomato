@@ -1050,7 +1050,7 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
             <button
               type="button"
               onClick={() => switchView('archive')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-primary/10 px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary/10 px-3.5 py-1.5 text-xs font-semibold text-primary transition-[background-color,transform] duration-150 hover:bg-primary/15 active:scale-[0.97]"
             >
               <span>{t('diary.nav.yourDiary')}</span>
               <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -1119,7 +1119,7 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
             <button
               type="button"
               onClick={() => switchView('today')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-primary/10 px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary/10 px-3.5 py-2 text-xs font-semibold text-primary transition-[background-color,transform] duration-150 hover:bg-primary/15 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <ArrowLeft className="size-3.5" aria-hidden="true" />
               <span>{t('diary.nav.backToToday')}</span>
@@ -1131,7 +1131,7 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
             {/* Left Entry Viewer / Editor (order-2 on mobile, order-1 on desktop) */}
             <div className="order-2 min-w-0 lg:order-1">
               {loadingArchiveEntry ? (
-                <div className="flex min-h-[320px] items-center justify-center rounded-3xl border border-border/60 bg-card p-8 shadow-xs">
+                <div className="hud-card flex min-h-[320px] items-center justify-center rounded-3xl border border-border/90 bg-card/95 p-8 backdrop-blur-xs">
                   <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
                 </div>
               ) : selectedArchiveEntry && isEditingArchiveEntry ? (
@@ -1181,7 +1181,7 @@ export function DiaryWorkspace({ currentUserPublicId }: DiaryWorkspaceProps) {
                   }
                 />
               ) : (
-                <div className="flex min-h-[320px] flex-col items-center justify-center rounded-3xl border border-border/60 bg-card p-8 text-center shadow-xs">
+                <div className="hud-card flex min-h-[320px] flex-col items-center justify-center rounded-3xl border border-border/90 bg-card/95 p-8 text-center backdrop-blur-xs">
                   <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
                     <BookOpen className="size-6" aria-hidden="true" />
                   </span>

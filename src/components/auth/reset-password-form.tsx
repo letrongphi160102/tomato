@@ -234,7 +234,7 @@ export function ResetPasswordForm() {
 
   if (!tokenInitialized) {
     return (
-      <Card className="w-full shadow-md">
+      <Card className="w-full">
         <CardContent className="flex flex-col items-center justify-center gap-3 py-12 text-center">
           <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
           <p className="text-sm text-muted-foreground">{t('common.actions.loading')}</p>
@@ -245,7 +245,7 @@ export function ResetPasswordForm() {
 
   if (status === 'success') {
     return (
-      <Card className="w-full shadow-md">
+      <Card className="w-full">
         <CardHeader className="items-center text-center">
           <div className="mb-2 flex size-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
             <CheckCircle2 className="size-6" aria-hidden="true" />
@@ -275,7 +275,7 @@ export function ResetPasswordForm() {
 
   if (!resetToken) {
     return (
-      <Card className="w-full shadow-md">
+      <Card className="w-full">
         <CardHeader className="items-center text-center">
           <div className="mb-2 flex size-12 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
             <ShieldAlert className="size-6" aria-hidden="true" />
@@ -305,7 +305,7 @@ export function ResetPasswordForm() {
   const isTokenError = errorCode === 'TOKEN_INVALID' || errorCode === 'TOKEN_EXPIRED';
 
   return (
-    <Card className="w-full shadow-md">
+    <Card className="w-full">
       <CardHeader className="space-y-1 text-center">
         <CardTitle>{t('auth.resetPassword.heading')}</CardTitle>
         <CardDescription>{t('auth.resetPassword.description')}</CardDescription>

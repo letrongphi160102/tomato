@@ -1338,23 +1338,23 @@ export function CinemaRoomView({
   return (
     <div className="flex flex-col gap-3 lg:h-[calc(100dvh-7.25rem)] lg:min-h-0">
       {/* Slim Room Top Bar */}
-      <header className="hud-card flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/80 bg-card/96 px-3 py-2 backdrop-blur-xs">
+      <header className="hud-card flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/90 bg-card/95 px-3 py-2 backdrop-blur-xs">
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
             onClick={() => void handleLeaveRoomClick()}
             aria-label={t('cinema.room.backToHub')}
-            className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-muted-foreground transition-[color,background-color,transform] duration-150 hover:bg-accent hover:text-foreground active:scale-95"
           >
             <ArrowLeft className="size-4.5" aria-hidden="true" />
           </button>
 
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-primary-foreground">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-primary-foreground">
             <span className="size-1.5 animate-pulse rounded-full bg-white" />
             {t('cinema.room.liveBadge')}
           </span>
 
-          <h1 className="min-w-0 truncate text-sm font-bold text-foreground sm:text-base">
+          <h1 className="min-w-0 truncate text-sm font-semibold text-foreground sm:text-base">
             {room.title}
           </h1>
         </div>
@@ -1365,7 +1365,7 @@ export function CinemaRoomView({
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className="hud-btn-outline inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 font-mono text-xs font-semibold tabular-nums text-foreground transition-[color,background-color,border-color,box-shadow,transform] duration-150"
+                className="hud-btn-outline inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 font-mono text-xs font-semibold tabular-nums text-foreground"
               >
                 <Users className="size-3.5 text-primary" aria-hidden="true" />
                 <span>

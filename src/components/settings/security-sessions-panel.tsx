@@ -449,7 +449,7 @@ export function SecuritySessionsPanel() {
 
   if (loading) {
     return (
-      <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+      <Card className="gap-0 overflow-hidden rounded-2xl border-border/90 py-0 sm:rounded-3xl">
         <CardContent className="flex flex-col items-center justify-center gap-3 px-4 py-14 text-center sm:px-6 sm:py-16">
           <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
           <p className="text-sm text-muted-foreground">{t('settings.security.sessions.loading')}</p>
@@ -480,7 +480,7 @@ export function SecuritySessionsPanel() {
         ) : null}
       </div>
 
-      <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+      <Card className="gap-0 overflow-hidden rounded-2xl border-border/90 py-0 sm:rounded-3xl">
         <CardHeader className="flex flex-col gap-3.5 border-b border-border/50 px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6 sm:py-5">
           <div className="flex min-w-0 items-start gap-3">
             <span
@@ -789,7 +789,7 @@ export function SecuritySessionsPanel() {
         </CardContent>
       </Card>
 
-      <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs sm:rounded-3xl">
+      <Card className="gap-0 overflow-hidden rounded-2xl border-border/90 py-0 sm:rounded-3xl">
         <CardHeader className="border-b border-border/50 px-4 py-4 sm:px-6 sm:py-5">
           <div className="flex items-start gap-3">
             <span

@@ -170,16 +170,16 @@ function CinemaShareInviteModalContent({
       role="dialog"
       aria-modal="true"
       aria-labelledby="cinema-share-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in-0 duration-150"
       onClick={(event) => {
         if (event.target === event.currentTarget && !sending) {
           onClose();
         }
       }}
     >
-      <div className="flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+      <div className="hud-popover flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border/90 bg-popover/95 text-popover-foreground backdrop-blur-xl animate-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between border-b border-border/80 px-4 py-3.5 sm:px-5">
-          <h2 id="cinema-share-title" className="text-base font-bold text-foreground">
+          <h2 id="cinema-share-title" className="text-base font-semibold text-foreground">
             {t('cinema.shareModal.title')}
           </h2>
           <button

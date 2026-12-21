@@ -714,9 +714,9 @@ export function SudokuGameView() {
                 onClick={() => requestDifficultySwitch(diffKey)}
                 aria-pressed={isSelected}
                 className={cn(
-                  'min-h-9 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors sm:text-sm',
+                  'min-h-9 rounded-xl px-3 py-1.5 text-xs font-semibold transition-[color,background-color,box-shadow,transform] duration-150 active:scale-[0.97] sm:text-sm',
                   isSelected
-                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    ? 'hud-btn-primary text-primary-foreground'
                     : 'text-muted-foreground hover:bg-accent hover:text-foreground',
                 )}
               >
@@ -730,7 +730,7 @@ export function SudokuGameView() {
       {/* 9x9 board & control panel layout */}
       <section
         aria-label={t('games.sudoku.boardAria')}
-        className="rounded-2xl border border-border/75 bg-card p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_6px_20px_-10px_rgba(0,0,0,0.08)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.35)] sm:rounded-3xl sm:p-6"
+        className="hud-card rounded-2xl border border-border/90 bg-card/95 p-4 backdrop-blur-xs sm:rounded-3xl sm:p-6"
       >
         {/* Game status strip */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3.5 text-sm">

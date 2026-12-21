@@ -439,7 +439,7 @@ export const MessageBubbleRow = React.memo(function MessageBubbleRow({
                   tabIndex={0}
                   onClick={() => onTapToggle?.(item.dto.clientMsgId)}
                   className={cn(
-                    'min-w-0 leading-relaxed break-words whitespace-pre-wrap transition-all focus:outline-none',
+                    'min-w-0 leading-relaxed break-words whitespace-pre-wrap transition-[background-color,box-shadow,opacity] duration-150 focus:outline-none',
                     !isRecalled && item.dto.messageType === 'image' && !item.decryptionFailed
                       ? 'max-w-full overflow-hidden border border-border/60 p-0 shadow-2xs'
                       : isCompact

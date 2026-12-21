@@ -18,7 +18,7 @@ function FloatingWidgetLoadingFallback() {
       <div
         role="status"
         aria-label={t('messages.launcher.loadingAria')}
-        className="hud-popover flex h-[520px] max-h-[calc(100dvh-6rem)] w-[calc(100vw-2rem)] items-center justify-center rounded-2xl border border-border/85 bg-popover/98 backdrop-blur-md sm:w-[368px]"
+        className="hud-popover flex h-[520px] max-h-[calc(100dvh-6rem)] w-[calc(100vw-2rem)] items-center justify-center rounded-2xl border border-border/90 bg-popover/95 backdrop-blur-xl sm:w-[368px]"
       >
         <Loader2 className="size-5 animate-spin text-primary" aria-hidden="true" />
       </div>
@@ -75,7 +75,7 @@ export function FloatingMessagesLauncher() {
         className="hud-pill relative flex size-12 cursor-pointer items-center justify-center rounded-full font-display text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-11 md:w-auto md:gap-2.5 md:px-4 md:py-2.5"
       >
         <span className="relative inline-flex items-center justify-center">
-          <MessageCircle className="size-5" aria-hidden="true" />
+          <MessageCircle className="size-4.5" strokeWidth={1.75} aria-hidden="true" />
         </span>
         <span className="hidden md:inline">{t('messages.launcher.label')}</span>
         {unreadMessagesCount > 0 ? (

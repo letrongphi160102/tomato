@@ -943,7 +943,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
 
   return (
     <TooltipProvider delayDuration={180}>
-      <div className="hud-card flex h-[calc(100dvh-6rem-env(safe-area-inset-bottom))] min-h-0 overflow-hidden rounded-2xl border border-border/80 bg-card/96 backdrop-blur-xs md:h-[calc(100dvh-7.25rem)]">
+      <div className="hud-card flex h-[calc(100dvh-6rem-env(safe-area-inset-bottom))] min-h-0 overflow-hidden rounded-2xl border border-border/90 bg-card/95 backdrop-blur-xs md:h-[calc(100dvh-7.25rem)]">
         {/* Left column: Conversation list & Primary / Message Requests tabs */}
         <section
           aria-label={t('messages.inbox.listAria')}
@@ -954,7 +954,7 @@ export function MessagesView({ currentUserPublicId, currentUserHandle }: Message
         >
           <div className="flex items-center justify-between border-b border-border/75 px-4 py-3">
             <div className="min-w-0">
-              <h1 className="truncate font-mono text-[15px] font-bold tracking-tight text-foreground">
+              <h1 className="truncate font-mono text-[15px] font-semibold tracking-tight text-foreground">
                 @{currentUserHandle}
               </h1>
             </div>

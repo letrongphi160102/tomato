@@ -239,7 +239,7 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
   const isUsernameConflict = errorCode === 'CONFLICT' && Boolean(fieldErrors.username);
 
   return (
-    <Card className="w-full shadow-md">
+    <Card className="w-full">
       <CardHeader className="space-y-1 text-center">
         <CardTitle>{t('auth.register.heading')}</CardTitle>
       </CardHeader>
@@ -431,10 +431,10 @@ export function RegisterForm({ turnstileSiteKey, cspNonce }: RegisterFormProps) 
                   <label
                     key={option.value}
                     className={cn(
-                      'flex h-10 cursor-pointer items-center justify-between rounded-md border px-3 text-sm transition-colors',
+                      'flex h-10 cursor-pointer items-center justify-between rounded-xl border px-3 text-sm transition-[color,background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.98]',
                       selected
-                        ? 'border-primary bg-primary/5 font-medium text-foreground'
-                        : 'border-input bg-background text-foreground hover:bg-accent/50',
+                        ? 'hud-option-selected font-medium text-foreground'
+                        : 'border-input bg-background/90 text-foreground hover:border-foreground/25 hover:bg-accent/55',
                       fieldErrors.gender ? 'border-destructive' : null,
                       isSubmitting ? 'pointer-events-none opacity-50' : null,
                     )}

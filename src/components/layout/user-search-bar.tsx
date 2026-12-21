@@ -174,6 +174,7 @@ export function UserSearchBar({ className, autoFocus = false }: UserSearchBarPro
       <div className="relative flex items-center">
         <Search
           className="pointer-events-none absolute left-3.5 size-4 text-hud-muted"
+          strokeWidth={1.75}
           aria-hidden="true"
         />
         <input
@@ -193,7 +194,7 @@ export function UserSearchBar({ className, autoFocus = false }: UserSearchBarPro
           onFocus={() => setOpen(true)}
           onChange={(event) => handleQueryChange(event.target.value)}
           onKeyDown={handleKeyDown}
-          className="hud-search-pill h-10 w-full rounded-full pl-10 pr-9 text-base text-hud-foreground placeholder:text-hud-muted/85 focus:outline-none sm:h-9.5 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+          className="hud-search-pill h-10 w-full rounded-full pl-10 pr-9 text-base text-hud-foreground placeholder:text-hud-muted/80 focus:outline-none sm:text-sm [&::-webkit-search-cancel-button]:hidden"
         />
         {query.length > 0 ? (
           <button
@@ -203,7 +204,7 @@ export function UserSearchBar({ className, autoFocus = false }: UserSearchBarPro
               handleQueryChange('');
               inputRef.current?.focus();
             }}
-            className="absolute right-2 flex size-6 items-center justify-center rounded-full text-hud-muted transition-colors hover:bg-[var(--hud-item-hover)] hover:text-hud-foreground"
+            className="absolute right-2 flex size-6 items-center justify-center rounded-full text-hud-muted transition-[color,background-color,transform] duration-150 hover:bg-[var(--hud-item-hover)] hover:text-hud-foreground active:scale-90"
           >
             <X className="size-3.5" aria-hidden="true" />
           </button>
@@ -215,7 +216,7 @@ export function UserSearchBar({ className, autoFocus = false }: UserSearchBarPro
           id={resultsListId}
           role="listbox"
           aria-label={t('navigation.search.resultsAria')}
-          className="hud-popover absolute left-0 right-0 z-50 mt-2.5 max-h-96 overflow-y-auto rounded-2xl border border-border/85 bg-popover/98 p-1.5 text-popover-foreground backdrop-blur-md animate-in fade-in-0 zoom-in-95 duration-150"
+          className="hud-popover absolute left-0 right-0 z-50 mt-2.5 max-h-96 overflow-y-auto rounded-2xl border border-border/90 bg-popover/95 p-1.5 text-popover-foreground backdrop-blur-xl animate-in fade-in-0 zoom-in-95 duration-150"
         >
           {!hasMinChars ? (
             <p className="px-3 py-4 text-center text-xs text-muted-foreground">

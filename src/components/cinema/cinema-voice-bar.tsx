@@ -138,7 +138,7 @@ export function CinemaVoiceBar({
             const avatarChip = (
               <div
                 className={cn(
-                  'relative flex items-center gap-1.5 rounded-full border py-0.5 pl-1 pr-2.5 text-xs font-medium transition-all duration-150',
+                  'relative flex items-center gap-1.5 rounded-full border py-0.5 pl-1 pr-2.5 text-xs font-medium transition-[color,background-color,border-color,box-shadow] duration-150',
                   speaking
                     ? 'border-emerald-500/80 bg-emerald-500/12 text-foreground shadow-[0_0_0_3px_rgba(16,185,129,0.22)]'
                     : 'border-border/80 bg-background/80 text-foreground/90',

@@ -30,13 +30,13 @@ export function AppTopBar({ user, avatarUrl = null, handle }: AppTopBarProps) {
   const isOwnProfileActive = pathname === profilePath;
 
   return (
-    <header className="pointer-events-none sticky top-0 z-40">
-      <div className="flex h-14 w-full items-center justify-between gap-2 px-2.5 sm:gap-3 sm:px-4 md:px-5">
+    <header className="hud-header-veil pointer-events-none sticky top-0 z-40">
+      <div className="flex h-15 w-full items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5 md:px-6">
         <div className="pointer-events-auto flex shrink-0 items-center">
           <Link
             href="/"
             aria-label={t('common.brandHomeAria')}
-            className="hud-brand-pill inline-flex h-10 shrink-0 items-center rounded-full px-3 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="hud-brand-pill inline-flex h-10 shrink-0 items-center rounded-full px-3.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <TomatoLogo size="sm" priority className="h-6 sm:h-6.5" />
           </Link>
@@ -62,9 +62,9 @@ export function AppTopBar({ user, avatarUrl = null, handle }: AppTopBarProps) {
             )}
           >
             {mobileSearchOpen ? (
-              <X className="size-4.5" aria-hidden="true" />
+              <X className="size-4.5" strokeWidth={1.75} aria-hidden="true" />
             ) : (
-              <Search className="size-4.5" aria-hidden="true" />
+              <Search className="size-4.5" strokeWidth={1.75} aria-hidden="true" />
             )}
           </button>
 
@@ -81,15 +81,13 @@ export function AppTopBar({ user, avatarUrl = null, handle }: AppTopBarProps) {
           >
             <span
               className={cn(
-                'inline-flex shrink-0 rounded-full ring-[1.75px] transition-colors',
-                isOwnProfileActive
-                  ? 'ring-white/90'
-                  : 'ring-white/90 shadow-2xs dark:ring-amber-300/70',
+                'inline-flex shrink-0 rounded-full ring-[1.5px] transition-colors',
+                isOwnProfileActive ? 'ring-white/85' : 'ring-foreground/12 dark:ring-white/22',
               )}
             >
               <UserAvatar fullName={user.fullName} avatarUrl={avatarUrl} size="sm" />
             </span>
-            <span className="hidden max-w-[116px] truncate font-display text-[13px] font-bold tracking-[-0.01em] sm:block lg:max-w-[148px]">
+            <span className="hidden max-w-[116px] truncate font-display text-[13px] font-semibold sm:block lg:max-w-[148px]">
               {user.fullName}
             </span>
           </Link>

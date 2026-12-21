@@ -94,15 +94,15 @@ export function CinemaStage({
     <div
       ref={stageWrapperRef}
       className={cn(
-        'relative flex flex-col overflow-hidden rounded-2xl border border-zinc-800/80 bg-zinc-950 text-zinc-100 shadow-[0_18px_50px_-24px_rgba(220,38,38,0.32)]',
+        'relative flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-950 text-zinc-100 shadow-[0_20px_50px_-24px_rgba(0,0,0,0.68)]',
         isFullscreen && 'h-full w-full rounded-none border-none',
       )}
     >
-      {/* Subtle warm screening-room ambient top sheen */}
+      {/* Subtle screening-room top edge sheen */}
       {!isFullscreen ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-primary/14 via-amber-500/5 to-transparent"
+          className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-white/[0.06] to-transparent"
         />
       ) : null}
 

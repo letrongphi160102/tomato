@@ -654,14 +654,14 @@ export function PinBackupModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in-0 duration-150"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && canCloseNow) {
           onClose();
         }
       }}
     >
-      <div className="w-full max-w-md rounded-2xl border bg-background p-6 shadow-2xl">
+      <div className="hud-popover w-full max-w-md rounded-2xl border border-border/90 bg-popover/95 p-6 text-popover-foreground backdrop-blur-xl animate-in zoom-in-95 duration-150">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-2.5">
             {mode === 'forgot' && initialMode !== 'forgot' ? (

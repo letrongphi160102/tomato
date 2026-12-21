@@ -209,7 +209,7 @@ export function NotificationBell() {
           open ? 'hud-pill-active' : null,
         )}
       >
-        <Bell className="size-4.5" aria-hidden="true" />
+        <Bell className="size-4.5" strokeWidth={1.75} aria-hidden="true" />
         {unreadCount > 0 ? (
           <span
             aria-hidden="true"
@@ -224,7 +224,7 @@ export function NotificationBell() {
         <div
           role="dialog"
           aria-label={t('navigation.notifications.dialogAria')}
-          className="hud-popover fixed inset-x-3 top-16 z-50 flex max-h-[75dvh] flex-col overflow-hidden rounded-2xl border border-border/85 bg-popover/98 text-popover-foreground backdrop-blur-md animate-in fade-in-0 zoom-in-95 duration-150 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2.5 sm:w-[396px]"
+          className="hud-popover fixed inset-x-3 top-16 z-50 flex max-h-[75dvh] flex-col overflow-hidden rounded-2xl border border-border/90 bg-popover/95 text-popover-foreground backdrop-blur-xl animate-in fade-in-0 zoom-in-95 duration-150 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2.5 sm:w-[396px]"
         >
           <div className="flex items-center justify-between border-b px-4 py-3">
             <div className="flex items-center gap-2">
@@ -298,7 +298,7 @@ export function NotificationBell() {
                     <li
                       key={item.public_id}
                       className={cn(
-                        'group px-4 py-3 transition-all duration-150 ease-out hover:bg-muted/40',
+                        'group px-4 py-3 transition-[background-color,opacity,transform] duration-150 ease-out hover:bg-muted/45',
                         isUnread ? 'bg-primary/[0.04]' : null,
                         isDeleting ? 'pointer-events-none -translate-x-2 opacity-0' : null,
                       )}

@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { ArrowRight } from 'lucide-react';
 
 import dearDiaryNotebook from '@/assets/images/diary/dear-diary-notebook.png';
+import { Button } from '@/components/ui/button';
 import { useI18n } from '@/lib/i18n/locale-context';
 
 export interface DiarySideRailProps {
@@ -16,7 +17,7 @@ export function DiarySideRail({ onOpenArchive }: DiarySideRailProps) {
   return (
     <aside className="flex flex-col gap-5">
       {/* Dear Diary Illustrated Card */}
-      <div className="hud-card flex flex-col items-center justify-center rounded-3xl border border-border/80 bg-card/96 px-6 py-7 text-center backdrop-blur-xs">
+      <div className="hud-card flex flex-col items-center justify-center rounded-3xl border border-border/90 bg-card/95 px-6 py-7 text-center backdrop-blur-xs">
         <Image
           src={dearDiaryNotebook}
           alt={t('diary.sideRail.notebookAlt')}
@@ -28,18 +29,19 @@ export function DiarySideRail({ onOpenArchive }: DiarySideRailProps) {
           className="h-auto w-[184px] select-none object-contain sm:w-[208px]"
         />
 
-        <button
+        <Button
           type="button"
+          variant="outline"
           onClick={onOpenArchive}
-          className="hud-btn-outline mt-4 inline-flex min-h-10 items-center gap-2 rounded-2xl px-5 py-2.5 font-display text-sm font-semibold text-primary transition-[color,background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="mt-4 min-h-10 rounded-xl px-5 text-primary hover:text-primary"
         >
           <span>{t('diary.nav.yourDiary')}</span>
           <ArrowRight className="size-4" aria-hidden="true" />
-        </button>
+        </Button>
       </div>
 
       {/* Warm Peach Reminder Card */}
-      <div className="rounded-3xl border border-[#F5E0D5] bg-[#FFF5F0] p-6 shadow-2xs dark:border-orange-900/35 dark:bg-orange-950/25">
+      <div className="hud-card rounded-3xl border border-[#F2DACD] bg-[#FFF6F2] p-6 dark:border-orange-500/20 dark:bg-orange-950/25">
         <p className="text-xs font-semibold text-[#B67A68] dark:text-orange-300/85">
           {t('diary.sideRail.reminderEyebrow')}
         </p>
