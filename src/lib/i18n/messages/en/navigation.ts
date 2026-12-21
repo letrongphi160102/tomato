@@ -12,6 +12,7 @@ export const enNavigation: DeepMessageShape<typeof viNavigation> = {
     messagesUnreadOther: 'Messages ({count} unread conversations)',
     games: 'Games',
     diary: 'Diary',
+    scienceMuseum: 'Science Museum',
     cinema: 'Watch Together',
     settings: 'Settings',
     seeMore: 'See more',

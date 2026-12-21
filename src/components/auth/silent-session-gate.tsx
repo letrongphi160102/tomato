@@ -36,6 +36,11 @@ export function SilentSessionGate({ mode, nextPath = '/', fallback }: SilentSess
       if (refreshed) {
         setPhase('redirecting');
         if (mode === 'auth-redirect') {
+          if (safeNextPath === '/science_museum' || safeNextPath.startsWith('/science_museum/')) {
+            // Crosses scoped CSP boundary so /science_museum/** acquires 'wasm-unsafe-eval' + blob: connect-src.
+            window.location.assign(safeNextPath);
+            return;
+          }
           router.replace(safeNextPath);
           router.refresh();
           return;

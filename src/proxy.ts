@@ -17,6 +17,10 @@ function isHttpsRequest(request: NextRequest): boolean {
   return process.env.APP_URL?.startsWith('https://') ?? false;
 }
 
+function isScienceMuseumRoute(pathname: string): boolean {
+  return pathname === '/science_museum' || pathname.startsWith('/science_museum/');
+}
+
 function isProtectedAppRoute(pathname: string): boolean {
   return (
     pathname === '/settings' ||
@@ -28,7 +32,8 @@ function isProtectedAppRoute(pathname: string): boolean {
     pathname === '/messages' ||
     pathname.startsWith('/messages/') ||
     pathname === '/diary' ||
-    pathname.startsWith('/diary/')
+    pathname.startsWith('/diary/') ||
+    isScienceMuseumRoute(pathname)
   );
 }
 
@@ -123,6 +128,7 @@ export function proxy(request: NextRequest): NextResponse {
     sentryDsnOrigin: extractSentryIngestOrigin(process.env.NEXT_PUBLIC_SENTRY_DSN),
     allowAblyRealtime: isAblyRealtimeEnabledInEnv(),
     allowVercelBlob: isVercelBlobStorageEnabledInEnv(),
+    allowWasm: isScienceMuseumRoute(pathname),
   });
 
   // Strictly sanitize the current path against Open Redirect before embedding in `?next=` or internal headers.
@@ -180,6 +186,6 @@ export const config = {
     /*
      * Applies to all pages and API routes, skipping static assets that do not need proxy handling.
      */
-    '/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|images/|sitemap.xml|robots.txt).*)',
+    '/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|images/|science-museum/|sitemap.xml|robots.txt).*)',
   ],
 };

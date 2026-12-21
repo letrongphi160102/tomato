@@ -157,6 +157,11 @@ export function LoginForm({ nextPath, turnstileSiteKey, cspNonce }: LoginFormPro
         markAccessTokenFresh();
         setStatus('success');
         setBannerMessage(t('auth.login.successTitle'));
+        if (nextPath === '/science_museum' || nextPath.startsWith('/science_museum/')) {
+          // Crosses scoped CSP boundary so /science_museum/** acquires 'wasm-unsafe-eval' + blob: connect-src.
+          window.location.assign(nextPath);
+          return;
+        }
         router.replace(nextPath);
         router.refresh();
         return;

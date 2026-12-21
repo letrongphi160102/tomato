@@ -1,0 +1,127 @@
+export const viMuseum = {
+  lobby: {
+    title: 'Bảo tàng Khoa học Tomato',
+    subtitle: 'Những phòng trưng bày tương tác về sự sống và vũ trụ',
+    humanCardTitle: 'Tiến hóa loài người',
+    humanCardDescription: 'Hành trình 500 triệu năm từ đại dương sơ khai tới thời đại số',
+    humanCardPosterAlt:
+      'Mẫu vật minh họa phòng trưng bày Tiến hóa loài người tại Bảo tàng Khoa học Tomato',
+    enter: 'Vào phòng trưng bày',
+    comingSoon: 'Sắp ra mắt',
+    comingSoonTitle: 'Phòng trưng bày tiếp theo',
+    comingSoonDescription:
+      'Những câu chuyện mới về vũ trụ và thế giới tự nhiên đang được chuẩn bị cho chuyến tham quan sắp tới.',
+  },
+  nav: {
+    backToTomato: 'Về Tomato',
+    backToLobby: 'Sảnh bảo tàng',
+    theme: 'Giao diện',
+    themeLight: 'Sáng',
+    themeDark: 'Tối',
+    themeToLight: 'Chuyển sang giao diện Sáng',
+    themeToDark: 'Chuyển sang giao diện Tối',
+    soundOn: 'Bật âm thanh',
+    soundOff: 'Tắt âm thanh',
+    map: 'Bản đồ tiến hóa',
+    credits: 'Ghi công',
+  },
+  boot: {
+    loading: 'Đang chuẩn bị phòng trưng bày…',
+  },
+  intro: {
+    title: 'HÌNH HÀI CỦA THỜI GIAN',
+    subtitle: 'Hành trình 500 triệu năm tạo nên chúng ta',
+    start: 'Bắt đầu hành trình',
+    skip: 'Bỏ qua',
+    narrationRegionAria: 'Lời dẫn mở màn',
+  },
+  stage: {
+    progress: '{current} / {total}',
+    exploreDossier: 'Hồ sơ chi tiết',
+    backToOverview: '← Quay lại toàn cảnh',
+    nextHotspot: 'Tiếp theo →',
+    prevHotspot: '← Trước',
+    nextStage: 'Trưng bày tiếp theo',
+    prevStage: 'Trưng bày trước',
+    mainSpecimen: 'Mẫu vật chính',
+    changedAnnouncement: 'Trưng bày {index}: {name}',
+    modelUnavailable:
+      'Không thể hiển thị mẫu vật lúc này. Bạn vẫn có thể xem hồ sơ hoặc chuyển trưng bày.',
+  },
+  dossier: {
+    hook: 'Câu dẫn',
+    story: 'Câu chuyện tiến hóa',
+    legacy: 'Dấu ấn còn lại trong bạn',
+  },
+  category: {
+    ecology: 'Sinh thái',
+    hazard: 'Hiểm họa & Biến cố',
+    intellect: 'Dấu ấn trí tuệ',
+  },
+  common: {
+    close: 'Đóng',
+  },
+  outro: {
+    message:
+      'Từ một mầm sống bé nhỏ dưới đáy biển — đến loài duy nhất biết ngước nhìn lại chính ngôi nhà của mình.',
+    viewMap: 'Xem bản đồ tiến hóa',
+    restart: 'Bắt đầu lại hành trình',
+    backToExhibit: 'Quay lại trưng bày {index}',
+  },
+  map: {
+    selectHint:
+      'Chọn một trưng bày để di chuyển tới đó, hoặc chọn một nhánh họ hàng để tìm hiểu thêm.',
+    branchesFrom: 'Phân nhánh gần: {stage}',
+    jumpToExhibit: 'Đi tới trưng bày {index}',
+    visitedTag: 'Đã tham quan',
+    treeAria: 'Sơ đồ cây tiến hóa phân nhánh',
+    branchDetailTitle: 'Chi tiết nhánh họ hàng',
+  },
+  fallback: {
+    unsupported:
+      'Thiết bị của bạn chưa hiển thị được không gian 3D. Bạn vẫn có thể tham quan ở bản đọc minh họa.',
+    contextLost: 'Không gian 3D tạm thời gián đoạn. Chúng tôi đã chuyển sang bản đọc minh họa.',
+    retry3d: 'Thử lại không gian 3D',
+  },
+  reading: {
+    editionLabel: 'Bản đọc minh họa',
+    tableOfContents: 'Mục lục',
+    hotspotsHeading: 'Điểm khám phá',
+    posterAlt: 'Minh họa trưng bày {index}: {species}',
+    posterUnavailable: 'Mẫu vật lưu trữ {code}',
+    discoveredTag: 'Đã khám phá',
+    chapterCount: '{count} trưng bày',
+    loadError: 'Không thể tải nội dung phòng trưng bày. Vui lòng thử lại.',
+    retryLoad: 'Thử lại',
+  },
+  credits: {
+    heading: 'Ghi công',
+    subtitle: 'Nguồn tư liệu, mẫu vật và hình ảnh sử dụng trong Bảo tàng Khoa học Tomato.',
+    license: 'Giấy phép',
+    loading: 'Đang tải danh sách ghi công…',
+    loadError: 'Không thể tải danh sách ghi công. Vui lòng thử lại.',
+    retry: 'Thử lại',
+    authorLabel: 'Tác giả',
+    sourceLink: 'Xem nguồn gốc',
+    audioNote:
+      'Toàn bộ không gian âm thanh thiên nhiên được tổng hợp trực tiếp trên trình duyệt, không sử dụng bản ghi bên ngoài.',
+    modelsSection: 'Mẫu vật và mô hình 3D',
+    texturesSection: 'Hình ảnh Trái Đất và bầu khí quyển',
+    postersSection: 'Minh họa trưng bày',
+    entryCount: '{count} tư liệu',
+    licenses: {
+      cc0: 'CC0 1.0',
+      ccBy: 'CC-BY 4.0',
+      publicDomain: 'Phạm vi công cộng',
+      ownWork: 'Tác phẩm gốc',
+      aiGenerated: 'Tư liệu dựng hỗ trợ',
+    },
+  },
+  aria: {
+    timeline: 'Dòng thời gian các trưng bày',
+    hotspotMarker: 'Khám phá: {title}',
+    canvas: 'Không gian trưng bày 3D. Dùng phím mũi tên lên xuống để đổi trưng bày.',
+    discoveryChips: 'Điểm khám phá của trưng bày',
+    dragToClose: 'Kéo xuống để đóng',
+  },
+} as const;

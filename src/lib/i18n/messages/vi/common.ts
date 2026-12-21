@@ -98,6 +98,8 @@ export const viCommon = {
     sudoku: 'Sudoku · Tomato',
     flappyOrbs: 'Flappy Orbs · Tomato',
     diary: 'Nhật ký · Tomato',
+    scienceMuseum: 'Bảo tàng Khoa học · Tomato',
+    scienceMuseumHuman: 'Tiến hóa loài người · Bảo tàng Tomato',
     settingsAccount: 'Tổng quan tài khoản — Tomato',
     settingsProfile: 'Chỉnh sửa hồ sơ — Tomato',
     settingsPrivacy: 'Quyền riêng tư — Tomato',

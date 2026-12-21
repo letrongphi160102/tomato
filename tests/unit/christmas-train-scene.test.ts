@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { NextRequest } from 'next/server';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -18,6 +19,8 @@ import {
   stepPanoramaSnowPool,
 } from '@/components/seasonal/christmas-train/winter-panorama-engine';
 import { ENABLE_CHRISTMAS_HOME_SCENE } from '@/components/seasonal/config';
+import { buildContentSecurityPolicy } from '@/core/security/headers';
+import { proxy } from '@/proxy';
 
 const TECHNICAL_JARGON_REGEX =
   /\b(?:E2EE|AES-256|ECDH|WebRTC|BOLA|RLS|CSP|WebGL|WASM|Rive|SVG|Canvas|FPS|CLS|LCP|INP)\b/i;
@@ -140,6 +143,20 @@ describe('Seasonal Christmas Train Homepage Scene', () => {
 
     expect(globalsCss).not.toContain('ct-stage');
     expect(appShell).not.toContain('ChristmasTrain');
-    expect(headersTs).not.toContain('wasm-unsafe-eval');
+    expect(headersTs).not.toContain('christmas-train');
+
+    // Homepage seasonal scene must never require 'wasm-unsafe-eval' in default or '/' CSP.
+    const defaultProdCsp = buildContentSecurityPolicy({
+      nonce: 'christmas-home-nonce',
+      isProduction: true,
+      isHttps: true,
+      isApiRoute: false,
+    });
+    expect(defaultProdCsp).not.toContain('wasm-unsafe-eval');
+
+    const homeRes = proxy(
+      new NextRequest('http://localhost:3000/', { headers: { cookie: 'tomato_at=synthetic-at' } }),
+    );
+    expect(homeRes.headers.get('Content-Security-Policy') ?? '').not.toContain('wasm-unsafe-eval');
   });
 });
