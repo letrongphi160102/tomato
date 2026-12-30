@@ -1,9 +1,9 @@
 import 'server-only';
 
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import { Pool, type PoolConfig } from 'pg';
 
-import { getEnv } from '@/core/config/env';
+import { getEnv, type Env } from '@/core/config/env';
 import { normalizePostgresConnectionString } from '@/core/db/connection-string';
 import * as schema from '@/core/db/schema';
 import { logger } from '@/core/logger';
@@ -11,6 +11,20 @@ import { logger } from '@/core/logger';
 export type Database = NodePgDatabase<typeof schema>;
 export type DatabaseTransaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 export type DbExecutor = Database | DatabaseTransaction;
+
+export const DB_POOL_DEFAULTS = Object.freeze({
+  idleTimeoutMillis: 30_000,
+  // Allow enough headroom for Neon Free Tier scale-to-zero compute cold starts
+  // (typically 1-5s, occasionally longer under regional cold-start latency) before aborting TCP/TLS setup.
+  connectionTimeoutMillis: 10_000,
+  // Cap per-statement execution time to prevent hung queries in Serverless environments.
+  statementTimeoutMs: 5_000,
+  // Detect silently dropped NAT/PgBouncer sockets on idle connections.
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10_000,
+  // Unref idle sockets/timers so idle pool connections never block clean process shutdown.
+  allowExitOnIdle: true,
+});
 
 export { normalizePostgresConnectionString } from '@/core/db/connection-string';
 export {
@@ -26,17 +40,23 @@ const globalForDb = globalThis as typeof globalThis & {
   __tomatoDrizzleDb?: Database;
 };
 
-function createDatabasePool(): Pool {
-  const env = getEnv();
-
-  const pool = new Pool({
+export function buildDatabasePoolConfig(
+  env: Pick<Env, 'DATABASE_URL' | 'DB_POOL_MAX'>,
+): PoolConfig {
+  return {
     connectionString: normalizePostgresConnectionString(env.DATABASE_URL),
     max: env.DB_POOL_MAX,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 3_000,
-    // Cap query execution time to prevent hung connections in Serverless environments.
-    statement_timeout: 5_000,
-  });
+    idleTimeoutMillis: DB_POOL_DEFAULTS.idleTimeoutMillis,
+    connectionTimeoutMillis: DB_POOL_DEFAULTS.connectionTimeoutMillis,
+    statement_timeout: DB_POOL_DEFAULTS.statementTimeoutMs,
+    keepAlive: DB_POOL_DEFAULTS.keepAlive,
+    keepAliveInitialDelayMillis: DB_POOL_DEFAULTS.keepAliveInitialDelayMillis,
+    allowExitOnIdle: DB_POOL_DEFAULTS.allowExitOnIdle,
+  };
+}
+
+function createDatabasePool(): Pool {
+  const pool = new Pool(buildDatabasePoolConfig(getEnv()));
 
   pool.on('error', (error: Error & { code?: string }) => {
     logger.error(
@@ -66,16 +86,21 @@ export function getDb(): Database {
   return globalForDb.__tomatoDrizzleDb;
 }
 
-export async function checkDatabaseHealth(timeoutMs = 2_000): Promise<boolean> {
+export async function checkDatabaseHealth(
+  timeoutMs: number = DB_POOL_DEFAULTS.connectionTimeoutMillis,
+): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   try {
     const pool = getDatabasePool();
+    const queryPromise = pool.query('SELECT 1');
+    void queryPromise.catch(() => undefined);
+
     const timeoutPromise = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error('DATABASE_HEALTHCHECK_TIMEOUT')), timeoutMs);
     });
 
-    await Promise.race([pool.query('SELECT 1'), timeoutPromise]);
+    await Promise.race([queryPromise, timeoutPromise]);
     return true;
   } catch (error) {
     const errObj =
