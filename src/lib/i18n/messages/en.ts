@@ -6,7 +6,6 @@ import { enDiary } from '@/lib/i18n/messages/en/diary';
 import { enErrors } from '@/lib/i18n/messages/en/errors';
 import { enGames } from '@/lib/i18n/messages/en/games';
 import { enMessagesSlice } from '@/lib/i18n/messages/en/messages';
-import { enMuseum } from '@/lib/i18n/messages/en/museum';
 import { enNavigation } from '@/lib/i18n/messages/en/navigation';
 import { enProfile } from '@/lib/i18n/messages/en/profile';
 import { enSettings } from '@/lib/i18n/messages/en/settings';
@@ -23,6 +22,5 @@ export const enMessages: I18nMessages = {
   games: enGames,
   diary: enDiary,
   cinema: enCinema,
-  museum: enMuseum,
   errors: enErrors,
 };

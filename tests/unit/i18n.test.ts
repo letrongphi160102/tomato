@@ -506,27 +506,9 @@ describe('Intl Formatters, Defensive Presence & Dynamic Route Titles', () => {
     expect(enMessages.auth.verifyEmail.sendCodeButton).toBeTruthy();
     expect(viMessages.common.codeInput.digitSlotAria).toContain('{index}');
     expect(enMessages.common.codeInput.digitSlotAria).toContain('{index}');
-  });
-
-  it('enforces streamlined Science Museum v4.0 bilingual glossary keys in vi and en', () => {
-    expect(viMessages.museum.intro.start).toBe('Bắt đầu hành trình');
-    expect(enMessages.museum.intro.start).toBe('Begin the journey');
-    expect(viMessages.museum.stage.exploreDossier).toBe('Hồ sơ chi tiết');
-    expect(enMessages.museum.stage.exploreDossier).toBe('Explore dossier');
-
-    expect(viMessages.museum.nav.themeToDark).toBe('Chuyển sang giao diện Tối');
-    expect(viMessages.museum.nav.themeToLight).toBe('Chuyển sang giao diện Sáng');
-    expect(enMessages.museum.nav.themeToDark).toBe('Switch to Dark appearance');
-    expect(enMessages.museum.nav.themeToLight).toBe('Switch to Light appearance');
-
-    expect(viMessages.museum.nav.soundOn).toBeTruthy();
-    expect(viMessages.museum.nav.soundOff).toBeTruthy();
-    expect(viMessages.museum.nav.map).toBeTruthy();
-    expect(enMessages.museum.nav.soundOn).toBeTruthy();
-    expect(enMessages.museum.nav.soundOff).toBeTruthy();
-    expect(enMessages.museum.nav.map).toBeTruthy();
-
-    expect(viMessages.museum.fallback.unsupported).toContain('bản đọc minh họa');
-    expect(enMessages.museum.fallback.unsupported).toContain('illustrated edition');
+    expect(viMessages.common.newYear2027.midnightGreeting).toBe('Chúc mừng năm mới 2027');
+    expect(enMessages.common.newYear2027.midnightGreeting).toBe('Happy New Year 2027');
+    expect(viMessages.common.newYear2027.unmuteAudioAria).toBeTruthy();
+    expect(enMessages.common.newYear2027.unmuteAudioAria).toBeTruthy();
   });
 });

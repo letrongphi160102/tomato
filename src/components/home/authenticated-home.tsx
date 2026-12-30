@@ -3,8 +3,8 @@
 import Image from 'next/image';
 
 import tomatoIcon from '@/assets/images/brand/tomato-icon.png';
-import { ChristmasTrainScene } from '@/components/seasonal/christmas-train/christmas-train-scene';
-import { ENABLE_CHRISTMAS_HOME_SCENE } from '@/components/seasonal/config';
+import { ENABLE_NEW_YEAR_2027_SCENE } from '@/components/home/newyear-2027/config';
+import { NewYear2027Scene } from '@/components/home/newyear-2027/newyear-2027-scene';
 import { useT } from '@/lib/i18n/locale-context';
 import type { PublicUserProfile } from '@/modules/auth/session.service';
 import type { UserProfileDto } from '@/modules/profile';
@@ -18,8 +18,8 @@ export function AuthenticatedHome(props: AuthenticatedHomeProps) {
   void props;
   const t = useT();
 
-  if (ENABLE_CHRISTMAS_HOME_SCENE) {
-    return <ChristmasTrainScene />;
+  if (ENABLE_NEW_YEAR_2027_SCENE) {
+    return <NewYear2027Scene />;
   }
 
   return (

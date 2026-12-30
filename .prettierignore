@@ -9,5 +9,4 @@ docs
 src/core/db/migrations
 .agents
 graphify-out
-.museum-assets-raw
 public/references

@@ -29,7 +29,6 @@ description: 'Vitest testing standards (Unit, 5-persona BOLA Security, NOBYPASSR
   - Server-side window and quota enforcement: reject message edit/unsend at second `301`, block the `4th` pending message and any media/call in `pending` conversations, and enforce symmetric Active Status & Read Receipts.
   - `tests/security/zod-jitless-csp-guard.test.ts`: every file in `src/` using `z` must import `import '@/core/validation/zod-config';` before `import { z } from 'zod';`.
   - `tests/security/pixi-csp-runtime-guard.test.ts`: only `src/lib/flappy-orbs/render/pixi-runtime.ts` may import `pixi.js`, and it must load `import 'pixi.js/unsafe-eval';` **before** importing `pixi.js` so PixiJS v8 runs without CSP `'unsafe-eval'` in production.
-  - `tests/security/three-csp-runtime-guard.test.ts` & `tests/unit/science-museum-release-gate.test.ts`: isolate `three`, `@react-three/*`, `gsap`, `maath`, `zustand`, self-hosted `MeshoptDecoder`, and `postprocessing` strictly inside `science-museum`, forbid Draco/BasisU/CDN helpers, enforce 11/11 validated GLBs & WebP posters, 100% `credits.json` coverage, zero static audio files, WCAG 2.1 AA contrast, and 0% jargon.
   - React `#441` client-boundary guard (`tests/security/m6-product-upgrade-security.test.ts`): **never export lowercase utility functions** (`export function foo...`) directly from `'use client'` modules — extract pure helpers into separate `.ts` files without `'use client'`.
 - **Real PostgreSQL RLS Verification**: Every RLS-enabled table must have integration tests executing under a PostgreSQL role without `BYPASSRLS` (`NOBYPASSRLS`, following `tests/integration/chat-rls.integration.test.ts`, `tests/integration/phase2-m10..m13-*-rls.integration.test.ts`, and `sudoku-rls`, `flappy-orbs-rls`, `diary-rls`, `cinema-rls` integration suites) proving PostgreSQL itself blocks cross-user reads and writes.
 
@@ -43,4 +42,4 @@ description: 'Vitest testing standards (Unit, 5-persona BOLA Security, NOBYPASSR
 
 ## 4. Mandatory Pre-Completion Quality Gate
 
-- Before finishing any code change, run and verify green results across: `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`, `npm run build`, and `npm run museum:validate` (plus `npm run db:migrate && npm run test:integration` whenever Docker PostgreSQL/Redis are running).
+- Before finishing any code change, run and verify green results across: `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`, and `npm run build` (plus `npm run db:migrate && npm run test:integration` whenever Docker PostgreSQL/Redis are running).

@@ -48,8 +48,6 @@ export interface SecurityHeadersContext {
   readonly allowAblyRealtime?: boolean;
   /** Only allowlists official Vercel Blob origins in `connect-src` when Vercel Blob storage is enabled. */
   readonly allowVercelBlob?: boolean;
-  /** Narrowly enables `'wasm-unsafe-eval'` in `script-src` and `blob:` in `connect-src` exclusively for `/science_museum/**` (self-hosted Meshopt WASM + embedded GLB `ImageBitmapLoader` textures). */
-  readonly allowWasm?: boolean;
 }
 
 /**
@@ -76,7 +74,6 @@ export function buildContentSecurityPolicy(
     | 'sentryDsnOrigin'
     | 'allowAblyRealtime'
     | 'allowVercelBlob'
-    | 'allowWasm'
   >,
 ): string {
   if (context.isApiRoute) {
@@ -90,10 +87,6 @@ export function buildContentSecurityPolicy(
     TURNSTILE_ORIGIN,
     ...YOUTUBE_SCRIPT_ORIGINS,
   ];
-  if (context.allowWasm === true) {
-    // Scoped strictly to `/science_museum/**` so Three.js's inline self-hosted MeshoptDecoder WASM instantiates without `'unsafe-eval'`.
-    scriptSources.push("'wasm-unsafe-eval'");
-  }
   if (!context.isProduction) {
     // React/Next.js dev mode requires eval for the dev error stack overlay; strictly forbidden in production.
     scriptSources.push("'unsafe-eval'");
@@ -104,10 +97,6 @@ export function buildContentSecurityPolicy(
     : ["'self'", "'unsafe-inline'", TURNSTILE_ORIGIN];
 
   const connectSources = ["'self'", TURNSTILE_ORIGIN];
-  if (context.allowWasm === true) {
-    // Scoped strictly to `/science_museum/**` so Three.js GLTFLoader (`ImageBitmapLoader`) can fetch embedded GLB `blob:` textures.
-    connectSources.push('blob:');
-  }
   const safeSentryOrigin = extractSentryIngestOrigin(context.sentryDsnOrigin);
   if (safeSentryOrigin) {
     connectSources.push(safeSentryOrigin);

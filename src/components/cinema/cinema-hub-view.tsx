@@ -262,13 +262,10 @@ export function CinemaHubView({ currentUserPublicId, currentUserDisplayName }: C
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Inline 6-char Join Code Bar */}
-          <form
-            onSubmit={handleJoinByCode}
-            className="flex flex-1 items-center gap-1.5 sm:flex-none"
-          >
-            <div className="relative flex-1 sm:w-52">
+        <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:items-center">
+          {/* Inline 6-char Join Code Bar (Row 1 on mobile: input + Join; single row with New room on sm+) */}
+          <form onSubmit={handleJoinByCode} className="flex w-full items-center gap-2 sm:w-auto">
+            <div className="relative min-w-0 flex-1 sm:w-52 sm:flex-none">
               <KeyRound
                 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
                 aria-hidden="true"
@@ -317,7 +314,7 @@ export function CinemaHubView({ currentUserPublicId, currentUserDisplayName }: C
               setConflictRoomId(null);
               setCreateOpen(true);
             }}
-            className="h-11 shrink-0 gap-1.5 rounded-xl px-4 text-sm font-semibold shadow-sm"
+            className="h-11 w-full shrink-0 gap-1.5 rounded-xl px-4 text-sm font-semibold shadow-sm sm:w-auto"
           >
             <Plus className="size-4" aria-hidden="true" />
             <span>{t('cinema.hub.createRoom')}</span>

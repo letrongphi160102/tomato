@@ -7,7 +7,6 @@ import {
   BookText,
   Clapperboard,
   Gamepad2,
-  Landmark,
   Loader2,
   LogOut,
   Menu,
@@ -16,6 +15,7 @@ import {
 } from 'lucide-react';
 
 import { useCall } from '@/components/calls/call-context';
+import { teardownActiveNewYearAudio } from '@/components/home/newyear-2027/audio-registry';
 import { useChatLogoutActions, useChatUnreadCount } from '@/components/messages/chat-store-context';
 import { useRealtimePresence } from '@/components/realtime/realtime-presence-context';
 import {
@@ -83,15 +83,9 @@ export function SeeMoreMenu({
   const isCinemaActive = pathname.startsWith('/cinema');
   const isGamesActive = pathname.startsWith('/games');
   const isDiaryActive = pathname.startsWith('/diary');
-  const isScienceMuseumActive = pathname.startsWith('/science_museum');
   const isSettingsActive = pathname.startsWith('/settings');
   const isMenuRouteActive =
-    isMessagesActive ||
-    isCinemaActive ||
-    isGamesActive ||
-    isDiaryActive ||
-    isScienceMuseumActive ||
-    isSettingsActive;
+    isMessagesActive || isCinemaActive || isGamesActive || isDiaryActive || isSettingsActive;
 
   async function handleLogout() {
     if (loggingOut) {
@@ -100,6 +94,7 @@ export function SeeMoreMenu({
     setOpen(false);
     setLoggingOut(true);
     clearAccessTokenFreshness();
+    teardownActiveNewYearAudio();
     teardownActiveCinemaVoiceSession();
     call?.cleanupOnLogout();
     chatLogoutActions?.clearAllChatCache();
@@ -283,35 +278,6 @@ export function SeeMoreMenu({
               <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-primary" />
             ) : null}
           </Link>
-        </DropdownMenuItem>
-
-        <DropdownMenuItem
-          asChild
-          className={cn(
-            'min-h-11 rounded-xl px-3 py-2.5 font-display text-sm',
-            isScienceMuseumActive
-              ? 'bg-primary/12 font-semibold text-primary focus:bg-primary/18 focus:text-primary'
-              : 'font-medium text-foreground',
-          )}
-        >
-          {/* Full document navigation crosses the scoped CSP boundary so /science_museum/** receives 'wasm-unsafe-eval' and connect-src blob:. */}
-          <a
-            href="/science_museum"
-            aria-current={isScienceMuseumActive ? 'page' : undefined}
-            onClick={() => setOpen(false)}
-          >
-            <Landmark
-              className={cn(
-                'size-4.5 shrink-0',
-                isScienceMuseumActive ? 'text-primary' : 'text-muted-foreground',
-              )}
-              aria-hidden="true"
-            />
-            <span className="flex-1 truncate">{t('navigation.sidebar.scienceMuseum')}</span>
-            {isScienceMuseumActive ? (
-              <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-primary" />
-            ) : null}
-          </a>
         </DropdownMenuItem>
 
         <DropdownMenuItem

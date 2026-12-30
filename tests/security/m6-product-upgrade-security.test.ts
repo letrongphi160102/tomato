@@ -525,8 +525,8 @@ describe('Security M6: Server-Enforced 2-Step Password Change, Ticket Family Bin
     const homeHtml = renderToStaticMarkup(
       React.createElement(AuthenticatedHome, { user: sampleUser }),
     );
-    // Accepts either the default placeholder or the optional seasonal homepage scene so post-season removal stays green.
-    expect(homeHtml).toMatch(/Tính năng này sắp có!|data-seasonal-scene="christmas-train"/);
+    // Accepts either the default placeholder or the optional New Year 2027 homepage scene so seasonal toggling stays green.
+    expect(homeHtml).toMatch(/Tính năng này sắp có!|data-seasonal-scene="newyear-2027"/);
     expect(homeHtml).not.toContain('Chào mừng trở lại');
     expect(homeHtml).not.toContain('Lối tắt tài khoản');
     expect(homeHtml).not.toContain('(active)');

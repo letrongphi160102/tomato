@@ -14,7 +14,6 @@ const eslintConfig = defineConfig([
     'coverage/**',
     '.agents/**',
     'graphify-out/**',
-    '.museum-assets-raw/**',
     'next-env.d.ts',
   ]),
 ]);

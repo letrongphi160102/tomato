@@ -1,0 +1,281 @@
+/* Scoped styles & GPU-only transform animations for the New Year 2027 homepage scene */
+
+@keyframes ny27-mascot-hop {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scaleX(1) scaleY(1) rotate(0deg);
+  }
+  18% {
+    transform: translate3d(0, 0.5%, 0) scaleX(1.022) scaleY(0.978) rotate(-0.6deg);
+  }
+  42% {
+    transform: translate3d(0, -3.2%, 0) scaleX(0.982) scaleY(1.024) rotate(1.1deg);
+  }
+  64% {
+    transform: translate3d(0, 0.4%, 0) scaleX(1.016) scaleY(0.984) rotate(-0.4deg);
+  }
+  82% {
+    transform: translate3d(0, -1.2%, 0) scaleX(0.994) scaleY(1.01) rotate(0.5deg);
+  }
+}
+
+@keyframes ny27-shiba-bob {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scaleY(1);
+  }
+  25% {
+    transform: translate3d(0, -1.8%, 0) rotate(1.4deg) scaleY(1.016);
+  }
+  50% {
+    transform: translate3d(0, 0.4%, 0) rotate(-1.1deg) scaleY(0.988);
+  }
+  75% {
+    transform: translate3d(0, -1.2%, 0) rotate(1.2deg) scaleY(1.012);
+  }
+}
+
+@keyframes ny27-cat-tilt {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  30% {
+    transform: translate3d(0, -1.1%, 0) rotate(-1.8deg);
+  }
+  68% {
+    transform: translate3d(0, -0.8%, 0) rotate(1.5deg);
+  }
+}
+
+@keyframes ny27-lantern-sway {
+  0%,
+  100% {
+    transform: rotate(-2.2deg);
+  }
+  50% {
+    transform: rotate(2.2deg);
+  }
+}
+
+@keyframes ny27-digit-tick {
+  0% {
+    opacity: 0.45;
+    transform: translate3d(0, -14%, 0) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ny27-sparkler-pulse {
+  0%,
+  100% {
+    opacity: 0.42;
+    transform: translate(-50%, -50%) scale(0.84);
+  }
+  40% {
+    opacity: 0.92;
+    transform: translate(-50%, -50%) scale(1.16);
+  }
+  70% {
+    opacity: 0.58;
+    transform: translate(-50%, -50%) scale(0.95);
+  }
+}
+
+/* Final 10-second fullscreen spring/bounce countdown: 0.5 -> 1.4 peak -> spring settle -> 0.8 fade out */
+@keyframes ny27-final10-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+    animation-timing-function: cubic-bezier(0.22, 1.56, 0.36, 1);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1.4);
+    animation-timing-function: cubic-bezier(0.34, 1.38, 0.64, 1);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.22);
+    animation-timing-function: ease-out;
+  }
+  56% {
+    opacity: 1;
+    transform: scale(1.3);
+    animation-timing-function: cubic-bezier(0.55, 0.06, 0.68, 0.19);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes ny27-final10-ring-expand {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.32);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  22% {
+    opacity: 0.86;
+    transform: translate(-50%, -50%) scale(1.02);
+    animation-timing-function: ease-out;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.92);
+  }
+}
+
+@keyframes ny27-final10-reduced {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  22%,
+  68% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+.ny27-sprite {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform;
+  image-rendering: auto;
+}
+
+.ny27-sprite--mascot-hop {
+  animation-name: ny27-mascot-hop;
+  animation-timing-function: cubic-bezier(0.45, 0.05, 0.55, 0.95);
+  animation-iteration-count: infinite;
+}
+
+.ny27-sprite--shiba-bob {
+  animation-name: ny27-shiba-bob;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.ny27-sprite--cat-tilt {
+  animation-name: ny27-cat-tilt;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.ny27-sprite--lantern-sway {
+  animation-name: ny27-lantern-sway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.ny27-digit {
+  font-variant-numeric: tabular-nums;
+  color: #fff2be;
+  text-shadow:
+    0 0 8px rgba(255, 224, 128, 0.85),
+    0 0 20px rgba(255, 178, 66, 0.52),
+    0 2px 3px rgba(32, 14, 6, 0.82);
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.ny27-digit-pop {
+  display: inline-block;
+  animation: ny27-digit-tick 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ny27-attached-sparkler {
+  position: absolute;
+  width: 24%;
+  aspect-ratio: 1 / 1;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 236, 0.9) 0%,
+    rgba(255, 224, 118, 0.42) 38%,
+    rgba(255, 180, 56, 0) 72%
+  );
+  mix-blend-mode: screen;
+  animation: ny27-sparkler-pulse 460ms ease-in-out infinite;
+}
+
+.ny27-final10-number {
+  position: relative;
+  display: inline-block;
+  font-size: clamp(8rem, 26vmin, 18rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: #fff4c6;
+  paint-order: stroke fill;
+  -webkit-text-stroke: clamp(5px, 0.9vmin, 10px) #241109;
+  text-shadow:
+    0 8px 18px rgba(14, 18, 42, 0.72),
+    0 2px 4px rgba(24, 10, 4, 0.92),
+    0 0 28px rgba(255, 212, 102, 0.88),
+    0 0 68px rgba(255, 152, 46, 0.56);
+  will-change: transform, opacity;
+  animation: ny27-final10-pop 980ms both;
+}
+
+.ny27-final10-number--climax {
+  color: #fff0b8;
+  -webkit-text-stroke-color: #380d08;
+  text-shadow:
+    0 10px 22px rgba(26, 8, 12, 0.78),
+    0 2px 5px rgba(40, 8, 4, 0.95),
+    0 0 32px rgba(255, 132, 64, 0.94),
+    0 0 82px rgba(255, 68, 48, 0.66);
+}
+
+.ny27-final10-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: clamp(10rem, 32vmin, 22rem);
+  height: clamp(10rem, 32vmin, 22rem);
+  border-radius: 9999px;
+  border: 3px solid rgba(255, 232, 146, 0.82);
+  box-shadow:
+    0 0 24px rgba(255, 198, 86, 0.55),
+    inset 0 0 18px rgba(255, 228, 140, 0.35);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: ny27-final10-ring-expand 920ms both;
+}
+
+.ny27-final10-ring--climax {
+  border-width: 4px;
+  border-color: rgba(255, 146, 78, 0.92);
+  box-shadow:
+    0 0 34px rgba(255, 92, 54, 0.68),
+    inset 0 0 22px rgba(255, 192, 92, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ny27-sprite,
+  .ny27-digit-pop,
+  .ny27-attached-sparkler {
+    animation: none !important;
+  }
+
+  .ny27-final10-number {
+    animation: ny27-final10-reduced 980ms ease-in-out both;
+  }
+
+  .ny27-final10-ring {
+    display: none;
+  }
+}

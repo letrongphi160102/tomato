@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 
 import { useCall } from '@/components/calls/call-context';
+import { teardownActiveNewYearAudio } from '@/components/home/newyear-2027/audio-registry';
 import { useChatStore } from '@/components/messages/chat-store-context';
 import { useRealtimePresence } from '@/components/realtime/realtime-presence-context';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -246,6 +247,7 @@ export function SecuritySessionsPanel() {
       if (response.ok) {
         if (sessionItem.isCurrent) {
           clearAccessTokenFreshness();
+          teardownActiveNewYearAudio();
           teardownActiveCinemaVoiceSession();
           call?.cleanupOnLogout();
           chatStore?.clearAllChatCache();

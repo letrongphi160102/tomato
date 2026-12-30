@@ -18,30 +18,6 @@ const nextConfig: NextConfig = {
     'nodemailer',
     '@ably/pubsub-server',
   ],
-
-  async headers() {
-    return [
-      {
-        source: '/science-museum/:path*',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
-          },
-        ],
-      },
-      {
-        // Unversioned attribution manifest uses a short SWR cache so credit updates propagate cleanly.
-        source: '/science-museum/credits.json',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=3600, stale-while-revalidate=86400',
-          },
-        ],
-      },
-    ];
-  },
 };
 
 const hasSentryUploadAuth = Boolean(

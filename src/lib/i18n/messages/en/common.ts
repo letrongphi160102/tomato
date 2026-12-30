@@ -101,8 +101,6 @@ export const enCommon: DeepMessageShape<typeof viCommon> = {
     sudoku: 'Sudoku · Tomato',
     flappyOrbs: 'Flappy Orbs · Tomato',
     diary: 'Diary · Tomato',
-    scienceMuseum: 'Science Museum · Tomato',
-    scienceMuseumHuman: 'Human Evolution · Tomato Museum',
     settingsAccount: 'Account overview — Tomato',
     settingsProfile: 'Edit profile — Tomato',
     settingsPrivacy: 'Privacy — Tomato',
@@ -117,5 +115,15 @@ export const enCommon: DeepMessageShape<typeof viCommon> = {
   },
   codeInput: {
     digitSlotAria: 'Digit {index} of 6',
+  },
+  newYear2027: {
+    sceneAria: 'New Year 2027 countdown scene',
+    countdownAria: 'Countdown timer to New Year 2027',
+    finalCountdownAria: 'Final 10-second countdown to New Year 2027',
+    midnightGreeting: 'Happy New Year 2027',
+    muteAudioAria: 'Mute New Year sound',
+    unmuteAudioAria: 'Enable New Year sound',
+    devTestMidnight: 'Test Midnight (10s)',
+    devResetCountdown: 'Stop Test',
   },
 };

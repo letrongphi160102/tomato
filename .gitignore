@@ -19,9 +19,6 @@ next-env.d.ts
 # Local Graphify knowledge graph & cache (generated per machine)
 /graphify-out/
 
-# Local raw Science Museum 3D staging assets (reference PNGs & unoptimized GLBs)
-/.museum-assets-raw/
-
 # Environment secrets (tuyệt đối không commit secret thật)
 .env
 .env.*

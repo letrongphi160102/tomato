@@ -98,8 +98,6 @@ export const viCommon = {
     sudoku: 'Sudoku · Tomato',
     flappyOrbs: 'Flappy Orbs · Tomato',
     diary: 'Nhật ký · Tomato',
-    scienceMuseum: 'Bảo tàng Khoa học · Tomato',
-    scienceMuseumHuman: 'Tiến hóa loài người · Bảo tàng Tomato',
     settingsAccount: 'Tổng quan tài khoản — Tomato',
     settingsProfile: 'Chỉnh sửa hồ sơ — Tomato',
     settingsPrivacy: 'Quyền riêng tư — Tomato',
@@ -114,5 +112,15 @@ export const viCommon = {
   },
   codeInput: {
     digitSlotAria: 'Chữ số {index} trên 6',
+  },
+  newYear2027: {
+    sceneAria: 'Khung cảnh đếm ngược năm mới 2027',
+    countdownAria: 'Đồng hồ đếm ngược đến năm mới 2027',
+    finalCountdownAria: 'Đếm ngược 10 giây cuối đón năm mới 2027',
+    midnightGreeting: 'Chúc mừng năm mới 2027',
+    muteAudioAria: 'Tắt âm thanh không khí năm mới',
+    unmuteAudioAria: 'Bật âm thanh không khí năm mới',
+    devTestMidnight: 'Test Giao Thừa (10s)',
+    devResetCountdown: 'Dừng Test',
   },
 } as const;

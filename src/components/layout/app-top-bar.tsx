@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Search, X } from 'lucide-react';
 
 import { TomatoLogo } from '@/components/brand/tomato-logo';
+import { ENABLE_NEW_YEAR_2027_SCENE } from '@/components/home/newyear-2027/config';
 import { NotificationBell } from '@/components/layout/notification-bell';
 import { SeeMoreMenu } from '@/components/layout/see-more-menu';
 import { UserSearchBar } from '@/components/layout/user-search-bar';
@@ -28,10 +29,16 @@ export function AppTopBar({ user, avatarUrl = null, handle }: AppTopBarProps) {
   const effectiveHandle = handle ?? user.username;
   const profilePath = `/u/${encodeURIComponent(effectiveHandle)}`;
   const isOwnProfileActive = pathname === profilePath;
+  const isFullBleedHomeScene = ENABLE_NEW_YEAR_2027_SCENE && pathname === '/';
 
   return (
-    <header className="hud-header-veil pointer-events-none sticky top-0 z-40">
-      <div className="flex h-15 w-full items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5 md:px-6">
+    <header
+      className={cn(
+        'pointer-events-none sticky top-0 z-40',
+        isFullBleedHomeScene ? null : 'hud-header-veil',
+      )}
+    >
+      <div className="relative flex h-15 w-full items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5 md:px-6">
         <div className="pointer-events-auto flex shrink-0 items-center">
           <Link
             href="/"
@@ -42,8 +49,8 @@ export function AppTopBar({ user, avatarUrl = null, handle }: AppTopBarProps) {
           </Link>
         </div>
 
-        <div className="pointer-events-auto hidden flex-1 justify-center px-2 sm:flex lg:px-4">
-          <UserSearchBar />
+        <div className="pointer-events-auto hidden flex-1 justify-center px-2 sm:flex min-[900px]:absolute min-[900px]:left-1/2 min-[900px]:top-1/2 min-[900px]:w-[min(24rem,calc(100vw-38rem))] min-[900px]:-translate-x-1/2 min-[900px]:-translate-y-1/2 min-[900px]:px-0">
+          <UserSearchBar className="min-[900px]:max-w-none" />
         </div>
 
         <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2.5">

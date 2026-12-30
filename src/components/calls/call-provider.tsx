@@ -14,6 +14,7 @@ import { useRealtimePresence } from '@/components/realtime/realtime-presence-con
 import type { CallType } from '@/core/db/schema/enums';
 import type { IceServerConfigDto, IceServersResponseDto } from '@/core/webrtc/types';
 import { authFetch, getCsrfTokenFromDocumentCookie } from '@/lib/auth-client';
+import { teardownActiveNewYearAudio } from '@/components/home/newyear-2027/audio-registry';
 import { teardownActiveCinemaVoiceSession } from '@/lib/cinema/voice-session-registry';
 import { translateApiError } from '@/lib/i18n/error-translator';
 import { useLocale } from '@/lib/i18n/locale-context';
@@ -332,6 +333,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
         return;
       }
 
+      teardownActiveNewYearAudio();
       teardownActiveCinemaVoiceSession();
       const attemptSeq = ++callAttemptSeqRef.current;
       dismissNotice();
@@ -493,6 +495,7 @@ export function CallProvider({ currentUserPublicId, children }: CallProviderProp
       return;
     }
 
+    teardownActiveNewYearAudio();
     teardownActiveCinemaVoiceSession();
     const attemptSeq = ++callAttemptSeqRef.current;
     stopRingtone();

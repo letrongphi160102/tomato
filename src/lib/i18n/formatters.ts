@@ -362,10 +362,6 @@ export function getLocalizedRouteTitle(
       return titles.flappyOrbs;
     case '/diary':
       return titles.diary;
-    case '/science_museum':
-      return titles.scienceMuseum;
-    case '/science_museum/human':
-      return titles.scienceMuseumHuman;
     case '/settings':
     case '/settings/privacy':
       return titles.settingsPrivacy;
