@@ -97,6 +97,7 @@ export const viCommon = {
     games: 'Trò chơi · Tomato',
     sudoku: 'Sudoku · Tomato',
     flappyOrbs: 'Flappy Orbs · Tomato',
+    miniFishing: 'Mini Fishing · Tomato',
     diary: 'Nhật ký · Tomato',
     settingsAccount: 'Tổng quan tài khoản — Tomato',
     settingsProfile: 'Chỉnh sửa hồ sơ — Tomato',

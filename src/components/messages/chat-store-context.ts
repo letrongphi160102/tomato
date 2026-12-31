@@ -461,7 +461,12 @@ export function shouldRenderFloatingMessagesWidget(pathname: string | null | und
   if (!pathname) {
     return false;
   }
-  if (pathname === '/games/flappy-orbs' || pathname.startsWith('/games/flappy-orbs/')) {
+  if (
+    pathname === '/games/flappy-orbs' ||
+    pathname.startsWith('/games/flappy-orbs/') ||
+    pathname === '/games/mini-fishing' ||
+    pathname.startsWith('/games/mini-fishing/')
+  ) {
     return false;
   }
   return pathname === '/' || pathname.startsWith('/u/') || pathname.startsWith('/games');

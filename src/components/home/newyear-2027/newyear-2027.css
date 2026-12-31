@@ -113,23 +113,6 @@
   }
 }
 
-@keyframes ny27-final10-ring-expand {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.32);
-    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  22% {
-    opacity: 0.86;
-    transform: translate(-50%, -50%) scale(1.02);
-    animation-timing-function: ease-out;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(1.92);
-  }
-}
-
 @keyframes ny27-final10-reduced {
   0% {
     opacity: 0;
@@ -144,6 +127,38 @@
     opacity: 0;
     transform: scale(0.98);
   }
+}
+
+/* Responsive object-position matching DESKTOP_COORDS (0.5, 0.5) & MOBILE_COORDS (0.5, 0.48) from frame 0 before JS hydrates */
+.ny27-backdrop-img {
+  object-fit: cover;
+  object-position: 50% 50%;
+}
+
+.ny27-lqip-img {
+  object-fit: cover;
+  object-position: 50% 50%;
+  filter: blur(18px);
+  transform: scale(1.06);
+  will-change: opacity;
+}
+
+@media (max-width: 767px), (orientation: portrait) {
+  .ny27-backdrop-img,
+  .ny27-lqip-img {
+    object-position: 50% 48%;
+  }
+}
+
+/* Atomic scene reveal: keeps backdrop, sprites, digits, and canvas locked until fully decoded */
+.ny27-scene-stage {
+  opacity: 0;
+  transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity;
+}
+
+.ny27-scene-stage--ready {
+  opacity: 1;
 }
 
 .ny27-sprite {
@@ -240,30 +255,6 @@
     0 0 82px rgba(255, 68, 48, 0.66);
 }
 
-.ny27-final10-ring {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: clamp(10rem, 32vmin, 22rem);
-  height: clamp(10rem, 32vmin, 22rem);
-  border-radius: 9999px;
-  border: 3px solid rgba(255, 232, 146, 0.82);
-  box-shadow:
-    0 0 24px rgba(255, 198, 86, 0.55),
-    inset 0 0 18px rgba(255, 228, 140, 0.35);
-  pointer-events: none;
-  will-change: transform, opacity;
-  animation: ny27-final10-ring-expand 920ms both;
-}
-
-.ny27-final10-ring--climax {
-  border-width: 4px;
-  border-color: rgba(255, 146, 78, 0.92);
-  box-shadow:
-    0 0 34px rgba(255, 92, 54, 0.68),
-    inset 0 0 22px rgba(255, 192, 92, 0.45);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .ny27-sprite,
   .ny27-digit-pop,
@@ -271,11 +262,11 @@
     animation: none !important;
   }
 
-  .ny27-final10-number {
-    animation: ny27-final10-reduced 980ms ease-in-out both;
+  .ny27-scene-stage {
+    transition: none;
   }
 
-  .ny27-final10-ring {
-    display: none;
+  .ny27-final10-number {
+    animation: ny27-final10-reduced 980ms ease-in-out both;
   }
 }

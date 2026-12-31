@@ -18,6 +18,20 @@ const nextConfig: NextConfig = {
     'nodemailer',
     '@ably/pubsub-server',
   ],
+
+  async headers() {
+    return [
+      {
+        source: '/images/newyear-2027/:path*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=3600, stale-while-revalidate=86400',
+          },
+        ],
+      },
+    ];
+  },
 };
 
 const hasSentryUploadAuth = Boolean(

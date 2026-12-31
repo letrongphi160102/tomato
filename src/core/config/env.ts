@@ -429,6 +429,25 @@ export class EnvValidationError extends Error {
   }
 }
 
+function normalizeVercelPreviewOrigin(rawHostOrUrl: string | undefined): string | null {
+  if (!rawHostOrUrl) {
+    return null;
+  }
+  const trimmed = rawHostOrUrl.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const withoutScheme = trimmed.startsWith('https://') ? trimmed.slice('https://'.length) : trimmed;
+  if (!METERED_HOSTNAME_REGEX.test(withoutScheme) || /^\d+(?:\.\d+){3}$/.test(withoutScheme)) {
+    return null;
+  }
+  try {
+    return new URL(`https://${withoutScheme.toLowerCase()}`).origin;
+  } catch {
+    return null;
+  }
+}
+
 export function parseEnv(rawEnv: Record<string, string | undefined>): Env {
   const parsed = rawEnvSchema.safeParse(rawEnv);
 
@@ -448,16 +467,25 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): Env {
     ]);
   }
 
-  const normalizedOrigins = data.ALLOWED_ORIGINS
-    ? Array.from(
-        new Set(
-          data.ALLOWED_ORIGINS.split(',')
-            .map((item) => item.trim())
-            .filter(Boolean)
-            .map((item) => new URL(item).origin),
-        ),
-      )
+  const baseOrigins = data.ALLOWED_ORIGINS
+    ? data.ALLOWED_ORIGINS.split(',')
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .map((item) => new URL(item).origin)
     : [new URL(data.APP_URL).origin];
+
+  // On Vercel Preview deployments ONLY (`VERCEL_ENV === 'preview'`), allow the exact
+  // platform-issued HTTPS preview hostnames so login/CSRF Origin checks succeed on mobile preview tests.
+  // Production (`VERCEL_ENV === 'production'` or unset) is completely unaffected.
+  const previewOrigins =
+    rawEnv.VERCEL_ENV?.trim() === 'preview'
+      ? [
+          normalizeVercelPreviewOrigin(rawEnv.VERCEL_BRANCH_URL),
+          normalizeVercelPreviewOrigin(rawEnv.VERCEL_URL),
+        ].filter((origin): origin is string => origin !== null)
+      : [];
+
+  const normalizedOrigins = Array.from(new Set([...baseOrigins, ...previewOrigins]));
 
   const defaultLogLevel: Env['LOG_LEVEL'] =
     data.NODE_ENV === 'test' ? 'silent' : data.NODE_ENV === 'production' ? 'info' : 'debug';

@@ -1,0 +1,12 @@
+/**
+ * Ultra-lightweight (< 1KB) inline WebP blurred placeholders derived directly from the
+ * finalized Desktop (3528x1512) and Mobile (1512x2688) New Year 2027 scenes.
+ * Rendered inside a responsive <picture> on SSR frame 0 so neither Desktop nor Mobile
+ * ever flashes an empty canvas or wrong orientation before full assets decode.
+ */
+export const NEW_YEAR_2027_LQIP = {
+  desktop:
+    'data:image/webp;base64,UklGRg4BAABXRUJQVlA4IAIBAABwBwCdASowABUAPt1cpUyopSOiMAgBEBuJZgCdMscCyRa/IkCxfz01sffP/p3/ag5maJiMFqWkd86+4lUZuXeMReNgAAD+8MQWdOPUBfdoQppodmtkCkcxLogQ43dvU0a8pOxRt/3/zdu1bFMC7874dTeGAwaCIcbsmbKKlA2U3nKDlfUAKRIJsbYTKVv0iRJyNocnXGuHqbhN9NFH59rwezhrNOTBSeXUXm7lgicSEv9GqJg0SilvjV8Owj55Vyaicf1PsNzRN6MuidcnT5aRRL8j2ohoda11QwSFFF7jj2e6gigONKbwfaxuJ1YZZmHhBPhuPGypgFGw/i0h7X7AAAA=',
+  mobile:
+    'data:image/webp;base64,UklGRgQCAABXRUJQVlA4IPgBAACwCgCdASogADkAPt1cpk2opKOiMBv4ARAbiWgAqSb2jCgbCGZ3ZBoivnu6zHgfnIGgh2PIm0WaguKAC+WO4hyW+XhzV3/XO1qm4o4W7bcP3dOhW4qZomHXsB8bQJEAAP79AkwxzgZkjPfUUxIWHioDm4Ng/3RLN/RHmuVsb3QnW504hO1otYIvgUQO4OFZYxGqZeWoTLxeKIV7Ip4OkcbPfx1iCmpQTQHqBIY6/y4rkCML8KRGvNsOWAcoamPN/677Z3JCo00pnjDA4bdequGKWsDfGmMMDJd9Fsq0D+y6kPTmLCibfcgMEEzCyYGfzQQXEIFbYUtI6a1w8HDmb59YiI7d31IEi+Tv+MMw1bwc1mRmI2QKEIum8JeoXlqChHBnRQMlDchRqqYOc82l+Q88sYvOiVuRi8ppELuC1hAgOzLZ2akxeSjqBN+PDeYH1wizEewnjQflVuxiJUT9Ti2Qs7XEGIoZlZOzbOKBupS9DF3EvYI9D9pncEc8S0PqDABOARkixZi8WwG08zAhJmcMbnbN3udpcBnCtg+mYIlrfUTbu7YxJwiW1yUvL2K5lQacfHe+aHrFZ8NeQRMQfNaNUifaXy8Pxm6It38p5VitPSOxYpccHji4hP+te92mXzLavjJk3MMvjq9R/K8V1Ri51Gqyfy/T4AA=',
+} as const;

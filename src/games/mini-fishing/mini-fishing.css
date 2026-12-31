@@ -1,0 +1,47 @@
+/* Scoped strictly to `/games/mini-fishing` so the rest of Tomato is unaffected (TK-34, R7). */
+
+.mf-root {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background-color: #16394a;
+  color: #f3f7f4;
+  font-family:
+    'Be Vietnam Pro',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mf-canvas-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.mf-font-button {
+  font-family: 'Baloo 2', 'Be Vietnam Pro', sans-serif;
+}
+
+.mf-safe-top {
+  padding-top: max(0.875rem, env(safe-area-inset-top));
+}
+
+.mf-safe-bottom {
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+}
+
+.mf-safe-x {
+  padding-left: max(0.875rem, env(safe-area-inset-left));
+  padding-right: max(0.875rem, env(safe-area-inset-right));
+}

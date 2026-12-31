@@ -4,6 +4,7 @@
 
 - **TOMATO** runs on Next.js 16 (App Router), React 19, TypeScript 6 (`strict: true`), Tailwind CSS v4 (Tactile Sci-Fi HUD / Light-mode liquid-glass + self-hosted `@fontsource` fonts), PostgreSQL 16 + Drizzle ORM + RLS, Redis (Upstash REST / `ioredis`), Zero-Knowledge E2EE (WebCrypto), WebRTC P2P (`DTLS-SRTP`) & Mesh Voice, PixiJS v8 WebGL2, and `@vercel/schedules`.
 - Always treat the live codebase (`src/`, `tests/`, `package.json`, `vercel.json`, `src/core/db/migrations/0000`–`0016`) and `docs/HANDOVER.md` as ground truth (`docs/phase1/` and `docs/phase2/` are historical M0–M13 snapshots). Never invent non-existent file names, functions, or database tables.
+- **Mini Fishing (`/games/mini-fishing`)**: Read `docs/mini-fishing/README.md`, `docs/mini-fishing/HANDOVER.md`, and `docs/mini-fishing/PLAN.md` before changing anything in the Mini Fishing game.
 
 ## 2. Plan-First Workflow & Git Safety
 

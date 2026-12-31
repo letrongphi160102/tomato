@@ -8,9 +8,10 @@ import { cn } from '@/lib/utils';
 
 import { registerNewYearAudioTeardown } from './audio-registry';
 import { NEW_YEAR_2027_TARGET_UTC_MS } from './config';
-import { getSceneCoords, type SceneVariant } from './coords';
+import { DESKTOP_COORDS, MOBILE_COORDS, getSceneCoords, type SceneVariant } from './coords';
 import { computeCountdownParts, type CountdownParts } from './countdown';
 import { computeImageRect, type RenderedImageRect } from './layout-math';
+import { NEW_YEAR_2027_LQIP } from './lqip';
 import { NewYearAudioEngine } from './newyear-audio-engine';
 import { NewYearCanvasEngine } from './newyear-canvas-engine';
 
@@ -20,18 +21,65 @@ const IS_DEV_MODE = process.env.NODE_ENV !== 'production';
 const MOBILE_MEDIA_QUERY = '(max-width: 767px), (orientation: portrait)';
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const DEV_TEST_COUNTDOWN_MS = 10_000;
+const ASSET_READY_FALLBACK_MS = 1_200;
+
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? React.useLayoutEffect : React.useEffect;
+
+/** Session-wide cache of already decoded image URLs so repeat mounts reveal in 1 frame. */
+const decodedAssetUrls = new Set<string>();
+
+function decodeImageAsset(url: string): Promise<void> {
+  if (typeof window === 'undefined' || decodedAssetUrls.has(url)) {
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.decoding = 'sync';
+    const done = (ok: boolean) => {
+      if (ok) decodedAssetUrls.add(url);
+      resolve();
+    };
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        img
+          .decode()
+          .then(() => done(true))
+          .catch(() => done(true));
+      } else {
+        done(true);
+      }
+    };
+    img.onerror = () => done(false);
+    img.src = url;
+    if (img.complete && img.naturalWidth > 0) {
+      if (typeof img.decode === 'function') {
+        img
+          .decode()
+          .then(() => done(true))
+          .catch(() => done(true));
+      } else {
+        done(true);
+      }
+    }
+  });
+}
 
 export function NewYear2027Scene() {
   const t = useT();
 
   const containerRef = React.useRef<HTMLDivElement | null>(null);
+  const backdropImgRef = React.useRef<HTMLImageElement | null>(null);
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const audioRef = React.useRef<NewYearAudioEngine | null>(null);
   const canvasEngineRef = React.useRef<NewYearCanvasEngine | null>(null);
   const lastTickedFinalSecRef = React.useRef<number | null>(null);
 
   const [variant, setVariant] = React.useState<SceneVariant>('desktop');
+  const [variantResolved, setVariantResolved] = React.useState(false);
   const [reducedMotion, setReducedMotion] = React.useState(false);
+  const [readyAssetKey, setReadyAssetKey] = React.useState<string | null>(null);
   const [renderedRect, setRenderedRect] = React.useState<RenderedImageRect>({
     left: 0,
     top: 0,
@@ -50,14 +98,26 @@ export function NewYear2027Scene() {
   const finalCountdownSec = countdown?.finalCountdownSec ?? null;
   const displayedCountdown = countdown;
 
-  // 1. Track desktop vs mobile orientation & reduced-motion media queries
-  React.useEffect(() => {
+  const requiredAssetUrls = React.useMemo(() => {
+    const backdropUrl = reducedMotion ? coords.fullWebpSrc : coords.baseWebpSrc;
+    const spriteUrls = reducedMotion ? [] : coords.sprites.map((sprite) => sprite.src);
+    return [backdropUrl, ...spriteUrls];
+  }, [coords, reducedMotion]);
+  const activeAssetKey = `${variant}:${reducedMotion ? 'reduced' : 'full'}`;
+  const assetsReady =
+    variantResolved &&
+    (readyAssetKey === activeAssetKey ||
+      requiredAssetUrls.every((url) => decodedAssetUrls.has(url)));
+
+  // 1. Resolve desktop vs mobile variant & reduced-motion BEFORE first client paint (prevents Desktop flash on Mobile)
+  useIsomorphicLayoutEffect(() => {
     const mobileMq = window.matchMedia(MOBILE_MEDIA_QUERY);
     const reducedMq = window.matchMedia(REDUCED_MOTION_QUERY);
 
     const syncMedia = () => {
       setVariant(mobileMq.matches ? 'mobile' : 'desktop');
       setReducedMotion(reducedMq.matches);
+      setVariantResolved(true);
     };
 
     syncMedia();
@@ -69,7 +129,61 @@ export function NewYear2027Scene() {
     };
   }, []);
 
-  // 2. Real-time GMT+7 countdown clock (or unified Dev 10s simulation) locked to exact 1s boundaries
+  // 2. Atomic asset decode gate: wait for active backdrop + all active sprites to finish decode() before revealing scene layers
+  React.useEffect(() => {
+    if (!variantResolved || assetsReady) return;
+
+    let cancelled = false;
+    const markReady = () => {
+      if (!cancelled) {
+        setReadyAssetKey(activeAssetKey);
+      }
+    };
+
+    const fallbackTimer = window.setTimeout(markReady, ASSET_READY_FALLBACK_MS);
+
+    const backdropEl = backdropImgRef.current;
+    const domBackdropReady = backdropEl
+      ? new Promise<void>((resolve) => {
+          const finish = () => {
+            if (typeof backdropEl.decode === 'function') {
+              backdropEl
+                .decode()
+                .then(() => resolve())
+                .catch(() => resolve());
+            } else {
+              resolve();
+            }
+          };
+          if (backdropEl.complete && backdropEl.naturalWidth > 0) {
+            finish();
+            return;
+          }
+          const onDone = () => {
+            backdropEl.removeEventListener('load', onDone);
+            backdropEl.removeEventListener('error', onDone);
+            finish();
+          };
+          backdropEl.addEventListener('load', onDone, { once: true });
+          backdropEl.addEventListener('error', onDone, { once: true });
+        })
+      : Promise.resolve();
+
+    void Promise.all([
+      domBackdropReady,
+      ...requiredAssetUrls.map((url) => decodeImageAsset(url)),
+    ]).then(() => {
+      window.clearTimeout(fallbackTimer);
+      markReady();
+    });
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(fallbackTimer);
+    };
+  }, [variantResolved, assetsReady, activeAssetKey, requiredAssetUrls]);
+
+  // 3. Real-time GMT+7 countdown clock (or unified Dev 10s simulation) locked to exact 1s boundaries
   React.useEffect(() => {
     let timeoutId: number | null = null;
     let active = true;
@@ -94,8 +208,8 @@ export function NewYear2027Scene() {
     };
   }, [effectiveTargetMs]);
 
-  // 3. Measure actual `object-cover` image rect via ResizeObserver so every overlay stays pixel-locked
-  React.useEffect(() => {
+  // 4. Measure actual `object-cover` image rect via layout effect + ResizeObserver so overlays stay pixel-locked
+  useIsomorphicLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
@@ -124,7 +238,7 @@ export function NewYear2027Scene() {
     };
   }, [coords]);
 
-  // 4. Lifecycle for Audio Engine + Canvas 2D Engine + Logout Cleanup Registration
+  // 5. Lifecycle for Audio Engine + Canvas 2D Engine + Logout Cleanup Registration
   React.useEffect(() => {
     const audio = new NewYearAudioEngine();
     audioRef.current = audio;
@@ -174,7 +288,7 @@ export function NewYear2027Scene() {
     };
   }, []);
 
-  // 5. Sync celebration state, final-10s chimes, & reduced-motion into Canvas & Audio engines
+  // 6. Sync celebration state, final-10s chimes, & reduced-motion into Canvas & Audio engines
   React.useEffect(() => {
     canvasEngineRef.current?.setCelebrating(isCelebrating);
     audioRef.current?.setCelebrating(isCelebrating);
@@ -208,7 +322,6 @@ export function NewYear2027Scene() {
   const handleSceneClick = React.useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       if (!isCelebrating || reducedMotion) return;
-      // Only trigger when clicking the backdrop/canvas itself, never UI buttons
       if ((event.target as HTMLElement | null)?.closest('button, a')) return;
       canvasEngineRef.current?.launchAtPoint(event.clientX, event.clientY);
     },
@@ -230,16 +343,17 @@ export function NewYear2027Scene() {
       ]
     : ['', '', '', ''];
 
-  const imagePositionStyle: React.CSSProperties = {
-    objectPosition: `${coords.anchorX * 100}% ${coords.anchorY * 100}%`,
-  };
-
-  const activeWebpSrc = reducedMotion ? coords.fullWebpSrc : coords.baseWebpSrc;
+  const sceneReady = variantResolved && assetsReady && renderedRect.width > 0;
+  const mobileBackdropSrc = reducedMotion ? MOBILE_COORDS.fullWebpSrc : MOBILE_COORDS.baseWebpSrc;
+  const desktopBackdropSrc = reducedMotion
+    ? DESKTOP_COORDS.fullWebpSrc
+    : DESKTOP_COORDS.baseWebpSrc;
 
   return (
     <section
       ref={containerRef}
       data-seasonal-scene="newyear-2027"
+      data-scene-ready={sceneReady ? 'true' : 'false'}
       aria-label={t('common.newYear2027.sceneAria')}
       onClick={handleSceneClick}
       className={cn(
@@ -247,122 +361,147 @@ export function NewYear2027Scene() {
         isCelebrating && !reducedMotion ? 'cursor-pointer' : null,
       )}
     >
-      {/* Layer 1: Clean 2.5D pixel-art backdrop (Desktop 21:9 & Mobile 9:16 edge-to-edge cover) */}
-      <picture className="pointer-events-none absolute inset-0 block h-full w-full">
-        <source srcSet={activeWebpSrc} type="image/webp" />
+      {/* Layer 0: Instant zero-network inline blurred LQIP (< 1KB) matched responsively from SSR frame 0 */}
+      <picture
+        data-scene-lqip="true"
+        className="pointer-events-none absolute inset-0 block h-full w-full overflow-hidden"
+      >
+        <source media={MOBILE_MEDIA_QUERY} srcSet={NEW_YEAR_2027_LQIP.mobile} type="image/webp" />
         <img
-          src={coords.fallbackPngSrc}
+          src={NEW_YEAR_2027_LQIP.desktop}
           alt=""
           aria-hidden="true"
           draggable={false}
-          decoding="async"
-          fetchPriority="high"
-          style={imagePositionStyle}
-          className={cn(
-            'h-full w-full',
-            coords.fitMode === 'contain' ? 'object-contain' : 'object-cover',
-          )}
+          decoding="sync"
+          className="ny27-lqip-img h-full w-full object-cover blur-lg scale-105"
         />
       </picture>
 
-      {/* Layer 2: QA-verified hybrid cutout pixel-art sprites + synced sparkler pulses locked to renderedRect */}
-      {!reducedMotion && renderedRect.width > 0 ? (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute overflow-hidden"
-          style={{
-            left: `${renderedRect.left}px`,
-            top: `${renderedRect.top}px`,
-            width: `${renderedRect.width}px`,
-            height: `${renderedRect.height}px`,
-          }}
-        >
-          {coords.sprites.map((sprite) => (
-            <div
-              key={`${variant}-${sprite.id}`}
-              className={cn('ny27-sprite', `ny27-sprite--${sprite.motion}`)}
-              style={{
-                left: `${sprite.xPct}%`,
-                top: `${sprite.yPct}%`,
-                width: `${sprite.wPct}%`,
-                height: `${sprite.hPct}%`,
-                transformOrigin: sprite.origin,
-                animationDuration: `${sprite.durationSec}s`,
-                animationDelay: `${sprite.delaySec}s`,
-              }}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={sprite.src}
-                alt=""
-                draggable={false}
-                decoding="async"
-                className="block h-full w-full"
-              />
-              {sprite.attachedSparklers?.map((sp, spIdx) => (
-                <span
-                  key={`${sprite.id}-sp-${spIdx}`}
-                  className="ny27-attached-sparkler"
-                  style={{
-                    left: `${sp.x}%`,
-                    top: `${sp.y}%`,
-                    animationDelay: `${-spIdx * 0.21}s`,
-                  }}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
-      ) : null}
+      {/* Unified Atomic Stage: backdrop + sprites + countdown digits + Canvas micro-FX reveal together once decoded */}
+      <div
+        className={cn(
+          'ny27-scene-stage pointer-events-none absolute inset-0 transition-opacity duration-[240ms] ease-out',
+          sceneReady ? 'ny27-scene-stage--ready opacity-100' : 'opacity-0',
+        )}
+      >
+        {/* Layer 1: Responsive 2.5D pixel-art backdrop (native media query prevents wrong-variant fetch on SSR/refresh) */}
+        <picture className="pointer-events-none absolute inset-0 block h-full w-full">
+          <source media={MOBILE_MEDIA_QUERY} srcSet={mobileBackdropSrc} type="image/webp" />
+          <source srcSet={desktopBackdropSrc} type="image/webp" />
+          <img
+            ref={backdropImgRef}
+            src={DESKTOP_COORDS.fallbackPngSrc}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            decoding="sync"
+            fetchPriority="high"
+            className="ny27-backdrop-img h-full w-full object-cover"
+          />
+        </picture>
 
-      {/* Layer 3: Real-time GMT+7 Countdown Digits aligned inside the 4 painted `[   ]` slots */}
-      {renderedRect.width > 0 ? (
-        <div
-          role="timer"
-          aria-live="off"
-          aria-label={t('common.newYear2027.countdownAria')}
-          className="pointer-events-none absolute"
-          style={{
-            left: `${renderedRect.left}px`,
-            top: `${renderedRect.top}px`,
-            width: `${renderedRect.width}px`,
-            height: `${renderedRect.height}px`,
-          }}
-        >
-          {coords.slots.map((slot, index) => {
-            const value = slotValues[index] ?? '';
-            return (
+        {/* Layer 2: QA-verified hybrid cutout pixel-art sprites + synced sparkler pulses locked to renderedRect */}
+        {variantResolved && !reducedMotion && renderedRect.width > 0 ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute overflow-hidden"
+            style={{
+              left: `${renderedRect.left}px`,
+              top: `${renderedRect.top}px`,
+              width: `${renderedRect.width}px`,
+              height: `${renderedRect.height}px`,
+            }}
+          >
+            {coords.sprites.map((sprite) => (
               <div
-                key={slot.key}
-                className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center overflow-hidden"
+                key={`${variant}-${sprite.id}`}
+                className={cn(
+                  'ny27-sprite pointer-events-none absolute select-none',
+                  `ny27-sprite--${sprite.motion}`,
+                )}
                 style={{
-                  left: `${slot.cxPct}%`,
-                  top: `${slot.cyPct}%`,
-                  width: `${slot.wPct}%`,
-                  height: `${slot.hPct}%`,
+                  left: `${sprite.xPct}%`,
+                  top: `${sprite.yPct}%`,
+                  width: `${sprite.wPct}%`,
+                  height: `${sprite.hPct}%`,
+                  transformOrigin: sprite.origin,
+                  animationDuration: `${sprite.durationSec}s`,
+                  animationDelay: `${sprite.delaySec}s`,
                 }}
               >
-                {value ? (
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={sprite.src}
+                  alt=""
+                  draggable={false}
+                  decoding="sync"
+                  className="block h-full w-full"
+                />
+                {sprite.attachedSparklers?.map((sp, spIdx) => (
                   <span
-                    key={`${slot.key}-${value}`}
-                    className="ny27-digit ny27-digit-pop font-display font-bold"
-                    style={{ fontSize: `${digitFontPx}px` }}
-                  >
-                    {value}
-                  </span>
-                ) : null}
+                    key={`${sprite.id}-sp-${spIdx}`}
+                    className="ny27-attached-sparkler"
+                    style={{
+                      left: `${sp.x}%`,
+                      top: `${sp.y}%`,
+                      animationDelay: `${-spIdx * 0.21}s`,
+                    }}
+                  />
+                ))}
               </div>
-            );
-          })}
-        </div>
-      ) : null}
+            ))}
+          </div>
+        ) : null}
 
-      {/* Layer 4: Unified 60fps HTML5 Canvas 2D (sparklers, marquee, stars, dense sky fireworks) */}
-      <canvas
-        ref={canvasRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-      />
+        {/* Layer 3: Real-time GMT+7 Countdown Digits aligned inside the 4 painted `[   ]` slots */}
+        {variantResolved && renderedRect.width > 0 ? (
+          <div
+            role="timer"
+            aria-live="off"
+            aria-label={t('common.newYear2027.countdownAria')}
+            className="pointer-events-none absolute"
+            style={{
+              left: `${renderedRect.left}px`,
+              top: `${renderedRect.top}px`,
+              width: `${renderedRect.width}px`,
+              height: `${renderedRect.height}px`,
+            }}
+          >
+            {coords.slots.map((slot, index) => {
+              const value = slotValues[index] ?? '';
+              return (
+                <div
+                  key={slot.key}
+                  className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center overflow-hidden"
+                  style={{
+                    left: `${slot.cxPct}%`,
+                    top: `${slot.cyPct}%`,
+                    width: `${slot.wPct}%`,
+                    height: `${slot.hPct}%`,
+                  }}
+                >
+                  {value ? (
+                    <span
+                      key={`${slot.key}-${value}`}
+                      className="ny27-digit ny27-digit-pop font-display font-bold"
+                      style={{ fontSize: `${digitFontPx}px` }}
+                    >
+                      {value}
+                    </span>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {/* Layer 4: Unified 60fps HTML5 Canvas 2D (sparklers, marquee, stars, dense sky fireworks) */}
+        <canvas
+          ref={canvasRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full"
+        />
+      </div>
 
       {/* Layer 4.5: Transparent Fullscreen Final-10-Second Countdown Popup (auto-dismisses at 00:00:00) */}
       {finalCountdownSec !== null ? (
@@ -375,13 +514,6 @@ export function NewYear2027Scene() {
           className="pointer-events-none fixed inset-0 z-25 flex items-center justify-center overflow-hidden"
         >
           <div key={finalCountdownSec} className="relative flex items-center justify-center">
-            <span
-              aria-hidden="true"
-              className={cn(
-                'ny27-final10-ring',
-                finalCountdownSec <= 3 ? 'ny27-final10-ring--climax' : null,
-              )}
-            />
             <span
               className={cn(
                 'ny27-final10-number font-display',

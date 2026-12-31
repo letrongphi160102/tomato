@@ -173,9 +173,12 @@ describe('Unit: New Year 2027 Homepage Countdown Scene', () => {
 
     expect(DESKTOP_COORDS.slots).toHaveLength(4);
     expect(MOBILE_COORDS.slots).toHaveLength(4);
+    // Yellow tomato mascot sparkler removed on both desktop & mobile scenes
+    expect(DESKTOP_COORDS.sparklers).toHaveLength(2);
+    expect(MOBILE_COORDS.sparklers).toHaveLength(4);
   });
 
-  it('renders NewYear2027Scene cleanly inside AuthenticatedHome with bilingual labels and hides dev test button in production', async () => {
+  it('renders NewYear2027Scene cleanly inside AuthenticatedHome with responsive LQIP, no 10s halo ring, bilingual labels, and hides dev test button in production', async () => {
     const renderWithLocale = (
       initialLocale: 'vi' | 'en',
       initialMessages: typeof viMessages | typeof enMessages,
@@ -193,6 +196,10 @@ describe('Unit: New Year 2027 Homepage Countdown Scene', () => {
 
     if (ENABLE_NEW_YEAR_2027_SCENE) {
       expect(viHtml).toContain('data-seasonal-scene="newyear-2027"');
+      expect(viHtml).toContain('data-scene-lqip="true"');
+      expect(viHtml).toContain('bg-mobile-base.webp');
+      expect(viHtml).toContain('bg-desktop-base.webp');
+      expect(viHtml).not.toContain('ny27-final10-ring');
       expect(viHtml).toContain('Bật âm thanh không khí năm mới');
       expect(viHtml).toContain('aria-pressed="false"');
     }
@@ -210,5 +217,6 @@ describe('Unit: New Year 2027 Homepage Countdown Scene', () => {
     const prodHtml = renderWithLocale('vi', viMessages, React.createElement(ProdScene));
     expect(prodHtml).not.toContain('data-dev-newyear-test');
     expect(prodHtml).not.toContain('Test Giao Thừa');
+    expect(prodHtml).not.toContain('ny27-final10-ring');
   });
 });

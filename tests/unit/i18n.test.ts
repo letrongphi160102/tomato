@@ -432,6 +432,8 @@ describe('Intl Formatters, Defensive Presence & Dynamic Route Titles', () => {
     expect(getLocalizedRouteTitle('/games/sudoku', enMessages)).toBe('Sudoku · Tomato');
     expect(getLocalizedRouteTitle('/games/flappy-orbs', viMessages)).toBe('Flappy Orbs · Tomato');
     expect(getLocalizedRouteTitle('/games/flappy-orbs', enMessages)).toBe('Flappy Orbs · Tomato');
+    expect(getLocalizedRouteTitle('/games/mini-fishing', viMessages)).toBe('Mini Fishing · Tomato');
+    expect(getLocalizedRouteTitle('/games/mini-fishing', enMessages)).toBe('Mini Fishing · Tomato');
 
     for (const route of [
       '/',

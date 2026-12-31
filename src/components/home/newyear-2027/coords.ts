@@ -150,7 +150,6 @@ export const DESKTOP_COORDS: SceneLayoutCoords = {
     },
   ],
   sparklers: [
-    { x: 23.18, y: 81.3 }, // Yellow tomato sparkler (stationary baked character)
     { x: 61.39, y: 75.5 }, // Stage left girl sparkler
     { x: 65.05, y: 75.6 }, // Stage right girl sparkler
   ],
@@ -372,7 +371,6 @@ export const MOBILE_COORDS: SceneLayoutCoords = {
   sparklers: [
     { x: 30.8, y: 86.2 }, // Red tomato left sparkler (stationary on mobile)
     { x: 43.3, y: 85.9 }, // Red tomato right sparkler
-    { x: 4.6, y: 67.2 }, // Yellow tomato sparkler
     { x: 67.7, y: 77.7 }, // Stage left girl sparkler
     { x: 77.6, y: 77.7 }, // Stage right girl sparkler
   ],

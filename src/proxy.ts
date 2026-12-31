@@ -179,7 +179,8 @@ export const config = {
   matcher: [
     /*
      * Applies to all pages and API routes, skipping static assets that do not need proxy handling.
+     * Note: keeps `/games/mini-fishing` page matched while excluding static media/model assets underneath it.
      */
-    '/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|images/|sounds/|sitemap.xml|robots.txt).*)',
+    '/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|images/|sounds/|games/mini-fishing/.+\\.(?:glb|gltf|ktx2|wasm|mp3|m4a|ogg|wav|webp|png|jpg|jpeg|svg|md)$|sitemap.xml|robots.txt).*)',
   ],
 };

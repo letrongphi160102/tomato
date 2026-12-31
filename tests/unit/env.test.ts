@@ -318,4 +318,63 @@ describe('parseEnv (fail-fast Zod validation)', () => {
       }
     }
   });
+
+  it('E1: chỉ tự động thêm VERCEL_BRANCH_URL & VERCEL_URL vào ALLOWED_ORIGINS khi VERCEL_ENV=preview (giữ nguyên 100% ở Production)', () => {
+    const previewEnv = parseEnv(
+      createBaseEnv({
+        NODE_ENV: 'production',
+        VERCEL_ENV: 'preview',
+        APP_URL: 'https://tomato-theta-livid.vercel.app',
+        ALLOWED_ORIGINS: 'https://tomato-theta-livid.vercel.app',
+        VERCEL_BRANCH_URL: 'tomato-git-feature-mini-fishing-demo.vercel.app',
+        VERCEL_URL: 'https://tomato-abc123-demo.vercel.app',
+        EMAIL_PROVIDER: 'brevo',
+        BREVO_API_KEY: 'synthetic-brevo-key-for-unit-test',
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: 'prod-site-key-non-dummy',
+        TURNSTILE_SECRET_KEY: 'prod-secret-key-non-dummy',
+      }),
+    );
+
+    expect(previewEnv.ALLOWED_ORIGINS).toEqual([
+      'https://tomato-theta-livid.vercel.app',
+      'https://tomato-git-feature-mini-fishing-demo.vercel.app',
+      'https://tomato-abc123-demo.vercel.app',
+    ]);
+
+    // Production MUST ignore VERCEL_BRANCH_URL / VERCEL_URL completely.
+    const prodEnv = parseEnv(
+      createBaseEnv({
+        NODE_ENV: 'production',
+        VERCEL_ENV: 'production',
+        APP_URL: 'https://tomato-theta-livid.vercel.app',
+        ALLOWED_ORIGINS: 'https://tomato-theta-livid.vercel.app',
+        VERCEL_BRANCH_URL: 'tomato-git-feature-mini-fishing-demo.vercel.app',
+        VERCEL_URL: 'tomato-abc123-demo.vercel.app',
+        EMAIL_PROVIDER: 'brevo',
+        BREVO_API_KEY: 'synthetic-brevo-key-for-unit-test',
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: 'prod-site-key-non-dummy',
+        TURNSTILE_SECRET_KEY: 'prod-secret-key-non-dummy',
+      }),
+    );
+
+    expect(prodEnv.ALLOWED_ORIGINS).toEqual(['https://tomato-theta-livid.vercel.app']);
+
+    // Malformed preview hostnames (paths, ports, IPs) are safely ignored.
+    const malformedPreview = parseEnv(
+      createBaseEnv({
+        NODE_ENV: 'production',
+        VERCEL_ENV: 'preview',
+        APP_URL: 'https://tomato-theta-livid.vercel.app',
+        ALLOWED_ORIGINS: 'https://tomato-theta-livid.vercel.app',
+        VERCEL_BRANCH_URL: 'evil.example/path',
+        VERCEL_URL: '127.0.0.1',
+        EMAIL_PROVIDER: 'brevo',
+        BREVO_API_KEY: 'synthetic-brevo-key-for-unit-test',
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: 'prod-site-key-non-dummy',
+        TURNSTILE_SECRET_KEY: 'prod-secret-key-non-dummy',
+      }),
+    );
+
+    expect(malformedPreview.ALLOWED_ORIGINS).toEqual(['https://tomato-theta-livid.vercel.app']);
+  });
 });
